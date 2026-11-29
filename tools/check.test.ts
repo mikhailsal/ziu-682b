@@ -1,6 +1,6 @@
 // npm run check, npm run check:fast and npm run setup in a temporary repository, with npm
 // replaced by a stand-in (plan, sections 11.1 and 11.3).
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STAGES } from './check.mjs';
@@ -92,6 +92,28 @@ describe('npm run setup', () => {
     expect(result.status, result.output).toBe(0);
     expect(result.stdout).toContain('git branch -m main work');
     expect(repo.git('config', '--get', 'core.hooksPath').trim()).toBe('.githooks');
+  });
+
+  it('fails without shellcheck or with another Node major version', () => {
+    copyFileSync(join(PROJECT, 'package.json'), join(repo.dir, 'package.json'));
+    repo.write('.nvmrc', '99.0.0\n');
+    const old = repo.run(['tools/setup.mjs', '--no-browser']);
+    expect(old.status).toBe(1);
+    expect(old.output).toMatch(/НЕТ Node\.js/);
+    expect(old.output).toContain('ENV001');
+    copyFileSync(join(PROJECT, '.nvmrc'), join(repo.dir, '.nvmrc'));
+    const bin = new FakeBin([]);
+    try {
+      for (const tool of ['git', 'npm', 'node']) {
+        const found = repo.run(['bash', '-c', `command -v ${tool}`]).stdout.trim();
+        symlinkSync(realpathSync(found), join(bin.dir, tool));
+      }
+      const bare = repo.run(['tools/setup.mjs', '--no-browser'], { PATH: bin.dir });
+      expect(bare.status).toBe(1);
+      expect(bare.output).toContain('ENV003');
+    } finally {
+      bin.cleanup();
+    }
   });
 
   it('compares versions part by part', () => {

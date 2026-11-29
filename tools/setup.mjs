@@ -120,7 +120,8 @@ export function prepareWorkspace(root) {
  * @returns {Line}
  */
 function installBrowser(root) {
-  const inCi = process.env.CI === 'true';
+  // only on a GitHub runner: CI=true alone in a local shell would install outside the sandbox
+  const inCi = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true';
   const command = inCi
     ? ['npx', 'playwright', 'install', '--with-deps', 'chromium', 'webkit']
     : [

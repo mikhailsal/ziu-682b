@@ -60,6 +60,17 @@ describe('size limits', () => {
     expectFailure(made.run([TOOL]), 'SIZE001', 'tests/fixtures/big.json');
   });
 
+  it('fails an allowlist that is not in its form (SIZE008) and an entry for a missing file (SIZE009)', () => {
+    const broken = repo().write('tools/size-allowlist.json', '{"entries": "x"}\n');
+    broken.commit('broken');
+    expectFailure(broken.run([TOOL]), 'SIZE008', 'tools/size-allowlist.json');
+    const missing = repo().write('src/big.ts', linesOf(600));
+    missing.write('tools/size-allowlist.json', allowlist([{ path: 'src/big.ts', lines: 600 }]));
+    missing.commit('exception');
+    missing.remove('src/big.ts').commit('file gone');
+    expectFailure(missing.run([TOOL]), 'SIZE009', 'src/big.ts');
+  });
+
   it('fails a test file of 1001 lines', () => {
     const made = repo().write('src/x.test.ts', linesOf(1001));
     expectFailure(made.run([TOOL]), 'SIZE001', 'src/x.test.ts');

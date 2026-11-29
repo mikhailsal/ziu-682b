@@ -3,12 +3,15 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ciStatus } from './ci-status.mjs';
 import { ZERO, classify, hookProblem, parseUpdates } from './hook/updates.mjs';
 import { changedFiles, git, repoRoot, tryGit, useHostPath } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 import { isProse } from './repo/rules.mjs';
 import { REVIEW_READ, checkReview } from './review-gate.mjs';
+
+const QUOTE_TIMEOUT_MS = 10 * 60_000;
 
 /** @typedef {import('./lib/report.mjs').Problem} Problem */
 
@@ -160,9 +163,11 @@ function checkQuotes(root, update) {
       'восстановите research/tools/quote-check.mjs из истории репозитория (git checkout HEAD -- research/tools).',
     );
   }
+  // a comparison that hangs stops the push instead of holding it (status null: not run to the end)
   const result = spawnSync(process.execPath, [tool, ...commits], {
     cwd: root,
     stdio: 'inherit',
+    timeout: QUOTE_TIMEOUT_MS,
   });
   return result.status === 0
     ? null
@@ -313,9 +318,11 @@ export async function prePush(remoteName, input) {
   );
 }
 
-useHostPath();
-const problem = await prePush(process.argv[2] ?? '', readFileSync(0, 'utf8'));
-if (problem !== null) {
-  process.stderr.write(formatProblem(problem) + '\n');
-  process.exitCode = 1;
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  useHostPath();
+  const problem = await prePush(process.argv[2] ?? '', readFileSync(0, 'utf8'));
+  if (problem !== null) {
+    process.stderr.write(formatProblem(problem) + '\n');
+    process.exitCode = 1;
+  }
 }

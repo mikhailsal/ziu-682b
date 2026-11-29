@@ -310,6 +310,14 @@ describe('commit addresses and settings', () => {
     expectFailure(made.run([TOOL]), 'REPO014', commit.slice(0, 12));
   });
 
+  it('fails a media list not in its form (REPO011) and a CHECK_BASE not in the store (REPO012)', () => {
+    const made = repo();
+    made.write('docs/media.json', '{"files": {}}\n').commit('media');
+    expectFailure(made.run([TOOL]), 'REPO011', 'docs/media.json');
+    const other = repo();
+    expectFailure(other.run([TOOL], { CHECK_BASE: 'b'.repeat(40) }), 'REPO012', 'CHECK_BASE');
+  });
+
   it('fails a YAML file outside .github/workflows/', () => {
     const made = repo();
     made.write('config.yml', 'a: 1\n').commit('yaml');
