@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Runs dependency code in the checks sandbox (bubblewrap): tools/sandbox.sh [--net] [--required]
-# [--] <command> [args...]. --net: network on (npm ci, dev server, browser install); --required: no
-# run without bwrap (the hook passes it). Inside: an empty home except Node, the npm cache and the
-# browsers; .git read-only (empty with --net), the hook and this script too; private paths, /run hidden.
+# Dependency code in the checks sandbox (bubblewrap): tools/sandbox.sh [--net] [--required] [--] <cmd>.
+# --net: network (npm ci, dev server, browsers); --required: no run without bwrap (the hook). Inside:
+# empty homes (HOME and the account's) but Node, npm cache, browsers; .git read-only (empty with --net).
 set -euo pipefail
 : "${HOME:?ENV011 tools/sandbox.sh: HOME не задан}"
 
@@ -36,10 +35,12 @@ if ! command -v bwrap > /dev/null 2>&1; then
   exec "$@"
 fi
 
-node_path="$(command -v node)"
-node_bin="$(readlink -f "${node_path}")"
+node_bin="$(readlink -f "$(command -v node || true)")"
 node_prefix="$(dirname "$(dirname "${node_bin}")")"
-if [[ "${HOME}/" == "${node_prefix%/}/"* ]]; then
+# a HOME set for the run leaves the account's own home open through / : both are hidden
+account="$(getent passwd "${UID}" | cut -d: -f6)"
+: "${account:?ENV013 tools/sandbox.sh: домашний каталог учётной записи не найден (getent passwd)}"
+if [[ "${HOME}/" == "${node_prefix%/}/"* || "${account}/" == "${node_prefix%/}/"* ]]; then
   echo "ENV012 tools/sandbox.sh: каталог Node ${node_prefix} содержит домашний; поставьте Node отдельно (nvm)." >&2
   exit 1
 fi
@@ -49,19 +50,18 @@ if [[ "${net}" = 1 ]]; then mode=net cache=--bind git_mount=(--tmpfs "${git_comm
 mkdir -p "${HOME}/.npm" "${HOME}/.cache/ms-playwright"
 
 args=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm --tmpfs /run
-  --tmpfs "${HOME}" --ro-bind "${node_prefix}" "${node_prefix}"
+  --tmpfs "${account}" --tmpfs "${HOME}" --ro-bind "${node_prefix}" "${node_prefix}"
   "${cache}" "${HOME}/.npm" "${HOME}/.npm"
   "${cache}" "${HOME}/.cache/ms-playwright" "${HOME}/.cache/ms-playwright"
   --bind "${root}" "${root}" "${git_mount[@]}"
   --ro-bind-try "${root}/.githooks" "${root}/.githooks" --ro-bind "${root}/tools/sandbox.sh" "${root}/tools/sandbox.sh")
-# the private paths of .gitignore (tools/repo/rules.mjs): a directory becomes empty, a file /dev/null
 found="$(mktemp)"
 find "${root}" \( -name .git -o -name node_modules \) -prune -o \( -name '.env*' -o -name PLAN.md \
   -o -path '*/research/raw' -o -path '*/research/vendor-tools' -o -name ref-photo \
   -o -name .gstack \) -prune -print0 > "${found}"
 while IFS= read -r -d '' hidden; do
   if [[ -d "${hidden}" ]]; then args+=(--tmpfs "${hidden}"); else args+=(--ro-bind /dev/null "${hidden}"); fi
-done < "${found}"
+done < "${found}" # private paths (tools/repo/rules.mjs): a directory empty, a file /dev/null
 rm -f "${found}"
 
 env_args=(--clearenv --setenv HOME "${HOME}" --setenv PATH "${PATH}"

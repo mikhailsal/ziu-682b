@@ -1,6 +1,6 @@
 // npm run size: file size limits and the allowlist of exceptions (plan, section 11, item 2).
 import { isUtf8 } from 'node:buffer';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -27,6 +27,7 @@ const COVERED_EXTENSIONS = new Set([
   ...['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.svg', '.ico'],
   ...['.woff', '.woff2', '.ttf', '.otf', '.wav', '.mp3', '.ogg', '.flac', '.pdf'],
 ]);
+/** Settings files at the root only: npm also reads an .npmrc in a subdirectory, which no rule checks. */
 const CONFIG_FILES = new Set(['.gitignore', '.npmrc', '.nvmrc', '.prettierignore']);
 const LICENSE_TEXT = /(^|\/)(LICENSE|OFL)[^/]*\.txt$/;
 
@@ -90,12 +91,15 @@ export function parseAllowlist(text, place) {
   } catch (error) {
     throw fail(`файл не разбирается как JSON (${String(error)}).`);
   }
-  const entries = /** @type {{ entries?: unknown }} */ (data).entries;
+  const entries =
+    typeof data === 'object' && data !== null
+      ? /** @type {{ entries?: unknown }} */ (data).entries
+      : null;
   if (!Array.isArray(entries)) throw fail('нет массива entries.');
   /** @type {Map<string, Entry>} */
   const map = new Map();
   for (const raw of /** @type {unknown[]} */ (entries)) {
-    const entry = /** @type {Entry} */ (raw);
+    const entry = /** @type {Entry} */ (typeof raw === 'object' && raw !== null ? raw : {});
     if (typeof entry.path !== 'string' || !Number.isInteger(entry.lines)) {
       throw fail(`запись ${JSON.stringify(raw)} без строки path или целого lines.`);
     }
@@ -147,6 +151,18 @@ function nonEmpty(value) {
 }
 
 /**
+ * What git would store for a path: a file's bytes, a link's target name; null for anything else (a
+ * pipe or a device), which git does not store and reading would hang on.
+ * @param {string} full
+ * @returns {Buffer | null}
+ */
+function storedContent(full) {
+  const stat = lstatSync(full);
+  if (stat.isSymbolicLink()) return Buffer.from(readlinkSync(full));
+  return stat.isFile() ? readFileSync(full) : null;
+}
+
+/**
  * @param {string} root
  * @param {Map<string, Entry>} list
  * @returns {import('./lib/report.mjs').Problem[]}
@@ -155,7 +171,9 @@ function checkWorkingTree(root, list) {
   /** @type {import('./lib/report.mjs').Problem[]} */
   const problems = [];
   for (const path of filesUnderRules(root).filter(inScope)) {
-    const lines = countLines(readFileSync(join(root, path)));
+    const content = storedContent(join(root, path));
+    if (content === null) continue;
+    const lines = countLines(content);
     const limit = limitFor(path);
     const entry = list.get(path);
     const kind = isShell(path)
@@ -230,8 +248,8 @@ function isPlainText(file) {
 function checkLanguages(root) {
   return trackedFiles(root)
     .filter((path) => {
-      const name = path.split('/').at(-1) ?? path;
-      if (CONFIG_FILES.has(name) || path.startsWith('.githooks/')) return false;
+      // .githooks holds shell scripts only, which shellcheck reads (tools/lint-sh.mjs)
+      if (CONFIG_FILES.has(path) || path.startsWith('.githooks/')) return false;
       if (LICENSE_TEXT.test(path) && isPlainText(join(root, path))) return false;
       return !COVERED_EXTENSIONS.has(extname(path));
     })

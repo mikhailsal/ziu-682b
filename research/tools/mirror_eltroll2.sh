@@ -41,8 +41,9 @@ while read -r kind url file; do
 done <<< "${plan}"
 
 for html in "${out}"/pages/*.html; do
-  node "${here}/html2text.mjs" "${html}" > "${html%.html}.txt.part"
-  mv "${html%.html}.txt.part" "${html%.html}.txt"
+  # a name of this process: a second run at the same time neither writes into it nor moves it
+  node "${here}/html2text.mjs" "${html}" > "${html%.html}.txt.part.$$"
+  mv "${html%.html}.txt.part.$$" "${html%.html}.txt"
 done
 node "${here}/inventory.mjs" mirror-check "${out}" || failed=1
 echo "mirror: failed=${failed}"

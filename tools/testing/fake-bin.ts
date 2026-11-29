@@ -12,7 +12,8 @@ shift
 exec "$@"
 `,
   // FAKE_NPM=fail fails, FAKE_NPM=dirty changes a tracked file, FAKE_NPM=untracked leaves a new file,
-  // FAKE_NPM=move commits, so HEAD is no longer the pushed revision
+  // FAKE_NPM=move commits, so HEAD is no longer the pushed revision, FAKE_NPM=hide marks a.txt
+  // assume-unchanged and changes it, FAKE_NPM=excluded leaves a file hidden by .git/info/exclude
   npm: `#!/bin/sh
 echo "fake npm: $*"
 case "\${FAKE_NPM:-}" in
@@ -20,6 +21,8 @@ case "\${FAKE_NPM:-}" in
   dirty) echo changed >> a.txt ;;
   move) git commit -q --allow-empty -m moved ;;
   untracked) echo new > left-behind.txt ;;
+  hide) git update-index --assume-unchanged a.txt && echo hidden >> a.txt ;;
+  excluded) echo hidden.txt >> .git/info/exclude && echo new > hidden.txt ;;
   empty) echo "lint:x: ${EMPTY_MARKER}" ;;
 esac
 if [ -n "\${FAKE_NPM_LOG:-}" ]; then echo "$* CHECK_BASE=\${CHECK_BASE:-}" >> "$FAKE_NPM_LOG"; fi

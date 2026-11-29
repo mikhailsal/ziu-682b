@@ -1,9 +1,13 @@
 // The comparison of docs/ with the book's recognised text, on a sample text.
+import { execFileSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TempRepo } from '../../tools/testing/temp-repo';
 import {
   LIMIT,
   OCR_FILE,
+  SHARE,
   checkCommits,
   findQuote,
   findSimilar,
@@ -84,6 +88,36 @@ describe('quote-check and close copies', () => {
     expect(findSimilar(book, note)?.share).toBe(0.5);
   });
 
+  it('finds a qualifying window of any length, as a search over every window does', () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let trial = 0; trial < 300; trial += 1) {
+      const lengths = Array.from({ length: 4 + Math.floor(random() * 12) }, () =>
+        Math.ceil(random() * (random() < 0.5 ? 30 : 250)),
+      );
+      const words = lengths.map((length, k) => `ж${String(k)}`.padEnd(length + 2, 'ы'));
+      const kept = words.map((word, k) => (random() < 0.5 ? word : `з${String(k)}з`));
+      const book = indexBook(`\n===== s030-L =====\n${kept.join(' ')}\n`);
+      const note = normalize(words.join(' '));
+      // every window of words longer than the limit, by its runs found in the book
+      const runs = words.slice(2).map((_, k) => book.triples.has(words.slice(k, k + 3).join(' ')));
+      let any = false;
+      for (let i = 0; i < words.length; i += 1)
+        for (let end = i + 3; end <= words.length; end += 1) {
+          const span = words.slice(i, end).join(' ').length;
+          const hits = runs.slice(i, end - 2).filter(Boolean).length;
+          if (span > LIMIT && hits >= SHARE * (end - 2 - i)) any = true;
+        }
+      expect(findSimilar(book, note) !== null, `trial ${String(trial)}`).toBe(any);
+    }
+  });
+
+  it('reads zero-width characters and Latin lookalikes in a copy as the book has them', () => {
+    const copied = normalize(PAGE).slice(100, 100 + LIMIT + 40);
+    const hidden = copied.replace(/о/g, 'o').replace(/в/g, 'в\u200b');
+    expect(findQuote(BOOK, normalize(hidden))).not.toBeNull();
+  });
+
   it('lets a retelling with the same words in another order through', () => {
     const words = normalize(PAGE).trim().split(' ').slice(20, 90);
     const shuffled = words.map((_, i) => words[(i * 7) % words.length] ?? '').join(' ');
@@ -95,6 +129,27 @@ describe('quote-check and unrelated notes', () => {
   it('finds nothing in an unrelated note', () => {
     expect(findQuote(BOOK, normalize(samplePage(2, 200)))).toBeNull();
     expect(findSimilar(BOOK, normalize(samplePage(2, 200)))).toBeNull();
+  });
+
+  it('reads the recognised text of the main working tree from a linked one', () => {
+    const repo = new TempRepo();
+    const linked = `${repo.dir}-linked`;
+    try {
+      repo.write('.gitignore', 'research/raw/\n').write('docs/a.md', 'заметка\n').commit('base');
+      repo.write(OCR_FILE, OCR);
+      repo.git('worktree', 'add', '-q', '-b', 'stream', linked);
+      const copied = normalize(PAGE).slice(0, LIMIT + 100);
+      writeFileSync(join(linked, 'docs', 'b.md'), copied);
+      execFileSync('git', ['add', '-A'], { cwd: linked });
+      execFileSync('git', ['commit', '-q', '-m', 'copy'], { cwd: linked });
+      const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: linked, encoding: 'utf8' });
+      expect(checkCommits(linked, [commit.trim()])?.map((problem) => problem.code)).toEqual([
+        'REPO013',
+      ]);
+    } finally {
+      rmSync(linked, { recursive: true, force: true });
+      repo.cleanup();
+    }
   });
 
   it('skips the comparison without a usable book text and compares every text with one', () => {

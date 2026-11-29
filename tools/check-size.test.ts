@@ -1,5 +1,8 @@
 // Self-check of npm run size (plan, section 12.6): each kind of violation is made in a throwaway
 // repository, and the check must fail with the message code and the file name.
+import { execFileSync } from 'node:child_process';
+import { symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TempRepo, linesOf } from './testing/temp-repo';
 
@@ -88,12 +91,41 @@ describe('size limits', () => {
       expectFailure(made.run([TOOL]), 'SIZE001', path);
     },
   );
+});
 
+describe('files without checks and broken inputs', () => {
   it('fails a tracked file in a language without a linter', () => {
     const made = repo().write('research/tools/x.py', 'print(1)\n');
     made.commit('python');
     expectFailure(made.run([TOOL]), 'SIZE007', 'research/tools/x.py');
   });
+
+  it('takes the settings files at the root only: a nested .npmrc is a file without checks', () => {
+    const made = repo().write('.npmrc', 'engine-strict=true\n').write('src/.npmrc', 'registry=x\n');
+    made.commit('npmrc');
+    const result = made.run([TOOL]);
+    expectFailure(result, 'SIZE007', 'src/.npmrc');
+    expect(result.output).not.toContain('SIZE007 .npmrc');
+  });
+
+  it('counts a link by the name it holds and skips a pipe instead of hanging on it', () => {
+    const made = repo().write('src/target.txt', linesOf(600));
+    symlinkSync('target.txt', join(made.dir, 'src', 'link.ts'));
+    execFileSync('mkfifo', [join(made.dir, 'src', 'pipe.ts')]);
+    const result = made.run([TOOL]);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it.each([['null'], ['{"entries": [null]}']])(
+    'fails an allowlist %s with SIZE008, not an internal error',
+    (text) => {
+      const made = repo().write('tools/size-allowlist.json', `${text}\n`);
+      made.commit('broken');
+      const result = made.run([TOOL]);
+      expectFailure(result, 'SIZE008', 'tools/size-allowlist.json');
+      expect(result.output).not.toContain('INTERNAL');
+    },
+  );
 });
 
 describe('the allowlist of exceptions', () => {

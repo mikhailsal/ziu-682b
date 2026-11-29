@@ -140,6 +140,17 @@ describe('mirror_eltroll2.sh', () => {
     expect(requests()).toEqual(['https://site.test/img/d/two.jpg']);
   });
 
+  it('names the whole path of a missing file in a directory whose path holds spaces', () => {
+    answers({
+      'https://site.test/A.php': [200, 'text/html; charset=utf-8', HTML],
+      'https://site.test/img/d/one.jpg': [200, 'image/jpeg', JPEG],
+      'https://site.test/img/d/two.jpg': [404, 'text/html', 'Not Found'],
+    });
+    const spaced = join(dir, 'the mirror');
+    const result = script('mirror_eltroll2.sh', [spaced]);
+    expect(result.output).toContain(`не скачано: ${join(spaced, 'img', 'two.jpg')}`);
+  });
+
   it('refetches an error page saved under an image name and refuses a wrong type', () => {
     answers({
       'https://site.test/A.php': [200, 'text/html', HTML],

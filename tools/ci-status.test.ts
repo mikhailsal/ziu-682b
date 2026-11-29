@@ -88,10 +88,12 @@ describe('ci:status waiting for a run', () => {
   });
 
   it('reports unknown at once without waiting when there is no run', async () => {
-    const started = Date.now();
+    const log = join(fake.dir, 'gh-once.log');
+    process.env.FAKE_GH_LOG = log;
     const result = await status([]);
     expect(result.outcome).toBe('unknown');
-    expect(Date.now() - started).toBeLessThan(5_000);
+    // one question to gh: no polling for a run to appear
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(1);
   });
 
   it('waits for a running run to finish and reports its conclusion', async () => {
@@ -194,6 +196,31 @@ describe('an origin that is not a GitHub address', () => {
 });
 
 describe('ci:status as a command', () => {
+  it('ends with the code of its outcome for a named revision and an origin without main', () => {
+    const repo = new TempRepo();
+    const spare = mkdtempSync(join(tmpdir(), 'ziu-ci-'));
+    try {
+      const head = repo.write('a.txt', '1\n').commit('base');
+      behindGitHub(repo, join(spare, 'origin.git'));
+      repo.git('init', '-q', '--bare', join(spare, 'origin.git'));
+      for (const [conclusion, exit, code] of [
+        ['failure', EXIT.red, 'CI001'],
+        ['cancelled', EXIT.unknown, 'CI002'],
+      ] as const) {
+        const env = { PATH: fake.path(), FAKE_GH_RUNS: fake.runs([run(head, conclusion)]) };
+        const result = repo.run(['tools/ci-status.mjs', head.slice(0, 12)], env);
+        expect(result.status, result.output).toBe(exit);
+        expect(result.output).toContain(code);
+      }
+      const empty = repo.run(['tools/ci-status.mjs'], { PATH: fake.path() });
+      expect(empty.status).toBe(EXIT.unknown);
+      expect(empty.output).toContain('ls-remote');
+    } finally {
+      repo.cleanup();
+      rmSync(spare, { recursive: true, force: true });
+    }
+  });
+
   it('stops with its own code when the local origin/main is behind the server', () => {
     const repo = new TempRepo();
     const other = new TempRepo();

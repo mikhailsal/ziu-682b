@@ -43,9 +43,13 @@ for spread in "${out}"/spreads/s-*.jpg; do
   if [[ -e "${out}/pages/s${n}-L.jpg" && -e "${out}/pages/s${n}-R.jpg" ]]; then continue; fi
   size="$(identify -format '%w %h' "${spread}")"
   if [[ "${size% *}" -gt "${size#* }" ]]; then
-    convert "${spread}" -crop 50%x100% +repage "${out}/pages/s${n}-%d.jpg"
-    mv "${out}/pages/s${n}-0.jpg" "${out}/pages/s${n}-L.jpg"
-    mv "${out}/pages/s${n}-1.jpg" "${out}/pages/s${n}-R.jpg"
+    # halves are cut in a directory of this run and moved in whole (right first: a left half alone
+    # is cut again)
+    cut="$(mktemp -d "${out}/cut.XXXXXX")"
+    convert "${spread}" -crop 50%x100% +repage "${cut}/%d.jpg"
+    mv "${cut}/1.jpg" "${out}/pages/s${n}-R.jpg"
+    mv "${cut}/0.jpg" "${out}/pages/s${n}-L.jpg"
+    rmdir "${cut}"
   else
     cp "${spread}" "${out}/pages/s${n}-A.jpg"
   fi

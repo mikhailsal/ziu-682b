@@ -61,9 +61,10 @@ function lineAt(text, marker) {
 }
 
 /**
- * Splits the reader's output into its review rows; null when the layout is not the known one.
+ * Splits the reader's output into its review rows and the working-tree fingerprint the freshness
+ * was judged against; null when the layout is not the known one.
  * @param {string} stdout
- * @returns {{ rows: string[] } | null}
+ * @returns {{ rows: string[], wtree: string } | null}
  */
 export function splitOutput(stdout) {
   let rest = stdout;
@@ -76,13 +77,17 @@ export function splitOutput(stdout) {
     .split('\n')
     .filter((line) => line !== '');
   rest = rest.slice(head);
+  /** @type {string[]} the value after each marker */
+  const values = [];
   for (const section of SECTIONS) {
     const at = rest.indexOf(section);
     if (at < 0) return null;
+    if (section !== SECTIONS[0]) values.push(rest.slice(0, at).trim());
     rest = rest.slice(at + section.length);
   }
-  if (rows.length === 1 && rows[0] === 'NO_REVIEWS') return { rows: [] };
-  return { rows };
+  const wtree = values[2] ?? '';
+  if (rows.length === 1 && rows[0] === 'NO_REVIEWS') return { rows: [], wtree };
+  return { rows, wtree };
 }
 
 /**
@@ -152,6 +157,20 @@ export function judgeRecord(record, query) {
 }
 
 /**
+ * The reader's environment: home from the user database and none of the variables that choose
+ * another log, state directory, runtime or repository (GSTACK_STATE_ROOT and the like).
+ */
+export function readerEnv() {
+  /** @type {NodeJS.ProcessEnv} */
+  const env = { HOME };
+  for (const [name, value] of Object.entries(process.env)) {
+    if (!/^(GSTACK_|CLAUDE_PLUGIN_|BUN_|XDG_|GIT_)/.test(name) && name !== 'HOME')
+      env[name] = value;
+  }
+  return env;
+}
+
+/**
  * Checks that the current content has a clean code-review record for this push.
  * @param {ReviewQuery} query
  * @returns {import('./lib/report.mjs').Problem | null}
@@ -160,6 +179,7 @@ export function checkReview(query) {
   const [program = '', ...args] = query.command;
   const result = spawnSync(program, args, {
     cwd: query.cwd,
+    env: readerEnv(),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     timeout: query.timeoutMs ?? TIMEOUT_MS,
@@ -191,7 +211,15 @@ export function checkReview(query) {
   }
   if (last.record === null) return reviewProblem('записи ревью кода для ветки work нет.');
   const reason = judgeRecord(last.record, query);
-  return reason === null ? null : reviewProblem(reason);
+  if (reason !== null) return reviewProblem(reason);
+  // CURRENT holds for the tree the reader saw, which must be the tree being pushed
+  const tree = tryGit(['rev-parse', `${query.pushedSha}^{tree}`], query.cwd)?.trim() ?? '';
+  if (split.wtree !== tree) {
+    return reviewProblem(
+      `ревью сверено с рабочим деревом ${split.wtree.slice(0, 12) || 'неизвестным'}, а отправляется дерево ${tree.slice(0, 12)}: содержимое менялось во время проверки.`,
+    );
+  }
+  return null;
 }
 
 function main() {

@@ -18,9 +18,15 @@ const QUOTE_TIMEOUT_MS = 10 * 60_000;
 /** The checks get the same limit as the CI job (30 minutes), so a stalled stage ends the push. */
 const CHECK_TIMEOUT_MS = 30 * 60_000;
 
-/** @param {string} root */
+/**
+ * Changes and untracked files, the latter by .gitignore alone: a file hidden by a local exclude
+ * (.git/info/exclude, core.excludesFile) would be checked here and be missing in CI.
+ * @param {string} root
+ */
 function workingTreeState(root) {
-  return git(['status', '--porcelain', '--untracked-files=all'], root).trim();
+  const changed = git(['status', '--porcelain', '--untracked-files=no'], root);
+  const untracked = git(['ls-files', '--others', '--exclude-per-directory=.gitignore'], root);
+  return (changed + untracked).trim();
 }
 
 /**
@@ -213,7 +219,8 @@ function runChecks(root, update) {
       'исправьте упавший этап; обход хука (--no-verify) требует согласия владельца.',
     );
   }
-  return atPushed() && workingTreeState(root) === '' ? null : moved;
+  // the same workspace rules as before the checks: the branch, the index flags and the tree
+  return atPushed() && checkWorkspace(root) === null ? null : moved;
 }
 
 /**

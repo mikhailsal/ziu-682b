@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hostPath } from './lib/git.mjs';
 import { PROJECT, TempRepo } from './testing/temp-repo';
@@ -39,10 +39,52 @@ describe('the tools that run on the host and PATH', () => {
     writeFileSync(join(bin, 'git'), `#!/bin/sh\necho ran > '${marker}'\nexit 1\n`);
     chmodSync(join(bin, 'git'), 0o755);
     const path = `${bin}${delimiter}${process.env.PATH ?? ''}`;
-    for (const tool of ['tools/ci-status.mjs', 'tools/review-gate.mjs']) {
+    for (const tool of ['tools/ci-status.mjs', 'tools/review-gate.mjs', 'tools/check.mjs']) {
       repo.run([tool], { PATH: path });
       expect(existsSync(marker), tool).toBe(false);
     }
+  });
+
+  it('starts no git, node or bash planted in node_modules/.bin from the hook', () => {
+    repo = new TempRepo();
+    const bin = join(repo.dir, 'node_modules', '.bin');
+    const marker = join(repo.dir, 'planted-ran');
+    mkdirSync(bin, { recursive: true });
+    for (const name of ['git', 'node', 'bash', 'grep']) {
+      writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> '${marker}'\nexit 0\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+    repo.write('.githooks/pre-push', readFileSync(join(PROJECT, '.githooks', 'pre-push')));
+    chmodSync(join(repo.dir, '.githooks', 'pre-push'), 0o755);
+    repo.run([join(repo.dir, '.githooks', 'pre-push'), 'origin', 'x'], {
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+    });
+    expect(existsSync(marker) ? readFileSync(marker, 'utf8') : '').toBe('');
+  });
+});
+
+describe('what the host-side tools load and start', () => {
+  it('reaches only host-side files, which import node: built-ins, from the host-side tools', () => {
+    const host =
+      /^(tools\/(pre-push|review-gate|ci-status|setup|check)\.mjs|tools\/(hook|lib)\/[^/]+\.mjs|tools\/repo\/rules\.mjs|research\/tools\/[^/]+\.mjs)$/;
+    const queue = ['pre-push', 'review-gate', 'ci-status', 'setup', 'check'].map(
+      (name) => `tools/${name}.mjs`,
+    );
+    queue.push('research/tools/quote-check.mjs', 'research/tools/inventory.mjs');
+    const seen = new Set<string>();
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const text = readFileSync(join(PROJECT, file), 'utf8');
+      const imports = /^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'|^import\s+'([^']+)'/gm;
+      for (const match of text.matchAll(imports)) {
+        const spec = match[1] ?? match[2] ?? '';
+        if (spec.startsWith('node:')) continue;
+        expect(spec.startsWith('.'), `${file} imports ${spec}`).toBe(true);
+        queue.push(relative(PROJECT, resolve(dirname(join(PROJECT, file)), spec)));
+      }
+    }
+    expect([...seen].filter((file) => !host.test(file))).toEqual([]);
   });
 
   it('starts the host-side npm scripts with the node that runs npm, not one found on PATH', () => {
@@ -51,7 +93,14 @@ describe('the tools that run on the host and PATH', () => {
         scripts: Record<string, string>;
       }
     ).scripts;
-    for (const name of ['setup', 'ci:status', 'review:status', 'hooks:install']) {
+    for (const name of [
+      'setup',
+      'ci:status',
+      'review:status',
+      'hooks:install',
+      'check',
+      'check:fast',
+    ]) {
       expect(scripts[name], name).toMatch(/^"\$npm_node_execpath" tools\//);
     }
   });

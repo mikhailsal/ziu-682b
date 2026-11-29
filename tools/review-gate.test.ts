@@ -1,6 +1,7 @@
 // Tests of the review check (plan, section 12.6): the log reader is passed as an argument and
 // replays real gstack output taken by the task 0.3 probe (tests/fixtures/review-read.json).
 import { readFileSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkReview, lastReview, splitOutput } from './review-gate.mjs';
@@ -34,9 +35,12 @@ function rows(name: string, commit: string): string[] {
     });
 }
 
-function trailer(): string {
+/** The reader's sections, with the working tree it saw set to the pushed tree of the test. */
+function trailer(tree = pushedTree): string {
   const { stdout } = sample('clean');
-  return stdout.slice(stdout.indexOf('---CONFIG---'));
+  return stdout
+    .slice(stdout.indexOf('---CONFIG---'))
+    .replace(/---WTREE---\n[0-9a-f]+/, `---WTREE---\n${tree}`);
 }
 
 let made: TempRepo;
@@ -44,11 +48,13 @@ let remote = '';
 let reviewed = '';
 let pushed = '';
 let side = '';
+let pushedTree = '';
 beforeAll(() => {
   made = new TempRepo();
   remote = made.write('a.txt', '1\n').commit('remote main');
   reviewed = made.write('a.txt', '2\n').commit('task');
   pushed = made.write('a.txt', '3\n').commit('review fixes');
+  pushedTree = made.git('rev-parse', `${pushed}^{tree}`).trim();
   made.git('checkout', '-q', '-b', 'side', remote);
   side = made.write('b.txt', '1\n').commit('side');
   made.git('checkout', '-q', 'work');
@@ -118,6 +124,32 @@ describe('the review check', () => {
       check(reader(rows('clean', side).join('\n') + '\n' + trailer())),
       'вне отправляемой',
     );
+  });
+
+  it('refuses a current record when the reader saw another tree than the pushed one', () => {
+    const out = rows('clean', reviewed).join('\n') + '\n' + trailer('b'.repeat(40));
+    expectRefusal(check(reader(out)), 'менялось во время проверки');
+  });
+
+  it('starts the reader without the variables that choose another log', () => {
+    const seen = join(made.dir, 'reader-env.json');
+    const script =
+      "require('fs').writeFileSync(process.argv[1], JSON.stringify([process.env.GSTACK_STATE_ROOT ?? null, process.env.GSTACK_HOME ?? null, process.env.HOME]));";
+    const saved = { ...process.env };
+    Object.assign(process.env, {
+      GSTACK_STATE_ROOT: '/tmp/forged',
+      GSTACK_HOME: '/tmp/forged',
+      HOME: '/tmp/other',
+    });
+    try {
+      check([process.execPath, '-e', script, seen]);
+    } finally {
+      for (const name of ['GSTACK_STATE_ROOT', 'GSTACK_HOME', 'HOME']) {
+        if (saved[name] === undefined) Reflect.deleteProperty(process.env, name);
+        else process.env[name] = saved[name];
+      }
+    }
+    expect(JSON.parse(readFileSync(seen, 'utf8'))).toEqual([null, null, userInfo().homedir]);
   });
 
   it('refuses an older clean record followed by a failed one', () => {
@@ -226,6 +258,6 @@ describe('reading the rows of the log', () => {
     const row = JSON.stringify({ skill: 'review', note: 'a ---CONFIG--- b' });
     const layout = ['---CONFIG---', 'c', '---HEAD---', 'h', '---WTREE---', 'w', '---TREE---', 't'];
     const stdout = [row, ...layout, '---DIRTY---', ''].join('\n');
-    expect(splitOutput(stdout)).toEqual({ rows: [row] });
+    expect(splitOutput(stdout)).toEqual({ rows: [row], wtree: 'w' });
   });
 });

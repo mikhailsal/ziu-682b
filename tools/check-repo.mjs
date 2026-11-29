@@ -1,5 +1,6 @@
 // npm run lint:repo: what the public repository holds, file by file and commit by commit
 // (plan, section 11, «Открытый репозиторий»).
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -13,6 +14,7 @@ import {
   readBlob,
   readObject,
   repoRoot,
+  tryGit,
 } from './lib/git.mjs';
 import { CheckError, runTool } from './lib/report.mjs';
 import { checkWorkflow } from './repo/ci-rules.mjs';
@@ -31,6 +33,7 @@ import {
 
 const REPEAT = 'npm run lint:repo';
 const MEDIA_LIST = 'docs/media.json';
+const CI_FILE = '.github/workflows/ci.yml';
 const NO_SECRETS =
   'уберите строку: пути пишутся от корня репозитория, ключей и личных адресов в проекте нет (разрешены users.noreply.github.com и example.org).';
 
@@ -71,12 +74,15 @@ export function parseMedia(text, place) {
   } catch (error) {
     throw fail(`файл не разбирается как JSON (${String(error)}).`);
   }
-  const files = /** @type {{ files?: unknown }} */ (data).files;
+  const files =
+    typeof data === 'object' && data !== null
+      ? /** @type {{ files?: unknown }} */ (data).files
+      : null;
   if (!Array.isArray(files)) throw fail('нет массива files.');
   /** @type {Map<string, MediaEntry>} */
   const map = new Map();
   for (const raw of /** @type {unknown[]} */ (files)) {
-    const entry = /** @type {MediaEntry} */ (raw);
+    const entry = /** @type {MediaEntry} */ (typeof raw === 'object' && raw !== null ? raw : {});
     if (
       typeof entry.path !== 'string' ||
       typeof entry.sha256 !== 'string' ||
@@ -161,12 +167,13 @@ export function checkFile(path, content, media, where) {
 
 /**
  * Every file, media and binary ones too (an SVG is text, a picture keeps paths in its metadata).
- * The patterns are ASCII, so a byte-for-byte decoding finds them in UTF-8 and the one-byte
- * encodings; a file with zero bytes is read as UTF-16 in both byte orders as well.
+ * A UTF-8 text is read as UTF-8, so an account name in any alphabet is found; other bytes one by
+ * one, where the ASCII parts of the patterns still match; a file with zero bytes is read as UTF-16
+ * in both byte orders as well.
  * @param {Buffer} content
  */
 function sensitiveContent(content) {
-  const texts = [content.toString('latin1')];
+  const texts = [content.toString(isUtf8(content) ? 'utf8' : 'latin1')];
   if (content.includes(0)) {
     texts.push(content.toString('utf16le'), content.subarray(1).toString('utf16le'));
   }
@@ -216,6 +223,17 @@ function checkMedia(path, content, media, place) {
 function checkSettings(root) {
   /** @type {Problem[]} */
   const problems = [...checkNpm(root), ...checkIgnoreFile(root), ...checkModes(root)];
+  // without the CI file GitHub runs nothing, and the hook would have no run to wait for
+  if (tryGit(['ls-files', '--error-unmatch', '--', CI_FILE], root) === null) {
+    problems.push(
+      problem(
+        'REPO020',
+        CI_FILE,
+        'файла CI нет в индексе: GitHub не запустит проверки, а хук не дождётся итога.',
+        `верните файл: git checkout HEAD -- ${CI_FILE} (переименование и удаление требуют согласия владельца).`,
+      ),
+    );
+  }
   const gitignore = join(root, '.gitignore');
   const ignored = new Set(
     (existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : '')
@@ -279,7 +297,7 @@ function checkModes(root) {
         problem(
           'REPO019',
           path,
-          'файл без права на исполнение: git пропустит хук с одним предупреждением, а хук не запустит песочницу.',
+          'файл без права на исполнение: git пропустит хук с одним предупреждением, а хук не запустит песочницу (в .githooks лежат только хуки).',
           `верните право: chmod +x ${path} && git update-index --chmod=+x ${path}, затем коммит.`,
         ),
       ];

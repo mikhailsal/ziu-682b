@@ -65,6 +65,28 @@ describe('the linters fail samples with violations', () => {
     );
   });
 
+  it.each([
+    [
+      'computed innerHTML',
+      "export function raw(el: HTMLElement): void {\n  el['innerHTML'] = 'x';\n}\n",
+    ],
+    ['document.write', "export function raw(): void {\n  document.write('x');\n}\n"],
+    [
+      'import()',
+      "export async function load(): Promise<unknown> {\n  return import('three');\n}\n",
+    ],
+  ])('eslint: %s in src/', (_label, code) => {
+    made.write('src/bypass.ts', code);
+    expectFailure(
+      made.run([join(BIN, 'eslint'), 'src/bypass.ts']),
+      'src/bypass.ts',
+      'no-restricted-syntax',
+    );
+    made.remove('src/bypass.ts');
+  });
+});
+
+describe('the other linters fail samples with violations', () => {
   it('stylelint: a CSS violation', () => {
     made.write('src/a.css', '.a {\n  colr: red;\n}\n');
     expectFailure(
@@ -77,6 +99,12 @@ describe('the linters fail samples with violations', () => {
   it('html-validate: an invalid page', () => {
     made.write('page.html', '<!doctype html>\n<html><body><div><p>x</div></body></html>\n');
     expectFailure(made.run([join(BIN, 'html-validate'), 'page.html']), 'page.html');
+  });
+
+  it('lint:html: an invalid page in any directory', () => {
+    made.write('docs/page.html', '<!doctype html>\n<html><body><div><p>x</div></body></html>\n');
+    expectFailure(made.run(['tools/lint-html.mjs']), 'docs/page.html');
+    made.remove('docs/page.html');
   });
 
   it('markdownlint: a Markdown violation', () => {

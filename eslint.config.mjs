@@ -77,10 +77,29 @@ const NO_RAW_HTML = [
     message: 'innerHTML и outerHTML запрещены: разметка строится узлами.',
   },
   {
+    selector: 'MemberExpression[computed=true][property.value=/^(innerHTML|outerHTML)$/]',
+    message: 'innerHTML и outerHTML запрещены и через квадратные скобки: разметка строится узлами.',
+  },
+  {
     selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
     message: 'insertAdjacentHTML запрещён: разметка строится узлами.',
   },
+  {
+    selector:
+      "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]",
+    message: 'document.write запрещён: разметка строится узлами.',
+  },
 ];
+
+/**
+ * import() is not checked by no-restricted-imports: it would bypass the layer table and the
+ * built-ins rule of the host-side tools, so neither src/ nor those tools use it.
+ */
+const NO_DYNAMIC_IMPORT = {
+  selector: 'ImportExpression',
+  message:
+    'import() обходит проверку импортов слоёв и служебных команд: импорт пишется статически.',
+};
 
 export default defineConfig(
   includeIgnoreFile(gitignore),
@@ -104,6 +123,10 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
     ...reactHooks.configs.flat.recommended,
   },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML, NO_DYNAMIC_IMPORT] },
+  },
   ...Object.keys(LAYERS).map(layerBoundaries),
   {
     files: ['*.{ts,mjs}', 'tools/**/*.{ts,mjs}', 'tests/**/*.{ts,mjs}', 'research/tools/**/*.mjs'],
@@ -119,9 +142,11 @@ export default defineConfig(
       'tools/check.mjs',
       'tools/hook/**',
       'tools/lib/**',
+      'tools/repo/rules.mjs',
       'research/tools/*.mjs',
     ],
     rules: {
+      'no-restricted-syntax': ['error', ...NO_RAW_HTML, NO_DYNAMIC_IMPORT],
       'no-restricted-imports': [
         'error',
         {

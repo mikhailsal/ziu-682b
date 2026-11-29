@@ -17,6 +17,8 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ziu-serve-'));
   mkdirSync(join(dir, 'dist'));
   writeFileSync(join(dir, 'dist', 'index.html'), '<p>site</p>');
+  mkdirSync(join(dir, 'dist', 'sub'));
+  writeFileSync(join(dir, 'dist', 'sub', 'index.html'), '<p>sub</p>');
   writeFileSync(join(dir, 'secret.txt'), 'outside');
   writeFileSync(join(dir, 'dist', 'big.bin'), Buffer.alloc(32 * 1024 * 1024));
   symlinkSync(join(dir, 'secret.txt'), join(dir, 'dist', 'link.txt'));
@@ -44,6 +46,19 @@ describe('serve', () => {
     expect(resolveFile('/ziu-682b/link.txt', mounts)).toBeNull();
   });
 
+  it('serves a directory by its index.html and moves an address without the slash, as hosting does', async () => {
+    expect(resolveFile('/ziu-682b/sub/', mounts)).toBe(join(dir, 'dist', 'sub', 'index.html'));
+    for (const [from, to] of [
+      ['/ziu-682b', '/ziu-682b/'],
+      ['/ziu-682b/sub', '/ziu-682b/sub/'],
+    ]) {
+      const moved = await fetch(`${base}${from ?? ''}`, { redirect: 'manual' });
+      expect(moved.status, from).toBe(301);
+      expect(moved.headers.get('location')).toBe(to);
+    }
+    expect(await (await fetch(`${base}/ziu-682b/sub`)).text()).toBe('<p>sub</p>');
+  });
+
   it('answers a malformed address with 404 and keeps running', async () => {
     expect((await fetch(`${base}/ziu-682b/%E0%A4%A`)).status).toBe(404);
     const page = await fetch(`${base}/ziu-682b/`);
@@ -64,8 +79,8 @@ describe('serve', () => {
         });
       });
     }
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(files()).toBeLessThanOrEqual(before);
+    // the server closes the files a moment after the drop: wait for it, up to five seconds
+    await expect.poll(files, { timeout: 5_000 }).toBeLessThanOrEqual(before);
   });
 
   it('answers the readiness probe without any build', async () => {

@@ -131,6 +131,22 @@ describe('what the hook trusts', () => {
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 
+  it('refuses an untracked file hidden by a local exclude, which CI would not have', () => {
+    repo.write('.git/info/exclude', 'local.ts\n').write('local.ts', 'export {};\n');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
+  });
+
+  it.each(['hide', 'excluded'])(
+    'refuses a workspace the checks left changed out of sight (FAKE_NPM=%s)',
+    (mode) => {
+      expectRefused(
+        push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next, FAKE_NPM: mode }),
+        'HOOK012',
+      );
+      expect(remoteRef('refs/heads/main')).toBe(first);
+    },
+  );
+
   it('refuses a file hidden from git status by an index flag', () => {
     repo.git('update-index', '--assume-unchanged', 'a.txt');
     repo.write('a.txt', 'local\n');

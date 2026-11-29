@@ -42,3 +42,26 @@ test('the scene draws the test object', async ({ page }) => {
   expect(pixels?.corner).toEqual([...BACKGROUND_RGB]);
   expect(errors).toEqual([]);
 });
+
+test('without WebGL2 the page says why and keeps the rest', async ({ page }) => {
+  // a browser with WebGL switched off: every WebGL context request gets null
+  await page.addInitScript(() => {
+    const proto = HTMLCanvasElement.prototype;
+    const original = Object.getOwnPropertyDescriptor(proto, 'getContext')?.value as (
+      this: HTMLCanvasElement,
+      kind: string,
+      ...rest: unknown[]
+    ) => unknown;
+    Object.defineProperty(proto, 'getContext', {
+      value(this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return kind.startsWith('webgl') ? null : original.call(this, kind, ...rest);
+      },
+    });
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/test/');
+  await expect(page.locator('canvas.app-scene')).toHaveAttribute('data-webgl', 'unavailable');
+  await expect(page.getByRole('status')).toContainText('браузер не дал WebGL2');
+  expect(errors).toEqual([]);
+});

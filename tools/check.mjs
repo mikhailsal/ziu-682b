@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { tryGit } from './lib/git.mjs';
+import { tryGit, useHostPath } from './lib/git.mjs';
 import { EMPTY_MARKER as EMPTY } from './lib/report.mjs';
 
 /** Stages of npm run check in their order; check:fast drops the ones marked slow. */
@@ -24,6 +24,9 @@ export const STAGES = [
   { name: 'e2e', slow: true },
 ];
 
+/** One stage gets the CI job's whole limit (30 minutes): a stage that hangs ends the run. */
+const STAGE_TIMEOUT_MS = 30 * 60_000;
+
 /**
  * Runs one stage, passing its output through and noting whether it had nothing to check.
  * @param {string} name
@@ -31,7 +34,10 @@ export const STAGES = [
  */
 function runStage(name) {
   return new Promise((resolve) => {
-    const child = spawn('npm', ['run', '-s', name], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('npm', ['run', '-s', name], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: STAGE_TIMEOUT_MS,
+    });
     let empty = false;
     for (const [stream, target] of /** @type {const} */ ([
       [child.stdout, process.stdout],
@@ -46,7 +52,9 @@ function runStage(name) {
         target.write(chunk);
       });
     }
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
+      if (signal !== null)
+        process.stderr.write(`CHECK002 этап ${name} остановлен (${signal}): предел 30 минут.\n`);
       resolve({ code: code ?? 1, empty });
     });
   });
@@ -110,6 +118,7 @@ async function runStages(stages) {
 }
 
 async function main() {
+  useHostPath();
   const fast = process.argv.includes('--fast');
   const stages = STAGES.filter((stage) => !fast || stage.slow !== true);
   if (tryGit(['config', '--get', 'core.hooksPath'])?.trim() !== '.githooks') {

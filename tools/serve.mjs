@@ -20,33 +20,64 @@ const TYPES = {
 };
 
 /**
+ * The file inside a build, through links that stay in it, or null.
+ * @param {string} dir the build
+ * @param {string} file
+ * @returns {{ real: string, directory: boolean } | null}
+ */
+function inside(dir, file) {
+  if (file !== dir && !file.startsWith(dir + sep)) return null;
+  try {
+    // a symbolic link in the build may not lead out of it
+    const real = realpathSync(file);
+    const top = realpathSync(dir);
+    if (real !== top && !real.startsWith(top + sep)) return null;
+    const stat = statSync(real);
+    if (stat.isFile()) return { real, directory: false };
+    return stat.isDirectory() ? { real, directory: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * As static hosting answers: a file, a directory by its index.html, and an address of a directory
+ * without the closing slash (the mount itself too) moved to the one with it.
  * @param {string} url
  * @param {Record<string, string>} [mounts]
- * @returns {string | null} the file to send, or null for 404 (also for a malformed address)
+ * @returns {{ file: string } | { redirect: string } | null} null for 404 (a malformed address too)
  */
-export function resolveFile(url, mounts = MOUNTS) {
+export function locate(url, mounts = MOUNTS) {
+  let encoded;
   let path;
   try {
-    path = decodeURIComponent(new URL(url, 'http://localhost').pathname);
+    encoded = new URL(url, 'http://localhost').pathname;
+    path = decodeURIComponent(encoded);
   } catch {
     return null;
   }
   if (path.includes('\0')) return null;
   for (const [prefix, dir] of Object.entries(mounts)) {
+    if (path === prefix.slice(0, -1)) return { redirect: prefix };
     if (!path.startsWith(prefix)) continue;
-    const rest = path.slice(prefix.length) || 'index.html';
-    const file = normalize(join(dir, rest));
-    if (!file.startsWith(dir + sep)) return null;
-    try {
-      // a symbolic link in the build may not lead out of it
-      const real = realpathSync(file);
-      if (!real.startsWith(realpathSync(dir) + sep)) return null;
-      return statSync(real).isFile() ? real : null;
-    } catch {
-      return null;
-    }
+    const found = inside(dir, normalize(join(dir, path.slice(prefix.length))));
+    if (found === null) return null;
+    if (!found.directory) return { file: found.real };
+    if (!path.endsWith('/')) return { redirect: `${encoded}/` };
+    const index = inside(dir, join(found.real, 'index.html'));
+    return index === null || index.directory ? null : { file: index.real };
   }
   return null;
+}
+
+/**
+ * @param {string} url
+ * @param {Record<string, string>} [mounts]
+ * @returns {string | null} the file to send, or null when there is none
+ */
+export function resolveFile(url, mounts = MOUNTS) {
+  const found = locate(url, mounts);
+  return found !== null && 'file' in found ? found.file : null;
 }
 
 /**
@@ -66,11 +97,17 @@ export function createStaticServer(mounts = MOUNTS) {
       sendText(response, 200, 'ok');
       return;
     }
-    const file = resolveFile(request.url ?? '/', mounts);
-    if (file === null) {
+    const found = locate(request.url ?? '/', mounts);
+    if (found === null) {
       sendText(response, 404, 'not found');
       return;
     }
+    if ('redirect' in found) {
+      response.writeHead(301, { location: found.redirect });
+      response.end();
+      return;
+    }
+    const file = found.file;
     const type =
       /** @type {Record<string, string>} */ (TYPES)[extname(file)] ?? 'application/octet-stream';
     const stream = createReadStream(file);

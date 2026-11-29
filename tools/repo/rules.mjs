@@ -87,15 +87,19 @@ export const NOREPLY = /@users\.noreply\.github\.com$/;
 export const CI_SKIP =
   /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: ?true\s*$/im;
 
-/** Files that must keep the executable bit: git skips a hook without it, with a warning only. */
+/**
+ * Files that must keep the executable bit: git skips a hook without it, with a warning only.
+ * .githooks holds hooks only: every file there is a shell script (tools/lint-sh.mjs).
+ */
 export const EXECUTABLE = ['.githooks', 'tools/sandbox.sh'];
 
-// a whole address, checked after the bounded scan around one at sign
-// the last label: letters, or an internationalised domain in its ASCII form (xn--p1ai)
+// a whole address, checked after the bounded scan around one at sign: the local part in any
+// alphabet or in quotes, the domain in any alphabet; the last label letters, or an
+// internationalised domain in its ASCII form (xn--p1ai)
 const EMAIL =
-  /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]+)$/;
-const LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
-const DOMAIN_CHAR = /[A-Za-z0-9.-]/;
+  /^(?:[\p{L}\p{N}._%+-]+|"[^"\n]+")@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:\p{L}{2,}|xn--[A-Za-z0-9-]+)$/u;
+const LOCAL_CHAR = /[\p{L}\p{N}._%+-]/u;
+const DOMAIN_CHAR = /[\p{L}\p{N}.-]/u;
 /**
  * Addresses that may appear: GitHub's hidden addresses, the co-author line of the commits, the
  * reserved example domains of the tests and GitHub's SSH user.
@@ -117,6 +121,9 @@ export function findEmail(text) {
   for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
     let start = at;
     while (start > 0 && at - start < 64 && LOCAL_CHAR.test(text[start - 1] ?? '')) start -= 1;
+    // a quoted local part ("first last"@...) of up to 64 characters on one line
+    const open = text[at - 1] === '"' ? text.lastIndexOf('"', at - 2) : -1;
+    if (open !== -1 && at - open <= 66) start = open;
     let end = at + 1;
     while (end < text.length && end - at < 256 && DOMAIN_CHAR.test(text[end] ?? '')) end += 1;
     const address = text.slice(start, end).replace(/[.-]+$/, '');

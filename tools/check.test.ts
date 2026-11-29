@@ -2,6 +2,7 @@
 // replaced by a stand-in (plan, sections 11.1 and 11.3).
 import { copyFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STAGES } from './check.mjs';
 import { atLeast } from './setup.mjs';
@@ -83,6 +84,18 @@ describe('npm run check', () => {
   });
 });
 
+describe('an unexpected failure of a tool', () => {
+  it('prints INTERNAL with the stack and ends with code 70', () => {
+    const report = pathToFileURL(join(PROJECT, 'tools', 'lib', 'report.mjs')).href;
+    const script = `import { runTool } from ${JSON.stringify(report)};
+await runTool('tools/x.mjs', () => { throw new Error('boom'); });`;
+    const result = repo.run([process.execPath, '--input-type=module', '-e', script]);
+    expect(result.status).toBe(70);
+    expect(result.stderr).toContain('INTERNAL tools/x.mjs');
+    expect(result.stderr).toContain('Error: boom');
+  });
+});
+
 describe('npm run setup', () => {
   it('passes on a branch named main and prints the rename command', () => {
     copyFileSync(join(PROJECT, '.nvmrc'), join(repo.dir, '.nvmrc'));
@@ -114,6 +127,14 @@ describe('npm run setup', () => {
     } finally {
       bin.cleanup();
     }
+  });
+
+  it('installs only the hook with --hook-only (npm run hooks:install)', () => {
+    const result = repo.run(['tools/setup.mjs', '--hook-only'], { PATH: fake.path() });
+    expect(result.status, result.output).toBe(0);
+    expect(repo.git('config', '--get', 'core.hooksPath').trim()).toBe('.githooks');
+    expect(result.output).not.toContain('Node.js');
+    expect(result.output).not.toContain('shellcheck');
   });
 
   it('compares versions part by part', () => {

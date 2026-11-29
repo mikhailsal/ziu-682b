@@ -1,12 +1,26 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # pre-push hook: the logic lives in tools/pre-push.mjs (plan, section 11, item 3).
 # Installed by npm run hooks:install; removed by git config --unset core.hooksPath.
 set -euo pipefail
-root="$(git rev-parse --show-toplevel)"
+# The shell is named by its full path and PATH is cleaned before the first command: a push started
+# from npm run has node_modules/.bin in front, where dependency code in the sandbox can write.
+root="$(cd "${0%/*}/.." && pwd -P)"
+clean=""
+IFS=: read -r -a dirs <<< "${PATH}"
+for dir in "${dirs[@]}"; do
+  case "${dir}/" in
+    */node_modules/* | */node-gyp-bin/* | */../* | */./* | "${root}"/*) ;;
+    /*) clean="${clean:+${clean}:}${dir}" ;;
+    *) ;;
+  esac
+done
+export PATH="${clean}"
 # The node code below runs outside the sandbox, so it must be the committed code: a check run in the
 # sandbox may have rewritten tools/ (this file is read-only there), and a hidden index flag would
-# keep that out of git status.
-state="$(git -C "${root}" status --porcelain --untracked-files=all)"
+# keep that out of git status. Untracked files count by .gitignore alone: a file hidden by a local
+# exclude would be checked here and be missing in CI.
+state="$(git -C "${root}" status --porcelain --untracked-files=no)"
+state+="$(git -C "${root}" ls-files --others --exclude-per-directory=.gitignore)"
 flags="$(git -C "${root}" ls-files -v)"
 if [[ -n "${state}" ]]; then
   echo "HOOK008 рабочий каталог: есть незакоммиченные изменения или неотслеживаемые файлы вне .gitignore." >&2

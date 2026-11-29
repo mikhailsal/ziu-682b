@@ -2,15 +2,17 @@
 // decision D2 of the second review: every *.md and src/data/, close copies too): for every given
 // commit, the texts it adds or changes are compared with the book's recognised text. A common
 // stretch longer than 300 characters, or a window of words longer than that whose three-word runs
-// are mostly in the book (a copy through recognition errors), fails with REPO013. Without a usable recognised
-// text (anywhere but the owner's machine) the comparison is skipped and says so (owner's decision
-// D3 of the second review: the plan's behaviour, the hook does not stop).
+// are mostly in the book (a copy through recognition errors), fails with REPO013. The recognised
+// text lies in the main working tree (research/raw/ is not in the repository), and a linked one
+// reads it from there. Without a usable recognised text (anywhere but the owner's machine) the
+// comparison is skipped and says so (owner's decision D3 of the second review: the plan's
+// behaviour, the hook does not stop).
 // Usage: node research/tools/quote-check.mjs <commit>... Node built-ins only.
 import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { changedEntries, readObject, repoRoot } from '../../tools/lib/git.mjs';
+import { changedEntries, readObject, repoRoot, tryGit } from '../../tools/lib/git.mjs';
 import { formatProblem } from '../../tools/lib/report.mjs';
 import { isProse } from '../../tools/repo/rules.mjs';
 
@@ -25,18 +27,25 @@ const PROBE = LIMIT - STEP;
  */
 export const SHARE = 0.5;
 
+/** Latin letters that look like Cyrillic ones (after lower case), and recognition mixes up too. */
+const LATIN = 'abcehkmoptxy';
+const CYRILLIC = 'авсенкмортху';
+
 /**
  * Letters and digits in lower case, every other run as one space; words broken at a line end are
- * joined. The same rule for the book and the notes, so spacing and punctuation do not hide a match.
+ * joined, invisible format characters (soft hyphen, zero-width space) dropped and Latin lookalikes
+ * read as Cyrillic. The same rule for the book and the notes, so spacing, punctuation and mixed
+ * alphabets do not hide a match.
  * @param {string} text
  */
 export function normalize(text) {
   return text
     .normalize('NFKC')
-    .replace(/\u00ad/g, '')
+    .replace(/\p{Cf}/gu, '')
     .replace(/-\s*\n\s*/g, '')
     .toLowerCase()
     .replace(/ё/g, 'е')
+    .replace(/[abcehkmoptxy]/g, (letter) => CYRILLIC[LATIN.indexOf(letter)] ?? letter)
     .replace(/[^\p{L}\p{N}]+/gu, ' ');
 }
 
@@ -90,10 +99,10 @@ function tripleAt(words, k) {
 }
 
 /**
- * A copy with recognition errors: a run of words longer than LIMIT (and up to twice that) where at
- * least SHARE of its three-word runs occur in the book; SHARE is calibrated on the shortest such
- * windows. One wrong letter spoils only the three runs through its word, so a copied paragraph
- * keeps most of them; a retelling in other words keeps few.
+ * A copy with recognition errors: a run of words of any length over LIMIT where at least SHARE of
+ * its three-word runs occur in the book; SHARE is calibrated on the shortest such windows. One wrong
+ * letter spoils only the three runs through its word, so a copied paragraph keeps most of them; a
+ * retelling in other words keeps few.
  * @param {ReturnType<typeof indexBook>} book
  * @param {string} text the note, already normalised
  * @returns {{ page: string, length: number, share: number, excerpt: string } | null}
@@ -108,19 +117,20 @@ export function findSimilar(book, text) {
     const last = words[j - 1];
     return last === undefined ? 0 : last.at + last.word.length - (words[i]?.at ?? 0);
   };
+  // the words [i, end) hold the runs i … end - 3, and their share reaches SHARE exactly when
+  // level(end - 2) >= level(i): for every end the start with the lowest level among those that make
+  // the window longer than LIMIT decides, in one pass over the note
+  const level = (/** @type {number} */ m) => (found[m] ?? 0) - SHARE * m;
   /** @type {{ i: number, j: number, share: number } | null} */
   let best = null;
-  let j = 0;
-  for (let i = 0; i + 2 < words.length; i += 1) {
-    j = Math.max(j, i + 3);
-    while (j <= words.length && span(i, j) <= LIMIT) j += 1;
-    if (j > words.length) break;
-    // windows up to twice the shortest: a longer one is made of such windows and scores no more
-    // than the best of them, while a short one can miss the share by a single run
-    for (let end = j; end <= words.length && (end === j || span(i, end) <= 2 * LIMIT); end += 1) {
-      const share = ((found[end - 2] ?? 0) - (found[i] ?? 0)) / (end - 2 - i);
-      if (share >= SHARE && (best === null || share > best.share)) best = { i, j: end, share };
-    }
+  let low = -1;
+  let next = 0;
+  for (let end = 3; end <= words.length; end += 1) {
+    for (; next <= end - 3 && span(next, end) > LIMIT; next += 1)
+      if (low === -1 || level(next) < level(low)) low = next;
+    if (low === -1 || level(end - 2) < level(low)) continue;
+    const share = ((found[end - 2] ?? 0) - (found[low] ?? 0)) / (end - 2 - low);
+    if (best === null || share > best.share) best = { i: low, j: end, share };
   }
   if (best === null) return null;
   let hit = best.i;
@@ -188,13 +198,22 @@ export function readBook(root) {
 }
 
 /**
+ * The main working tree, which holds research/raw/: a linked working tree shares its .git.
+ * @param {string} root
+ */
+export function mainTree(root) {
+  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root)?.trim();
+  return common !== undefined && basename(common) === '.git' ? dirname(common) : root;
+}
+
+/**
  * @param {string} root
  * @param {string[]} commits
  * @returns {import('../../tools/lib/report.mjs').Problem[] | null} null when there is no usable
  *   recognised text
  */
 export function checkCommits(root, commits) {
-  const book = readBook(root);
+  const book = readBook(mainTree(root));
   if (book === null) return null;
   /** @type {import('../../tools/lib/report.mjs').Problem[]} */
   const problems = [];

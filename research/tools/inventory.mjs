@@ -133,7 +133,10 @@ function run(command, out) {
   if (command === 'mirror-check')
     return {
       lines: [],
-      problems: mirrorPlan(manifest, out).map((l) => `не скачано: ${l.split(' ')[2] ?? ''}`),
+      // "kind url file": the file is the rest of the line, a path may hold spaces
+      problems: mirrorPlan(manifest, out).map(
+        (l) => `не скачано: ${l.split(' ').slice(2).join(' ')}`,
+      ),
     };
   if (command === 'book-check') return { lines: [], problems: bookProblems(manifest, out) };
   if (command === 'spreads') {

@@ -155,6 +155,9 @@ function checkStep(step, text) {
   const problems = [];
   const uses = step.uses;
   const run = step.run;
+  // GitHub refuses a step with both or neither, so the file would not run at all
+  if ('uses' in step === 'run' in step)
+    problems.push('у шага должно быть ровно одно из uses и run');
   if (typeof uses === 'string') {
     const pinned = PINNED.exec(uses);
     const action = pinned?.[1] ?? uses.split('@')[0] ?? uses;

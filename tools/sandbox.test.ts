@@ -1,7 +1,7 @@
 // Tests of the checks sandbox tools/sandbox.sh (plan, section 16, «Песочница проверок»).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PRIVATE } from './repo/rules.mjs';
@@ -92,6 +92,15 @@ describe('sandbox.sh without a command or without bwrap', () => {
     expect(result.stderr).toContain('без песочницы');
   });
 
+  it('refuses to run without HOME (ENV011)', () => {
+    const env = { ...process.env };
+    delete env.HOME;
+    const result = run(project, ['bash', '-c', 'echo must-not-run'], env);
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('ENV011');
+  });
+
   it('refuses with HOOK010 in --required mode when bwrap is missing', () => {
     const env = { ...process.env, PATH: pathWithoutBwrap(mkdtempSync(join(project, 'q-'))) };
     const result = run(project, ['--required', 'bash', '-c', 'echo must-not-run'], env);
@@ -143,8 +152,27 @@ describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
     expect(inside('test -e "$HOME/.config/gh"').status).not.toBe(0);
   });
 
-  it('passes no secrets through the environment', () => {
+  it('passes no secrets through the environment, and CHECK_BASE and CI through', () => {
     expect(inside('printf %s "${GH_TOKEN:-}"').stdout).toBe('');
+    const env = { ...process.env, CHECK_BASE: 'a'.repeat(40), CI: 'true' };
+    const result = run(project, ['bash', '-c', 'printf "%s %s" "$CHECK_BASE" "$CI"'], env);
+    expect(result.stdout).toBe(`${'a'.repeat(40)} true`);
+  });
+
+  it("hides the account's own home when HOME is set to another directory", () => {
+    const account = userInfo().homedir;
+    const home = mkdtempSync(join(project, 'other-home-'));
+    const env = { ...process.env, HOME: home };
+    const result = run(project, ['bash', '-c', `ls -A '${account}'`], env);
+    expect(result.status, result.stderr).toBe(0);
+    // only the way to what is bound back: the project, Node and the other home
+    const allowed = new Set<string>();
+    for (const path of [dirname(dirname(process.execPath)), project, home]) {
+      if (path.startsWith(account + '/'))
+        allowed.add(path.slice(account.length + 1).split('/')[0] ?? '');
+    }
+    const entries = result.stdout.split('\n').filter((line) => line !== '');
+    expect(entries.filter((entry) => !allowed.has(entry))).toEqual([]);
   });
 });
 

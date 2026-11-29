@@ -15,7 +15,7 @@ const GITHUB_TOKEN = ['ghp', 'A'.repeat(36)].join('_');
 const ADDRESS = ['someone', 'mail.test'].join('@');
 const REGISTRY = 'https://registry.npmjs.org/';
 
-export const VALID_WORKFLOW = `name: CI
+const VALID_WORKFLOW = `name: CI
 on:
   push:
     branches: [main]
@@ -46,12 +46,13 @@ jobs:
 `;
 
 let repos: TempRepo[] = [];
-/** A repository with the project's .gitignore and .npmrc and one clean commit. */
+/** A repository with the project's .gitignore and .npmrc, a valid CI file and one clean commit. */
 function repo(): TempRepo {
   const made = new TempRepo();
   repos.push(made);
   made.write('.gitignore', readFileSync(join(PROJECT, '.gitignore')));
   made.write('.npmrc', readFileSync(join(PROJECT, '.npmrc')));
+  made.write('.github/workflows/ci.yml', VALID_WORKFLOW);
   made.write('docs/media.json', '{ "files": [] }\n');
   made.commit('base');
   return made;
@@ -74,7 +75,6 @@ function expectFailure(
 describe('the public repository', () => {
   it('passes a clean repository with a valid CI file', () => {
     const made = repo();
-    made.write('.github/workflows/ci.yml', VALID_WORKFLOW).commit('ci');
     const result = made.run([TOOL]);
     expect(result.status, result.output).toBe(0);
   });
@@ -147,6 +147,14 @@ describe('what files and commits contain', () => {
     expect(findSensitive(`see ${path}\n`).map((found) => found.code)).toEqual(['REPO002']);
   });
 
+  it('fails a home path with a Cyrillic account name in a UTF-8 file and a commit', () => {
+    const path = ['', 'home', 'Иван', 'x'].join('/');
+    const made = repo();
+    const commit = made.write('docs/a.md', `См. ${path}\n`).commit('cyrillic');
+    expectFailure(made.run([TOOL]), 'REPO002', 'docs/a.md');
+    expectFailure(made.run([TOOL]), 'REPO002', commit.slice(0, 12));
+  });
+
   it('lets a bare /Users/ directory in a URL through', () => {
     expect(findSensitive('https://example.org/Users/list\n')).toEqual([]);
   });
@@ -157,6 +165,10 @@ describe('what files and commits contain', () => {
     ['Google', ['AI', 'za', 'B'.repeat(35)].join('')],
     ['npm', ['npm', 'C'.repeat(36)].join('_')],
     ['Telegram', ['123456789', 'AA' + 'D'.repeat(33)].join(':')],
+    ['PEM', ['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' ')],
+    ['GitHub fine-grained', ['github', 'pat', 'E'.repeat(22)].join('_')],
+    ['AWS', ['AKIA', 'F'.repeat(16)].join('')],
+    ['Slack', ['xoxb', 'G'.repeat(10)].join('-')],
   ])('fails a string shaped like a %s key', (_kind, key) => {
     const made = repo();
     made.write('src/a.ts', `export const t = '${key}';\n`).commit('key');
@@ -179,7 +191,15 @@ describe('e-mail addresses', () => {
     expect(findEmail(`write to ${['someone', 'xn--80a.xn--p1ai'].join('@')}`)).not.toBeNull();
   });
 
+  it.each([
+    ['a Cyrillic mailbox', ['иван', 'почта.рф'].join('@')],
+    ['a quoted local part', ['"first last"', 'mail.test'].join('@')],
+  ])('finds %s', (_label, address) => {
+    expect(findEmail(`write to ${address} please`)).toBe(address);
+  });
+
   it('scans a long text full of @ in linear time', () => {
+    // gstack-timing-ok: a quadratic scan of this text takes minutes, the bound is a hundredfold margin
     const started = Date.now();
     expect(findEmail('a@'.repeat(500_000) + 'x'.repeat(1_000_000))).toBeNull();
     expect(Date.now() - started).toBeLessThan(5_000);
@@ -282,7 +302,9 @@ describe('commit addresses and settings', () => {
     // the working tree alone: the commit scan reads the link's blob anyway
     expectFailure(made.run([TOOL], { CHECK_BASE: commit }), 'REPO002', 'docs-link');
   });
+});
 
+describe('commit headers, lists and revisions', () => {
   it('fails an address in the commit headers, such as the tagger of a merged tag', () => {
     const made = repo();
     const tree = made.git('rev-parse', 'HEAD^{tree}').trim();
@@ -310,10 +332,27 @@ describe('commit addresses and settings', () => {
     expectFailure(made.run([TOOL]), 'REPO014', commit.slice(0, 12));
   });
 
-  it('fails a media list not in its form (REPO011) and a CHECK_BASE not in the store (REPO012)', () => {
+  it.each([
+    ['files not an array', '{"files": {}}'],
+    ['null', 'null'],
+    ['a null entry', '{"files": [null]}'],
+    [
+      'an origin outside the list',
+      '{"files": [{"path": "a.png", "origin": "интернет", "sha256": "x"}]}',
+    ],
+    [
+      'a font without a licence',
+      '{"files": [{"path": "a.woff2", "origin": "шрифт", "sha256": "x"}]}',
+    ],
+  ])('fails a media list not in its form (REPO011): %s', (_label, text) => {
     const made = repo();
-    made.write('docs/media.json', '{"files": {}}\n').commit('media');
-    expectFailure(made.run([TOOL]), 'REPO011', 'docs/media.json');
+    made.write('docs/media.json', `${text}\n`).commit('media');
+    const result = made.run([TOOL]);
+    expectFailure(result, 'REPO011', 'docs/media.json');
+    expect(result.output).not.toContain('INTERNAL');
+  });
+
+  it('fails a CHECK_BASE not in the store (REPO012)', () => {
     const other = repo();
     expectFailure(other.run([TOOL], { CHECK_BASE: 'b'.repeat(40) }), 'REPO012', 'CHECK_BASE');
   });
@@ -433,6 +472,14 @@ const CI_CASES: [string, (text: string) => string][] = [
       ),
   ],
   ['no jobs at all', (t) => `${t.slice(0, t.indexOf('jobs:'))}jobs: {}\n`],
+  [
+    'a step with both uses and run',
+    (t) =>
+      t.replace(
+        '      - run: npm run check\n',
+        `      - run: npm run check\n        uses: actions/setup-node@${SHA} # v6.0.0\n`,
+      ),
+  ],
   ['a job without timeout-minutes', (t) => t.replace('    timeout-minutes: 30\n', '')],
   [
     'an action without its version comment',
@@ -474,6 +521,19 @@ describe('the CI file rules', () => {
 });
 
 describe('what keeps the gates running', () => {
+  it.each([
+    ['removed', (made: TempRepo) => made.remove('.github/workflows/ci.yml')],
+    [
+      'renamed',
+      (made: TempRepo) =>
+        made.remove('.github/workflows/ci.yml').write('.github/workflows/ci.yaml', VALID_WORKFLOW),
+    ],
+  ])('fails a CI file that is %s (REPO020)', (_label, change) => {
+    const made = repo();
+    change(made).commit('no ci');
+    expectFailure(made.run([TOOL]), 'REPO020', '.github/workflows/ci.yml');
+  });
+
   it.each([['fix [skip ci]'], ['fix [CI Skip]'], ['fix\n\nskip-checks: true']])(
     'fails a message that cancels the CI run: %j',
     (message) => {
