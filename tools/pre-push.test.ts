@@ -17,6 +17,7 @@ const HOOK_FILES = [
   'tools/lib/report.mjs',
   'tools/sandbox.sh',
   'research/tools/quote-check.mjs',
+  'tools/repo/rules.mjs',
 ];
 const EXECUTABLE = new Set(['.githooks/pre-push', 'tools/sandbox.sh']);
 const GITHUB = 'https://github.com/someone/ziu-682b.git';

@@ -7,6 +7,7 @@ import { ciStatus } from './ci-status.mjs';
 import { ZERO, classify, hookProblem, parseUpdates } from './hook/updates.mjs';
 import { changedFiles, git, repoRoot, tryGit } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
+import { isProse } from './repo/rules.mjs';
 import { REVIEW_READ, checkReview } from './review-gate.mjs';
 
 /** @typedef {import('./lib/report.mjs').Problem} Problem */
@@ -136,7 +137,8 @@ function checkReviewOrSkip(root, update) {
 }
 
 /**
- * The comparison with the book's recognised text for every pushed commit that changes docs/.
+ * The comparison with the book's recognised text for every pushed commit that changes a text
+ * (*.md, src/data/).
  * @param {string} root
  * @param {import('./hook/updates.mjs').Update} update
  * @returns {Problem | null}
@@ -147,14 +149,14 @@ function checkQuotes(root, update) {
   const commits = git(['rev-list', '--reverse', `${update.remoteSha}..${update.localSha}`], root)
     .split('\n')
     .filter((line) => line !== '')
-    .filter((commit) => changedFiles(root, commit).some((path) => path.startsWith('docs/')));
+    .filter((commit) => changedFiles(root, commit).some((path) => isProse(path)));
   if (commits.length === 0) return null;
   const tool = join(root, 'research', 'tools', 'quote-check.mjs');
   if (!existsSync(tool)) {
     return hookProblem(
       'HOOK013',
       'research/tools/quote-check.mjs',
-      'отправка меняет docs/, а инструмента сверки с книгой нет.',
+      'отправка меняет тексты (*.md, src/data/), а инструмента сверки с книгой нет.',
       'восстановите research/tools/quote-check.mjs из истории репозитория (git checkout HEAD -- research/tools).',
     );
   }
@@ -166,7 +168,7 @@ function checkQuotes(root, update) {
     ? null
     : hookProblem(
         'REPO013',
-        'docs/',
+        'тексты (*.md, src/data/)',
         'сверка с распознанным текстом книги нашла выдержку или не выполнилась (вывод выше).',
         'перескажите найденное и соберите коммит заново, пока он не отправлен; затем нужно новое ревью.',
       );

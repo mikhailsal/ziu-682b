@@ -1,7 +1,15 @@
 // The comparison of docs/ with the book's recognised text, on a sample text.
 import { describe, expect, it } from 'vitest';
 import { TempRepo } from '../../tools/testing/temp-repo';
-import { LIMIT, OCR_FILE, checkCommits, findQuote, indexBook, normalize } from './quote-check.mjs';
+import {
+  LIMIT,
+  OCR_FILE,
+  checkCommits,
+  findQuote,
+  findSimilar,
+  indexBook,
+  normalize,
+} from './quote-check.mjs';
 
 /** A sample page of "recognised text": distinct words, so only a real copy matches. */
 function samplePage(seed: number, words: number): string {
@@ -50,9 +58,30 @@ describe('quote-check', () => {
     const note = `${samplePage(3, 30).slice(-200)} троллейбус ${samplePage(4, 30).slice(0, 200)}`;
     expect(findQuote(book, normalize(note))?.length).toBeGreaterThan(LIMIT);
   });
+});
 
+describe('quote-check and close copies', () => {
+  it('finds a close copy through recognition errors that breaks every exact stretch', () => {
+    // one wrong letter in every eighth word: no exact stretch reaches the limit
+    const words = normalize(PAGE).trim().split(' ').slice(20, 90);
+    const noisy = words.map((word, i) => (i % 8 === 3 ? `${word.slice(0, -1)}ж` : word)).join(' ');
+    expect(findQuote(BOOK, normalize(noisy))).toBeNull();
+    const found = findSimilar(BOOK, normalize(`Начало заметки. ${noisy} Конец.`));
+    expect(found?.page).toBe('s010-R');
+    expect(found?.share).toBeGreaterThan(0.5);
+  });
+
+  it('lets a retelling with the same words in another order through', () => {
+    const words = normalize(PAGE).trim().split(' ').slice(20, 90);
+    const shuffled = words.map((_, i) => words[(i * 7) % words.length] ?? '').join(' ');
+    expect(findSimilar(BOOK, normalize(shuffled))).toBeNull();
+  });
+});
+
+describe('quote-check and unrelated notes', () => {
   it('finds nothing in an unrelated note', () => {
     expect(findQuote(BOOK, normalize(samplePage(2, 200)))).toBeNull();
+    expect(findSimilar(BOOK, normalize(samplePage(2, 200)))).toBeNull();
   });
 
   it('fails without a usable book text only when the book is required', () => {
@@ -67,6 +96,12 @@ describe('quote-check', () => {
       }
       repo.write(OCR_FILE, OCR);
       expect(checkCommits(repo.dir, [commit], { requireBook: true })).toEqual([]);
+      const copied = normalize(PAGE).slice(0, LIMIT + 100);
+      const notes = repo.write('research/notes.md', copied).write('src/a.ts', copied).commit('x');
+      const found = checkCommits(repo.dir, [notes]);
+      expect(found?.map((problem) => problem.place)).toEqual([
+        `${notes.slice(0, 12)} research/notes.md`,
+      ]);
     } finally {
       repo.cleanup();
     }

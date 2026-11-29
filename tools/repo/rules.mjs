@@ -59,6 +59,15 @@ export const KEY_PATTERNS = [
 ];
 
 export const MAX_FILE_BYTES = 1024 * 1024;
+
+/**
+ * The project's texts that are compared with the book (research/tools/quote-check.mjs): every
+ * Markdown file and the catalogue and texts of src/data/.
+ * @param {string} path
+ */
+export function isProse(path) {
+  return path.endsWith('.md') || path.startsWith('src/data/');
+}
 export const NOREPLY = /@users\.noreply\.github\.com$/;
 
 // a whole address, checked after the bounded scan around one at sign
