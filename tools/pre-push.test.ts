@@ -154,13 +154,11 @@ describe('the hook and the book', () => {
     expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'HOOK013');
   });
 
-  it('refuses a push that changes docs/ without a usable recognised text of the book', () => {
+  it('skips the book comparison without a usable recognised text and says so', () => {
     const docs = repo.write('docs/a.md', '# A\n').commit('docs');
-    const missing = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
-    expectRefused(missing, 'REPO013');
-    expect(missing.output).toContain('распознанного текста книги нет');
-    repo.write('research/raw/book-1977/book-ocr.txt', '');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'REPO013');
+    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain('сверка с книгой пропущена: распознанного текста нет');
   });
 
   it('compares a side branch that added an excerpt and removed it before the merge', () => {

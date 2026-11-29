@@ -2,10 +2,10 @@
 // decision D2 of the second review: every *.md and src/data/, close copies too): for every given
 // commit, the texts it adds or changes are compared with the book's recognised text. A common
 // stretch longer than 300 characters, or a window of that length whose three-word runs are mostly
-// in the book (a copy through recognition errors), fails with REPO013. Without the recognised text
-// (anywhere but the owner's machine) the comparison is skipped and says so; with --require-book
-// (the hook passes it) a missing or unusable text is a failure.
-// Usage: node research/tools/quote-check.mjs [--require-book] <commit>... Node built-ins only.
+// in the book (a copy through recognition errors), fails with REPO013. Without a usable recognised
+// text (anywhere but the owner's machine) the comparison is skipped and says so (owner's decision
+// D3 of the second review: the plan's behaviour, the hook does not stop).
+// Usage: node research/tools/quote-check.mjs <commit>... Node built-ins only.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -180,25 +180,12 @@ export function readBook(root) {
 /**
  * @param {string} root
  * @param {string[]} commits
- * @param {{ requireBook?: boolean }} [options]
  * @returns {import('../../tools/lib/report.mjs').Problem[] | null} null when there is no usable
- *   recognised text and it is not required
+ *   recognised text
  */
-export function checkCommits(root, commits, options = {}) {
+export function checkCommits(root, commits) {
   const book = readBook(root);
-  if (book === null) {
-    if (options.requireBook !== true) return null;
-    return [
-      {
-        code: 'REPO013',
-        place: OCR_FILE,
-        problem:
-          'распознанного текста книги нет или в нём нет страниц: тексты (*.md, src/data/) не с чем сверить.',
-        fix: 'восстановите текст командой research/tools/book_ocr.sh (research/README.md); отправка текстов без сверки требует согласия владельца.',
-        repeat: 'git push origin work:main',
-      },
-    ];
-  }
+  if (book === null) return null;
   /** @type {import('../../tools/lib/report.mjs').Problem[]} */
   const problems = [];
   for (const commit of commits) {
@@ -225,12 +212,11 @@ export function checkCommits(root, commits, options = {}) {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
-  const requireBook = args.includes('--require-book');
-  const commits = args.filter((arg) => arg !== '--require-book');
-  const problems = checkCommits(repoRoot(), commits, { requireBook });
+  const problems = checkCommits(repoRoot(), process.argv.slice(2));
   if (problems === null)
-    process.stdout.write('сверка с книгой пропущена: распознанного текста нет\n');
+    process.stdout.write(
+      'сверка с книгой пропущена: распознанного текста нет или в нём нет страниц\n',
+    );
   else if (problems.length === 0) process.stdout.write('quote-check: выдержек из книги нет.\n');
   else {
     for (const problem of problems) process.stderr.write(formatProblem(problem) + '\n');

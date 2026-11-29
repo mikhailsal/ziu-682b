@@ -84,18 +84,17 @@ describe('quote-check and unrelated notes', () => {
     expect(findSimilar(BOOK, normalize(samplePage(2, 200)))).toBeNull();
   });
 
-  it('fails without a usable book text only when the book is required', () => {
+  it('skips the comparison without a usable book text and compares every text with one', () => {
     const repo = new TempRepo();
     try {
       const commit = repo.write('docs/a.md', 'заметка\n').commit('docs');
       expect(checkCommits(repo.dir, [commit])).toBeNull();
-      expect(checkCommits(repo.dir, [commit], { requireBook: true })?.[0]?.code).toBe('REPO013');
       for (const text of ['', 'текст без отметок страниц\n', '===== s001-A =====\nкоротко\n']) {
         repo.write(OCR_FILE, text);
-        expect(checkCommits(repo.dir, [commit], { requireBook: true })?.[0]?.place).toBe(OCR_FILE);
+        expect(checkCommits(repo.dir, [commit])).toBeNull();
       }
       repo.write(OCR_FILE, OCR);
-      expect(checkCommits(repo.dir, [commit], { requireBook: true })).toEqual([]);
+      expect(checkCommits(repo.dir, [commit])).toEqual([]);
       const copied = normalize(PAGE).slice(0, LIMIT + 100);
       const notes = repo.write('research/notes.md', copied).write('src/a.ts', copied).commit('x');
       const found = checkCommits(repo.dir, [notes]);

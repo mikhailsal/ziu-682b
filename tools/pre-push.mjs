@@ -160,7 +160,7 @@ function checkQuotes(root, update) {
       'восстановите research/tools/quote-check.mjs из истории репозитория (git checkout HEAD -- research/tools).',
     );
   }
-  const result = spawnSync(process.execPath, [tool, '--require-book', ...commits], {
+  const result = spawnSync(process.execPath, [tool, ...commits], {
     cwd: root,
     stdio: 'inherit',
   });
