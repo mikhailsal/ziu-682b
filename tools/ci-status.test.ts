@@ -47,9 +47,17 @@ describe('ci:status outcomes', () => {
     expect((await status([run(SHA, 'success')])).outcome).toBe('success');
   });
 
-  it('reports red for a failed or cancelled run', async () => {
+  it('reports red for a failed or timed-out run', async () => {
     expect((await status([run(SHA, 'failure')])).outcome).toBe('red');
-    expect((await status([run(SHA, 'cancelled')])).outcome).toBe('red');
+    expect((await status([run(SHA, 'timed_out')])).outcome).toBe('red');
+  });
+
+  it('reports unknown with the rerun command for a cancelled or skipped run', async () => {
+    for (const conclusion of ['cancelled', 'skipped']) {
+      const result = await status([run(SHA, conclusion)]);
+      expect(result.outcome).toBe('unknown');
+      expect(result.detail).toContain('gh run rerun');
+    }
   });
 
   it('does not take a run of another revision as proof', async () => {

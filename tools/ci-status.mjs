@@ -7,6 +7,8 @@ import { tryGit } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 
 export const EXIT = { success: 0, red: 1, unknown: 2, behind: 3 };
+/** Conclusions of a run that stopped before its checks did: no result either way. */
+const NOT_RUN = new Set(['cancelled', 'skipped']);
 const WORKFLOW = 'ci.yml';
 const GH_TIMEOUT_MS = 60_000;
 
@@ -110,11 +112,19 @@ export async function ciStatus(options) {
         return { outcome: 'unknown', detail: `прогона CI для ${revision.slice(0, 12)} нет` };
       }
     } else if (found.run.status === 'completed') {
-      const ok = found.run.conclusion === 'success';
-      const detail = `прогон ${String(found.run.databaseId)}, попытка ${String(found.run.attempt)}: ${found.run.conclusion}`;
-      return ok
-        ? { outcome: 'success', detail, run: found.run }
-        : { outcome: 'red', detail, run: found.run };
+      const { conclusion, databaseId } = found.run;
+      const detail = `прогон ${String(databaseId)}, попытка ${String(found.run.attempt)}: ${conclusion}`;
+      if (conclusion === 'success') return { outcome: 'success', detail, run: found.run };
+      // a cancelled or skipped run checked nothing: its result is unknown until a rerun (owner's
+      // decision D5 of the third review)
+      if (NOT_RUN.has(conclusion)) {
+        return {
+          outcome: 'unknown',
+          detail: `${detail}, проверки не прошли до конца; перезапуск: gh run rerun ${String(databaseId)}`,
+          run: found.run,
+        };
+      }
+      return { outcome: 'red', detail, run: found.run };
     } else if (!wait || elapsed >= finishMs) {
       return {
         outcome: 'unknown',

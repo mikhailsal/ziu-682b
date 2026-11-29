@@ -262,6 +262,10 @@ describe('the hook and the CI run of the previous push', () => {
     expectRefused(push(['origin', 'work:main'], env), 'CI002');
     const running = fake.runs([run(withCi, '', { status: 'in_progress' })]);
     expectRefused(push(['origin', 'work:main'], { ...env, FAKE_GH_RUNS: running }), 'CI002');
+    const cancelled = fake.runs([run(withCi, 'cancelled')]);
+    const refused = push(['origin', 'work:main'], { ...env, FAKE_GH_RUNS: cancelled });
+    expectRefused(refused, 'CI002');
+    expect(refused.output).toContain('gh run rerun');
     expect(remoteRef('refs/heads/main')).toBe(withCi);
   });
 
