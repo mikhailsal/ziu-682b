@@ -1,0 +1,85 @@
+// npm run check, npm run check:fast and npm run setup in a temporary repository, with npm
+// replaced by a stand-in (plan, sections 11.1 and 11.3).
+import { copyFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { STAGES } from './check.mjs';
+import { atLeast } from './setup.mjs';
+import { FakeBin } from './testing/fake-bin';
+import { PROJECT, TempRepo } from './testing/temp-repo';
+
+let repo: TempRepo;
+let fake: FakeBin;
+beforeEach(() => {
+  repo = new TempRepo();
+  fake = new FakeBin(['npm']);
+  repo.write('a.txt', '1\n').commit('base');
+});
+afterEach(() => {
+  repo.cleanup();
+  fake.cleanup();
+});
+
+function check(args: string[] = [], env: NodeJS.ProcessEnv = {}) {
+  return repo.run(['tools/check.mjs', ...args], { PATH: fake.path(), ...env });
+}
+
+describe('npm run check', () => {
+  it('runs every stage in order and sums them up', () => {
+    const result = check();
+    expect(result.status, result.output).toBe(0);
+    const order = [...result.stdout.matchAll(/^== (\S+): прошёл/gm)].map((match) => match[1]);
+    expect(order).toEqual(STAGES.map((stage) => stage.name));
+    expect(result.stdout).toContain(`прошли все этапы (${String(STAGES.length)})`);
+  });
+
+  it('drops the slow stages in check:fast', () => {
+    const result = check(['--fast']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain('== build');
+  });
+
+  it('stops at the first failure and names the repeat command', () => {
+    const result = check([], { FAKE_NPM: 'fail' });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('упал format:check');
+    expect(result.stdout).toContain('Повтор этапа: npm run format:check');
+    expect(result.stdout).not.toContain('== lint\n');
+  });
+
+  it('puts a stage with nothing to check into the summary', () => {
+    const result = check([], { FAKE_NPM: 'empty' });
+    expect(result.stdout).toMatch(/Сводка: .*lint \(нет файлов для проверки\)/);
+  });
+
+  it('fails when the checks leave a changed or new file', () => {
+    const dirty = check([], { FAKE_NPM: 'dirty' });
+    expect(dirty.status).toBe(1);
+    expect(dirty.stderr).toContain('CHECK001');
+    repo.git('checkout', '-q', 'a.txt');
+    expect(check([], { FAKE_NPM: 'untracked' }).stderr).toContain('CHECK001');
+  });
+
+  it('warns while the hook is not installed', () => {
+    expect(check().stderr).toContain('npm run hooks:install');
+    repo.git('config', 'core.hooksPath', '.githooks');
+    expect(check().stderr).not.toContain('npm run hooks:install');
+  });
+});
+
+describe('npm run setup', () => {
+  it('passes on a branch named main and prints the rename command', () => {
+    copyFileSync(join(PROJECT, '.nvmrc'), join(repo.dir, '.nvmrc'));
+    repo.git('branch', '-m', 'work', 'main');
+    const result = repo.run(['tools/setup.mjs']);
+    expect(result.status, result.output).toBe(0);
+    expect(result.stdout).toContain('git branch -m main work');
+    expect(repo.git('config', '--get', 'core.hooksPath').trim()).toBe('.githooks');
+  });
+
+  it('compares versions part by part', () => {
+    expect(atLeast('v24.22.0', '24.22.0')).toBe(true);
+    expect(atLeast('11.10.0', '11.6.0')).toBe(true);
+    expect(atLeast('24.9.1', '24.22.0')).toBe(false);
+  });
+});

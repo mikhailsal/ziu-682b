@@ -1,0 +1,221 @@
+// The pre-push hook end to end (plan, section 12.6): a real git push into a temporary bare
+// repository, with bwrap, npm and gh replaced by stand-ins first in PATH.
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FakeBin, run } from './testing/fake-bin';
+import { NOREPLY_EMAIL, PROJECT, TempRepo } from './testing/temp-repo';
+
+const HOOK_FILES = [
+  '.githooks/pre-push',
+  'tools/pre-push.mjs',
+  'tools/ci-status.mjs',
+  'tools/review-gate.mjs',
+  'tools/hook/updates.mjs',
+  'tools/lib/git.mjs',
+  'tools/lib/report.mjs',
+  'tools/sandbox.sh',
+];
+const EXECUTABLE = new Set(['.githooks/pre-push', 'tools/sandbox.sh']);
+
+let repo: TempRepo;
+let fake: FakeBin;
+let spare: string;
+let first = '';
+let next = '';
+
+/** A bare repository in the spare directory. */
+function bare(name: string): string {
+  const dir = join(spare, name);
+  repo.git('init', '-q', '--bare', dir);
+  return dir;
+}
+
+beforeEach(() => {
+  repo = new TempRepo();
+  fake = new FakeBin();
+  spare = mkdtempSync(join(tmpdir(), 'ziu-push-'));
+  for (const file of HOOK_FILES) {
+    repo.write(file, readFileSync(join(PROJECT, file)));
+    if (EXECUTABLE.has(file)) chmodSync(join(repo.dir, file), 0o755);
+  }
+  first = repo.write('a.txt', '1\n').commit('base');
+  repo.git('remote', 'add', 'origin', bare('origin.git'));
+  repo.git('push', '-q', 'origin', 'work:main');
+  repo.git('fetch', '-q', 'origin');
+  repo.git('config', 'core.hooksPath', '.githooks');
+  next = repo.write('a.txt', '2\n').commit('task');
+});
+
+afterEach(() => {
+  repo.cleanup();
+  fake.cleanup();
+  rmSync(spare, { recursive: true, force: true });
+});
+
+function push(args: string[], env: NodeJS.ProcessEnv = {}, cwd = repo.dir) {
+  const result = repo.run(['git', '-C', cwd, 'push', ...args], { PATH: fake.path(), ...env });
+  return { ...result, output: result.stdout + result.stderr };
+}
+
+function remoteRef(ref: string): string {
+  return repo.git('ls-remote', join(spare, 'origin.git'), ref).split('\t')[0] ?? '';
+}
+
+function expectRefused(result: ReturnType<typeof push>, code: string) {
+  expect(result.status).not.toBe(0);
+  expect(result.output).toContain(code);
+}
+
+describe('the hook and the review record', () => {
+  it('refuses a push without a review record', () => {
+    expectRefused(push(['origin', 'work:main']), 'REVIEW');
+    expect(remoteRef('refs/heads/main')).toBe(first);
+  });
+
+  it('passes with ZIU_REVIEW_SKIP equal to the pushed revision and says so', () => {
+    const log = join(spare, 'npm.log');
+    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next, FAKE_NPM_LOG: log });
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain('ревью кода не проверялось');
+    expect(remoteRef('refs/heads/main')).toBe(next);
+    expect(readFileSync(log, 'utf8')).toBe(`run check CHECK_BASE=${first}\n`);
+  });
+
+  it('refuses ZIU_REVIEW_SKIP with another revision', () => {
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: first }), 'REVIEW');
+  });
+});
+
+describe('the hook and the checks', () => {
+  it('refuses when npm run check fails', () => {
+    const env = { ZIU_REVIEW_SKIP: next, FAKE_NPM: 'fail' };
+    expectRefused(push(['origin', 'work:main'], env), 'HOOK011');
+    expect(remoteRef('refs/heads/main')).toBe(first);
+  });
+
+  it('refuses when a check changed a tracked file', () => {
+    expectRefused(
+      push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next, FAKE_NPM: 'dirty' }),
+      'HOOK012',
+    );
+  });
+
+  it('refuses uncommitted changes and untracked files', () => {
+    repo.write('a.txt', '3\n');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
+    repo.git('checkout', '-q', 'a.txt');
+    repo.write('new.txt', 'x\n');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
+  });
+
+  it('refuses a commit that changes docs/ while the book comparison tool is missing', () => {
+    const docs = repo.write('docs/a.md', '# A\n').commit('docs');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'HOOK013');
+  });
+});
+
+describe('the hook and what is pushed from where', () => {
+  it('refuses a stream branch in a second worktree', () => {
+    const tree = join(spare, 'stream');
+    repo.git('worktree', 'add', '-q', '-b', 'stream', tree);
+    expectRefused(push(['origin', 'stream:main'], {}, tree), 'HOOK002');
+  });
+
+  it('refuses a detached HEAD', () => {
+    repo.git('checkout', '-q', '--detach');
+    expectRefused(push(['origin', 'HEAD:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK002');
+  });
+
+  it('refuses a fresh clone with a local main', () => {
+    const clone = join(spare, 'clone');
+    repo.git('clone', '-q', '-b', 'main', join(spare, 'origin.git'), clone);
+    for (const [key, value] of [
+      ['core.hooksPath', '.githooks'],
+      ['user.email', NOREPLY_EMAIL],
+      ['user.name', 'Tester'],
+    ] as const) {
+      repo.git('-C', clone, 'config', key, value);
+    }
+    repo.git('-C', clone, 'commit', '-q', '--allow-empty', '-m', 'in the clone');
+    expectRefused(push(['origin', 'main:main'], {}, clone), 'HOOK002');
+  });
+
+  it('refuses a push under another name than main', () => {
+    expectRefused(push(['origin', 'work:other']), 'HOOK003');
+  });
+
+  it('refuses a revision other than HEAD of work', () => {
+    repo.write('a.txt', '3\n').commit('more');
+    expectRefused(push(['origin', 'work~1:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK006');
+  });
+
+  it('refuses a push that does not continue origin/main', () => {
+    repo.git('reset', '-q', '--hard', first);
+    repo.git('commit', '-q', '--amend', '-m', 'rewritten base');
+    const rewritten = repo.git('rev-parse', 'HEAD').trim();
+    const env = { ZIU_REVIEW_SKIP: rewritten };
+    expectRefused(push(['--force', 'origin', 'work:main'], env), 'HOOK007');
+    expect(remoteRef('refs/heads/main')).toBe(first);
+  });
+
+  it('refuses another remote', () => {
+    repo.git('remote', 'add', 'other', bare('other.git'));
+    expectRefused(push(['other', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK001');
+  });
+
+  it('refuses the branch together with a tag', () => {
+    repo.git('tag', 'm0', first);
+    expectRefused(push(['origin', 'work:main', 'm0'], { ZIU_REVIEW_SKIP: next }), 'HOOK004');
+  });
+});
+
+describe('the hook and milestone tags', () => {
+  function withRuns(runs: Parameters<FakeBin['runs']>[0]) {
+    return { FAKE_GH_RUNS: fake.runs(runs) };
+  }
+
+  it('passes a new lightweight tag on a green commit of origin/main without reading the review log', () => {
+    repo.git('tag', 'm0', first);
+    const result = push(['origin', 'm0'], withRuns([run(first, 'success')]));
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).not.toContain('REVIEW');
+    expect(remoteRef('refs/tags/m0')).toBe(first);
+  });
+
+  it('refuses a tag on a commit without a CI run', () => {
+    repo.git('tag', 'm0', first);
+    expectRefused(push(['origin', 'm0'], withRuns([])), 'CI002');
+  });
+
+  it('refuses a tag on a red ancestor of a green commit', () => {
+    expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }).status).toBe(0);
+    repo.git('fetch', '-q', 'origin');
+    repo.git('tag', 'm0', first);
+    const runs = withRuns([run(next, 'success', { databaseId: 2 }), run(first, 'failure')]);
+    expectRefused(push(['origin', 'm0'], runs), 'CI001');
+  });
+
+  it('refuses a tag whose commit is not in origin/main yet', () => {
+    repo.git('tag', 'm0', next);
+    expectRefused(push(['origin', 'm0'], withRuns([run(next, 'success')])), 'HOOK015');
+  });
+
+  it('refuses an annotated tag and a tag outside m<N>', () => {
+    repo.git('tag', '-a', 'm0', '-m', 'note', first);
+    expectRefused(push(['origin', 'm0'], withRuns([run(first, 'success')])), 'HOOK014');
+    repo.git('tag', 'v1', first);
+    expectRefused(push(['origin', 'v1'], withRuns([run(first, 'success')])), 'HOOK003');
+  });
+
+  it('refuses replacing and deleting a tag', () => {
+    const runs = withRuns([run(first, 'success')]);
+    repo.git('tag', 'm0', first);
+    expect(push(['origin', 'm0'], runs).status).toBe(0);
+    repo.git('tag', '-f', 'm0', next);
+    expectRefused(push(['--force', 'origin', 'm0'], runs), 'HOOK005');
+    expectRefused(push(['origin', ':refs/tags/m0'], runs), 'HOOK005');
+    expect(remoteRef('refs/tags/m0')).toBe(first);
+  });
+});

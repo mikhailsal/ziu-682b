@@ -1,0 +1,42 @@
+{
+  "gstackVersion": "1.103.3.0",
+  "takenAt": "2026-11-29",
+  "how": "task 0.3 probe in a throwaway repository with a local remote (slug review-probe-origin): gstack-review-read output after each step",
+  "samples": {
+    "empty": {
+      "stdout": "NO_REVIEWS\n---CONFIG---\nfalse---HEAD---\ncc16ce5\n---WTREE---\n756730548172bd06a455849467e08c2fd343bec3\n---TREE---\n756730548172bd06a455849467e08c2fd343bec3\n---DIRTY---\nfalse\n",
+      "stderr": "",
+      "exit": 0
+    },
+    "clean": {
+      "stdout": "{\"skill\":\"review\",\"timestamp\":\"2026-11-29T11:33:11Z\",\"status\":\"clean\",\"issues_found\":0,\"critical\":0,\"informational\":0,\"quality_score\":10,\"specialists\":{},\"findings\":[],\"commit\":\"cc16ce5\",\"completed\":true,\"converged\":true,\"cycles\":1,\"status_source\":\"claimed\",\"commit_full\":\"cc16ce57df589de321cad9a5e8ab390f8a4270ad\",\"tree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"dirty\":false,\"review_binding\":{\"state\":\"verified\",\"start_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"end_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"started_at\":\"2026-11-29T11:33:04.964Z\",\"branch_id\":\"00e13ed7af55b27622f1d6eab5bec0147e68efe28dc2b12461117afa1a5ed40e\"},\"wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"shared_libs_coverage_version\":1,\"review_freshness\":{\"status\":\"CURRENT\",\"reason\":\"completed clean pass on unchanged content\"}}\n---CONFIG---\nfalse---HEAD---\ncc16ce5\n---WTREE---\n756730548172bd06a455849467e08c2fd343bec3\n---TREE---\n756730548172bd06a455849467e08c2fd343bec3\n---DIRTY---\nfalse\n",
+      "stderr": "",
+      "exit": 0
+    },
+    "edited": {
+      "stdout": "{\"skill\":\"review\",\"timestamp\":\"2026-11-29T11:33:11Z\",\"status\":\"clean\",\"issues_found\":0,\"critical\":0,\"informational\":0,\"quality_score\":10,\"specialists\":{},\"findings\":[],\"commit\":\"cc16ce5\",\"completed\":true,\"converged\":true,\"cycles\":1,\"status_source\":\"claimed\",\"commit_full\":\"cc16ce57df589de321cad9a5e8ab390f8a4270ad\",\"tree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"dirty\":false,\"review_binding\":{\"state\":\"verified\",\"start_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"end_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"started_at\":\"2026-11-29T11:33:04.964Z\",\"branch_id\":\"00e13ed7af55b27622f1d6eab5bec0147e68efe28dc2b12461117afa1a5ed40e\"},\"wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"shared_libs_coverage_version\":1,\"review_freshness\":{\"status\":\"STALE\",\"reason\":\"working-tree content differs from reviewed content (the working tree has changes HEAD does not hold)\"}}\n---CONFIG---\nfalse---HEAD---\ncc16ce5\n---WTREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---TREE---\n756730548172bd06a455849467e08c2fd343bec3\n---DIRTY---\ntrue\n",
+      "stderr": "",
+      "exit": 0
+    },
+    "edited-committed": {
+      "stdout": "{\"skill\":\"review\",\"timestamp\":\"2026-11-29T11:33:11Z\",\"status\":\"clean\",\"issues_found\":0,\"critical\":0,\"informational\":0,\"quality_score\":10,\"specialists\":{},\"findings\":[],\"commit\":\"cc16ce5\",\"completed\":true,\"converged\":true,\"cycles\":1,\"status_source\":\"claimed\",\"commit_full\":\"cc16ce57df589de321cad9a5e8ab390f8a4270ad\",\"tree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"dirty\":false,\"review_binding\":{\"state\":\"verified\",\"start_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"end_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"started_at\":\"2026-11-29T11:33:04.964Z\",\"branch_id\":\"00e13ed7af55b27622f1d6eab5bec0147e68efe28dc2b12461117afa1a5ed40e\"},\"wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"shared_libs_coverage_version\":1,\"review_freshness\":{\"status\":\"STALE\",\"reason\":\"working-tree content differs from reviewed content (commit 54e1ab296b57 after the reviewed one is not a merge of origin/main)\"}}\n---CONFIG---\nfalse---HEAD---\n54e1ab2\n---WTREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---TREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---DIRTY---\nfalse\n",
+      "stderr": "",
+      "exit": 0
+    },
+    "other-branch": {
+      "stdout": "NO_REVIEWS\n---CONFIG---\nfalse---HEAD---\n54e1ab2\n---WTREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---TREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---DIRTY---\nfalse\n",
+      "stderr": "",
+      "exit": 0
+    },
+    "interrupted": {
+      "stdout": "{\"skill\":\"review\",\"timestamp\":\"2026-11-29T11:33:11Z\",\"status\":\"clean\",\"issues_found\":0,\"critical\":0,\"informational\":0,\"quality_score\":10,\"specialists\":{},\"findings\":[],\"commit\":\"cc16ce5\",\"completed\":true,\"converged\":true,\"cycles\":1,\"status_source\":\"claimed\",\"commit_full\":\"cc16ce57df589de321cad9a5e8ab390f8a4270ad\",\"tree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"dirty\":false,\"review_binding\":{\"state\":\"verified\",\"start_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"end_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"started_at\":\"2026-11-29T11:33:04.964Z\",\"branch_id\":\"00e13ed7af55b27622f1d6eab5bec0147e68efe28dc2b12461117afa1a5ed40e\"},\"wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"shared_libs_coverage_version\":1,\"review_freshness\":{\"status\":\"STALE\",\"reason\":\"working-tree content differs from reviewed content (commit 54e1ab296b57 after the reviewed one is not a merge of origin/main)\"}}\n---CONFIG---\nfalse---HEAD---\n54e1ab2\n---WTREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---TREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---DIRTY---\nfalse\n",
+      "stderr": "",
+      "exit": 0
+    },
+    "incomplete": {
+      "stdout": "{\"skill\":\"review\",\"timestamp\":\"2026-11-29T11:33:11Z\",\"status\":\"clean\",\"issues_found\":0,\"critical\":0,\"informational\":0,\"quality_score\":10,\"specialists\":{},\"findings\":[],\"commit\":\"cc16ce5\",\"completed\":true,\"converged\":true,\"cycles\":1,\"status_source\":\"claimed\",\"commit_full\":\"cc16ce57df589de321cad9a5e8ab390f8a4270ad\",\"tree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"dirty\":false,\"review_binding\":{\"state\":\"verified\",\"start_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"end_wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"started_at\":\"2026-11-29T11:33:04.964Z\",\"branch_id\":\"00e13ed7af55b27622f1d6eab5bec0147e68efe28dc2b12461117afa1a5ed40e\"},\"wtree\":\"756730548172bd06a455849467e08c2fd343bec3\",\"shared_libs_coverage_version\":1,\"review_freshness\":{\"status\":\"STALE\",\"reason\":\"working-tree content differs from reviewed content (commit 54e1ab296b57 after the reviewed one is not a merge of origin/main)\"}}\n{\"skill\":\"review\",\"timestamp\":\"2026-11-29T11:33:30Z\",\"status\":\"issues_found\",\"issues_found\":1,\"critical\":0,\"informational\":1,\"quality_score\":10,\"specialists\":{},\"findings\":[{\"fingerprint\":\"probe-1\",\"severity\":\"INFORMATIONAL\",\"action\":\"open\"}],\"commit\":\"54e1ab2\",\"completed\":false,\"converged\":false,\"cycles\":1,\"status_source\":\"claimed\",\"commit_full\":\"54e1ab296b57e7b846f9574056b3fd4d646a8a0a\",\"tree\":\"170cd0afb6d33461a111038f497f33b0b2545aec\",\"dirty\":false,\"review_binding\":{\"state\":\"incomplete\",\"start_wtree\":\"170cd0afb6d33461a111038f497f33b0b2545aec\",\"end_wtree\":\"170cd0afb6d33461a111038f497f33b0b2545aec\",\"started_at\":\"2026-11-29T11:33:22.507Z\",\"branch_id\":\"00e13ed7af55b27622f1d6eab5bec0147e68efe28dc2b12461117afa1a5ed40e\"},\"shared_libs_coverage_version\":1,\"review_freshness\":{\"status\":\"UNVERIFIED\",\"reason\":\"missing start capture or incomplete/nonconverged pass\"}}\n---CONFIG---\nfalse---HEAD---\n54e1ab2\n---WTREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---TREE---\n170cd0afb6d33461a111038f497f33b0b2545aec\n---DIRTY---\nfalse\n",
+      "stderr": "",
+      "exit": 0
+    }
+  }
+}

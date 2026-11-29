@@ -1,0 +1,147 @@
+// npm run ci:status [revision]: the CI run for a revision of main, four outcomes (plan, section
+// 11, item 3). Runs outside the sandbox: Node built-ins only.
+import { spawnSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { tryGit } from './lib/git.mjs';
+import { formatProblem } from './lib/report.mjs';
+
+export const EXIT = { success: 0, red: 1, unknown: 2, behind: 3 };
+const WORKFLOW = 'ci.yml';
+
+/**
+ * @typedef {{ databaseId: number, status: string, conclusion: string, attempt: number, createdAt: string, headSha: string }} Run
+ * @typedef {{ outcome: 'success' | 'red' | 'unknown', detail: string, run?: Run }} Outcome
+ */
+
+/**
+ * The newest push run of the CI workflow for exactly this revision (its latest attempt).
+ * @param {string} gh
+ * @param {string} sha
+ * @param {string} cwd
+ * @returns {{ run: Run | null } | { error: string }}
+ */
+export function findRun(gh, sha, cwd) {
+  const fields = 'databaseId,status,conclusion,attempt,createdAt,headSha';
+  const args = ['run', 'list', '--workflow', WORKFLOW, '--event', 'push', '--commit', sha];
+  const result = spawnSync(gh, [...args, '--json', fields, '--limit', '20'], {
+    cwd,
+    encoding: 'utf8',
+  });
+  if (result.error !== undefined) return { error: `команда ${gh} не найдена или не запускается` };
+  if (result.status !== 0) {
+    const line = result.stderr.split('\n').find((text) => text.trim() !== '') ?? '';
+    return { error: `gh завершился с кодом ${String(result.status)}: ${line}` };
+  }
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(result.stdout);
+  } catch {
+    return { error: 'ответ gh не разобран как JSON' };
+  }
+  if (!Array.isArray(parsed)) return { error: 'ответ gh не список прогонов' };
+  const runs = /** @type {Run[]} */ (parsed).filter((run) => run.headSha === sha);
+  runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.attempt - a.attempt);
+  return { run: runs[0] ?? null };
+}
+
+/**
+ * @param {object} options
+ * @param {string} options.revision full revision of main
+ * @param {string} [options.gh] the gh command
+ * @param {string} [options.cwd]
+ * @param {boolean} [options.wait] wait for the run to appear and to finish
+ * @param {number} [options.appearMs]
+ * @param {number} [options.finishMs]
+ * @param {number} [options.pollMs]
+ * @returns {Promise<Outcome>}
+ */
+export async function ciStatus(options) {
+  const { revision, gh = 'gh', cwd = process.cwd(), wait = true } = options;
+  const appearMs = options.appearMs ?? 3 * 60_000;
+  const finishMs = options.finishMs ?? 35 * 60_000;
+  const pollMs = options.pollMs ?? 10_000;
+  const started = Date.now();
+  for (;;) {
+    const found = findRun(gh, revision, cwd);
+    if ('error' in found) return { outcome: 'unknown', detail: found.error };
+    const elapsed = Date.now() - started;
+    if (found.run === null) {
+      if (!wait || elapsed >= appearMs) {
+        return { outcome: 'unknown', detail: `прогона CI для ${revision.slice(0, 12)} нет` };
+      }
+    } else if (found.run.status === 'completed') {
+      const ok = found.run.conclusion === 'success';
+      const detail = `прогон ${String(found.run.databaseId)}, попытка ${String(found.run.attempt)}: ${found.run.conclusion}`;
+      return ok
+        ? { outcome: 'success', detail, run: found.run }
+        : { outcome: 'red', detail, run: found.run };
+    } else if (!wait || elapsed >= finishMs) {
+      return {
+        outcome: 'unknown',
+        detail: `прогон ${String(found.run.databaseId)} не завершён (${found.run.status})`,
+      };
+    }
+    await sleep(pollMs);
+  }
+}
+
+/** @param {Outcome['outcome'] | 'behind'} outcome @param {string} detail */
+function report(outcome, detail) {
+  if (outcome === 'success') {
+    process.stdout.write(`ci:status: успешен (${detail}).\n`);
+    return;
+  }
+  const problems = {
+    red: {
+      code: 'CI001',
+      problem: `прогон красный (${detail}).`,
+      fix: 'следующая отправка несёт только исправление и проходит ревью, как любая другая.',
+    },
+    unknown: {
+      code: 'CI002',
+      problem: `итог неизвестен: ${detail}.`,
+      fix: 'отправки нет; повторите команду позже, если итог не появился за час, сообщите владельцу (gh auth status проверяет вход).',
+    },
+    behind: { code: 'CI003', problem: detail, fix: 'выполните git fetch origin.' },
+  };
+  const chosen = problems[outcome];
+  process.stderr.write(
+    formatProblem({ ...chosen, place: 'CI', repeat: 'npm run ci:status' }) + '\n',
+  );
+}
+
+async function main() {
+  const cwd = process.cwd();
+  let revision = process.argv[2];
+  if (revision === undefined) {
+    const local = tryGit(['rev-parse', '--verify', '--quiet', 'origin/main'], cwd)?.trim() ?? '';
+    const server =
+      (tryGit(['ls-remote', 'origin', 'refs/heads/main'], cwd) ?? '').split('\t')[0]?.trim() ?? '';
+    if (server === '') {
+      report('unknown', 'сервер не ответил на git ls-remote origin');
+      process.exitCode = EXIT.unknown;
+      return;
+    }
+    if (local !== server) {
+      report(
+        'behind',
+        `локальная origin/main ${local.slice(0, 12)} отстаёт от сервера ${server.slice(0, 12)}.`,
+      );
+      process.exitCode = EXIT.behind;
+      return;
+    }
+    revision = local;
+  } else {
+    revision =
+      tryGit(['rev-parse', '--verify', '--quiet', `${revision}^{commit}`], cwd)?.trim() ?? revision;
+  }
+  const result = await ciStatus({ revision });
+  report(result.outcome, result.detail);
+  process.exitCode = EXIT[result.outcome];
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

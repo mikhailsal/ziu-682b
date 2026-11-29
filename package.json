@@ -9,9 +9,13 @@
     "npm": ">=11.6.0"
   },
   "scripts": {
+    "setup": "node tools/setup.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "check": "node tools/check.mjs",
+    "check:fast": "node tools/check.mjs --fast",
+    "fix": "prettier --write . && eslint --fix . && stylelint --fix --ignore-path .gitignore --ignore-path .prettierignore \"**/*.css\"",
     "format:check": "prettier --check .",
     "lint": "eslint --max-warnings 0 .",
     "lint:css": "stylelint --ignore-path .gitignore --ignore-path .prettierignore \"**/*.css\"",
@@ -21,8 +25,10 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p src/tsconfig.json",
     "size": "node tools/check-size.mjs",
     "lint:repo": "node tools/check-repo.mjs",
-    "fix": "prettier --write . && eslint --fix . && stylelint --fix --ignore-path .gitignore --ignore-path .prettierignore \"**/*.css\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "hooks:install": "git config core.hooksPath .githooks && echo \"Хук pre-push установлен (core.hooksPath=.githooks).\"",
+    "ci:status": "node tools/ci-status.mjs",
+    "review:status": "node tools/review-gate.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

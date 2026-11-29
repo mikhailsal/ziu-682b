@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# pre-push hook: the logic lives in tools/pre-push.mjs (plan, section 11, item 3).
+# Installed by npm run hooks:install; removed by git config --unset core.hooksPath.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+exec node "${root}/tools/pre-push.mjs" "$@"

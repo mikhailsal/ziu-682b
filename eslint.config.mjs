@@ -106,7 +106,15 @@ export default defineConfig(
   },
   {
     // Commands that run outside the sandbox (git, gh, the review log) use Node built-ins only.
-    files: ['tools/pre-push.mjs', 'tools/review-gate.mjs', 'tools/ci-status.mjs', 'tools/lib/**'],
+    files: [
+      'tools/pre-push.mjs',
+      'tools/review-gate.mjs',
+      'tools/ci-status.mjs',
+      'tools/setup.mjs',
+      'tools/check.mjs',
+      'tools/hook/**',
+      'tools/lib/**',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

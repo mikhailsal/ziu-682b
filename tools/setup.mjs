@@ -1,0 +1,131 @@
+// npm run setup: the environment check and the one-time preparation (plan, section 11.3). It runs
+// outside the sandbox (it writes core.hooksPath into .git/config): Node built-ins only.
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { repoRoot, tryGit } from './lib/git.mjs';
+
+/** @typedef {{ item: string, ok: boolean, note: string, fatal?: boolean }} Line */
+
+/**
+ * @param {string} version e.g. v24.22.0 or 24.22.0
+ * @returns {number[]}
+ */
+function parts(version) {
+  return version
+    .replace(/^v/, '')
+    .split('.')
+    .map((part) => Number.parseInt(part, 10));
+}
+
+/**
+ * @param {string} actual
+ * @param {string} minimum
+ */
+export function atLeast(actual, minimum) {
+  const a = parts(actual);
+  const b = parts(minimum);
+  for (let i = 0; i < 3; i += 1) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x > y;
+  }
+  return true;
+}
+
+/** @param {string} command @param {string[]} args */
+function output(command, args) {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+/**
+ * @param {string} root
+ * @returns {Line[]}
+ */
+export function checkVersions(root) {
+  const wanted = readFileSync(join(root, '.nvmrc'), 'utf8').trim();
+  const node = process.version;
+  const sameMajor = parts(node)[0] === parts(wanted)[0];
+  const npm = output('npm', ['--version']) ?? 'нет';
+  return [
+    {
+      item: 'Node.js',
+      ok: sameMajor && atLeast(node, wanted),
+      note: `${node}, нужна ${wanted} из .nvmrc (nvm install)`,
+      fatal: true,
+    },
+    {
+      item: 'npm',
+      ok: npm !== 'нет' && atLeast(npm, '11.6.0'),
+      note: `${npm}, нужна 11.6.0 или новее`,
+      fatal: true,
+    },
+  ];
+}
+
+/**
+ * @param {string} root
+ * @returns {Line[]}
+ */
+export function checkWorkspace(root) {
+  const branch = tryGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], root)?.trim() ?? '';
+  const hooked = tryGit(['config', 'core.hooksPath', '.githooks'], root) !== null;
+  const shellcheck = output('shellcheck', ['--version']);
+  const bwrap = output('bwrap', ['--version']);
+  return [
+    {
+      item: 'рабочая ветка',
+      ok: true,
+      note:
+        branch === 'work'
+          ? 'work'
+          : `сейчас ${branch || 'HEAD отделён'}; рабочая ветка называется work: git branch -m main work`,
+    },
+    {
+      item: 'хук pre-push',
+      ok: hooked,
+      note: hooked ? 'core.hooksPath=.githooks' : 'не удалось записать core.hooksPath',
+      fatal: true,
+    },
+    {
+      item: 'shellcheck',
+      ok: shellcheck !== null,
+      note:
+        shellcheck === null
+          ? 'ENV003 не найден: sudo apt install shellcheck'
+          : (shellcheck.split('\n')[1] ?? 'есть'),
+      fatal: true,
+    },
+    {
+      item: 'песочница bwrap',
+      ok: true,
+      note: bwrap ?? 'не найдена: проверки идут без песочницы, хук отправку не пропустит',
+    },
+  ];
+}
+
+function main() {
+  const root = repoRoot();
+  const lines = [...checkVersions(root), ...checkWorkspace(root)];
+  for (const line of lines) {
+    process.stdout.write(`${line.ok ? 'ок ' : 'НЕТ'} ${line.item}: ${line.note}\n`);
+  }
+  const failed = lines.filter((line) => !line.ok && line.fatal === true);
+  if (failed.length > 0) {
+    process.stderr.write(
+      `ENV001 npm run setup: не готово: ${failed.map((line) => line.item).join(', ')}.\n`,
+    );
+    process.stderr.write(
+      '  Исправление: выполните подсказки в строках «НЕТ» выше.\n  Повтор: npm run setup\n',
+    );
+    process.exitCode = 1;
+    return;
+  }
+  process.stdout.write('setup: готово.\n');
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

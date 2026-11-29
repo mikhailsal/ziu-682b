@@ -1,0 +1,116 @@
+// npm run check and npm run check:fast: every stage in order with its time, a stop at the first
+// failure and a summary (plan, section 11.1).
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { tryGit } from './lib/git.mjs';
+
+/** Stages of npm run check in their order; check:fast drops the ones marked slow. */
+export const STAGES = [
+  { name: 'format:check' },
+  { name: 'lint' },
+  { name: 'lint:css' },
+  { name: 'lint:sh' },
+  { name: 'lint:md' },
+  { name: 'lint:html' },
+  { name: 'typecheck' },
+  { name: 'size' },
+  { name: 'lint:repo' },
+  { name: 'test' },
+  { name: 'build', slow: true },
+];
+const EMPTY = 'нет файлов для проверки';
+
+/**
+ * Runs one stage, passing its output through and noting whether it had nothing to check.
+ * @param {string} name
+ * @returns {Promise<{ code: number, empty: boolean }>}
+ */
+function runStage(name) {
+  return new Promise((resolve) => {
+    const child = spawn('npm', ['run', '-s', name], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let empty = false;
+    for (const [stream, target] of /** @type {const} */ ([
+      [child.stdout, process.stdout],
+      [child.stderr, process.stderr],
+    ])) {
+      stream.on('data', (/** @type {Buffer} */ chunk) => {
+        if (chunk.toString('utf8').includes(EMPTY)) empty = true;
+        target.write(chunk);
+      });
+    }
+    child.on('close', (code) => {
+      resolve({ code: code ?? 1, empty });
+    });
+  });
+}
+
+/** @param {number} ms */
+function seconds(ms) {
+  return `${(ms / 1000).toFixed(1)} с`;
+}
+
+/** Tracked changes and untracked files outside .gitignore; checks must leave them as they were. */
+function treeState() {
+  return tryGit(['status', '--porcelain', '--untracked-files=all']) ?? 'git status не выполнился';
+}
+
+/** @param {string} text */
+function say(text) {
+  process.stdout.write(text);
+}
+
+/**
+ * @param {typeof STAGES} stages
+ * @returns {Promise<{ passed: string[], failed?: string }>}
+ */
+async function runStages(stages) {
+  /** @type {string[]} */
+  const passed = [];
+  for (const stage of stages) {
+    const stageStart = Date.now();
+    say(`== ${stage.name}\n`);
+    const result = await runStage(stage.name);
+    const took = seconds(Date.now() - stageStart);
+    if (result.code !== 0) {
+      say(`== ${stage.name}: упал (${took})\n\n`);
+      return { passed, failed: stage.name };
+    }
+    say(`== ${stage.name}: прошёл (${took})${result.empty ? `, ${EMPTY}` : ''}\n`);
+    passed.push(result.empty ? `${stage.name} (${EMPTY})` : stage.name);
+  }
+  return { passed };
+}
+
+async function main() {
+  const fast = process.argv.includes('--fast');
+  const stages = STAGES.filter((stage) => !fast || stage.slow !== true);
+  if (tryGit(['config', '--get', 'core.hooksPath'])?.trim() !== '.githooks') {
+    process.stderr.write(
+      'Предупреждение: хук pre-push не установлен. Установка: npm run hooks:install\n',
+    );
+  }
+  const started = Date.now();
+  const before = treeState();
+  const { passed, failed } = await runStages(stages);
+  const total = `Всего: ${seconds(Date.now() - started)}\n`;
+  if (failed !== undefined) {
+    say(`Сводка: прошли ${passed.join(', ') || 'нет'}; упал ${failed}.\n`);
+    say(`Повтор этапа: npm run ${failed}\n${total}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (treeState() !== before) {
+    process.stderr.write(
+      'CHECK001 рабочий каталог: проверки изменили отслеживаемые файлы или оставили неотслеживаемые вне .gitignore.\n' +
+        '  Исправление: git status покажет файлы; этап, который пишет в репозиторий, нужно исправить.\n' +
+        `  Повтор: npm run ${fast ? 'check:fast' : 'check'}\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  say(`\nСводка: прошли все этапы (${String(passed.length)}): ${passed.join(', ')}.\n${total}`);
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}
