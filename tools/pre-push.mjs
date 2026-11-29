@@ -237,7 +237,7 @@ async function checkTag(root, name, update) {
   });
   if (update.remoteSha !== ZERO) {
     return tagProblem(
-      'HOOK005',
+      'HOOK018',
       'метка уже есть в origin: замена метки запрещена.',
       'замена и удаление меток требуют отдельного согласия владельца.',
     );

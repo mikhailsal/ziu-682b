@@ -42,6 +42,11 @@ export function forbiddenEntry(path) {
 
 const NAME = String.raw`[\p{L}\p{N}._-]+`;
 const BARE_END = `(?=$|[\\s"'\`)\\]>,;:])`;
+// a web address up to the next space: its path (https://site/home/page/) is the site's, not a home
+// directory. Only http and https: file:, sftp: and ssh: name real paths, also with a host. The colon
+// is matched first and the lookbehind is short, so the scan stays linear (a lookbehind over \S* in
+// the home pattern was quadratic on a long line).
+const WEB_ADDRESS = /(?<=\bhttps?):\/\/[^\s/]\S*/giu;
 /**
  * Absolute paths of a home directory, also with doubled backslashes, forward slashes on Windows and
  * after file://; the account name may be in any alphabet. A bare home directory (no slash after the
@@ -148,7 +153,8 @@ export const MEDIA_ORIGINS = new Set(['создано в проекте', 'сн�
 export function findSensitive(text) {
   /** @type {{ code: string, text: string }[]} */
   const found = [];
-  const home = HOME_PATTERNS.map((pattern) => pattern.exec(text)).find((match) => match !== null);
+  const local = text.replace(WEB_ADDRESS, ' ');
+  const home = HOME_PATTERNS.map((pattern) => pattern.exec(local)).find((match) => match !== null);
   if (home !== undefined)
     found.push({ code: 'REPO002', text: `абсолютный путь домашнего каталога «${home[0]}»` });
   for (const { name, pattern } of KEY_PATTERNS) {

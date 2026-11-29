@@ -347,7 +347,8 @@ describe('the hook and milestone tags', () => {
     repo.git('tag', 'm0', first);
     expect(push(['origin', 'm0'], runs).status).toBe(0);
     repo.git('tag', '-f', 'm0', next);
-    expectRefused(push(['--force', 'origin', 'm0'], runs), 'HOOK005');
+    // replacing and deleting get their own codes: the message says which of the two was refused
+    expectRefused(push(['--force', 'origin', 'm0'], runs), 'HOOK018');
     expectRefused(push(['origin', ':refs/tags/m0'], runs), 'HOOK005');
     expect(remoteRef('refs/tags/m0')).toBe(first);
   });

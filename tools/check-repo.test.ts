@@ -154,9 +154,38 @@ describe('what files and commits contain', () => {
     expectFailure(made.run([TOOL]), 'REPO002', 'docs/a.md');
     expectFailure(made.run([TOOL]), 'REPO002', commit.slice(0, 12));
   });
+});
 
+describe('home paths in web addresses, and key shapes', () => {
   it('lets a bare /Users/ directory in a URL through', () => {
     expect(findSensitive('https://example.org/Users/list\n')).toEqual([]);
+  });
+
+  it.each([
+    'https://example.org/home/page/details',
+    'см. <http://example.org/docs/Users/list/a>',
+    'https://example.org/a/home/page/',
+  ])('lets a home-like path of a web address through: %s', (text) => {
+    expect(findSensitive(`${text}\n`)).toEqual([]);
+  });
+
+  it('scans a long line of web-address paths in linear time', () => {
+    // gstack-timing-ok: a quadratic scan of this line takes about a minute, the bound is a wide margin
+    const started = Date.now();
+    expect(findSensitive(`https://h${'/home/'.repeat(150_000)}\n`)).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it('still finds a home path after file:/// and next to a web address', () => {
+    const home = ['', 'home', 'someone', 'x'].join('/');
+    expect(findSensitive(`file://${home}\n`).map((found) => found.code)).toEqual(['REPO002']);
+    const both = `https://example.org/ ${home}\n`;
+    expect(findSensitive(both).map((found) => found.code)).toEqual(['REPO002']);
+    for (const address of [`sftp://me@host${home}`, `file://C:${home.replace('/home', '/Users')}`])
+      expect(
+        findSensitive(`${address}\n`).map((found) => found.code),
+        address,
+      ).toEqual(['REPO002']);
   });
 
   it.each([
