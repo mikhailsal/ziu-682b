@@ -70,6 +70,16 @@ export function isProse(path) {
 }
 export const NOREPLY = /@users\.noreply\.github\.com$/;
 
+/**
+ * GitHub's markers that cancel the CI run of a push: with one in a message main gets no run, and
+ * every later push waits for a result that never comes (tools/pre-push.mjs, CI002).
+ */
+export const CI_SKIP =
+  /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: ?true\s*$/im;
+
+/** Files that must keep the executable bit: git skips a hook without it, with a warning only. */
+export const EXECUTABLE = ['.githooks', 'tools/sandbox.sh'];
+
 // a whole address, checked after the bounded scan around one at sign
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const LOCAL_CHAR = /[A-Za-z0-9._%+-]/;

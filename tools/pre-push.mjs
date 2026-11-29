@@ -285,14 +285,19 @@ export async function prePush(remoteName, input) {
       'отправляйте только в origin: git push origin work:main.',
     );
   }
-  // a separate push address would publish somewhere else than the repository whose CI is read
-  const pushUrl = tryGit(['config', '--get-all', 'remote.origin.pushurl'], root)?.trim() ?? '';
-  if (pushUrl !== '') {
+  // a separate push address (pushurl, url.*.pushInsteadOf) or a second url would publish somewhere
+  // else than the repository whose CI is read
+  const urls = (/** @type {string[]} */ push) =>
+    (tryGit(['remote', 'get-url', ...push, '--all', 'origin'], root) ?? '')
+      .split('\n')
+      .filter(Boolean);
+  const [fetchUrls, pushUrls] = [urls([]), urls(['--push'])];
+  if (fetchUrls.length !== 1 || pushUrls.length !== 1 || fetchUrls[0] !== pushUrls[0]) {
     return hookProblem(
       'HOOK017',
-      'remote.origin.pushurl',
-      'у origin свой адрес отправки: метки и main ушли бы не туда, чей CI проверяется.',
-      'уберите его: git config --unset-all remote.origin.pushurl.',
+      'адрес origin',
+      'у origin несколько адресов или свой адрес отправки: метки и main ушли бы не туда, чей CI проверяется.',
+      'оставьте один адрес: git config --get-regexp "^(remote\\.origin\\.(url|pushurl)|url\\.)" покажет лишние.',
     );
   }
   const workspace = checkWorkspace(root);

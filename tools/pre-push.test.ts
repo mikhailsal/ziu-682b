@@ -145,6 +145,15 @@ describe('what the hook trusts', () => {
     repo.git('config', 'remote.origin.pushurl', bare('elsewhere.git'));
     expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
   });
+
+  it('refuses a push address rewritten by pushInsteadOf and a second url of origin', () => {
+    repo.git('config', `url.${bare('elsewhere.git')}.pushInsteadOf`, GITHUB);
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
+    repo.git('config', '--remove-section', `url.${bare('elsewhere.git')}`);
+    repo.git('config', '--add', 'remote.origin.url', bare('elsewhere.git'));
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
+    expect(remoteRef('refs/heads/main')).toBe(first);
+  });
 });
 
 describe('the hook and the book', () => {

@@ -1,7 +1,7 @@
 // Self-check of npm run lint:repo (plan, section 12.6): each kind of violation is made in a
 // throwaway repository, and the check must fail with the message code and the file name.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FORBIDDEN, findEmail } from './repo/rules.mjs';
@@ -374,6 +374,41 @@ describe('the CI file rules', () => {
     expect(text).not.toBe(VALID_WORKFLOW);
     made.write('.github/workflows/ci.yml', text).commit('ci');
     expectFailure(made.run([TOOL]), 'REPO008', '.github/workflows/ci.yml');
+  });
+});
+
+describe('what keeps the gates running', () => {
+  it.each([['fix [skip ci]'], ['fix [CI Skip]'], ['fix\n\nskip-checks: true']])(
+    'fails a message that cancels the CI run: %j',
+    (message) => {
+      const made = repo();
+      const commit = made.write('docs/a.md', 'x\n').commit(message);
+      expectFailure(made.run([TOOL]), 'REPO018', commit.slice(0, 12));
+    },
+  );
+
+  it('lets a message that only names the marker in words through', () => {
+    const made = repo();
+    made.write('docs/a.md', 'x\n').commit('explain why skip ci markers are refused');
+    const result = made.run([TOOL]);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it('fails a hook or a sandbox script without the executable bit', () => {
+    const made = repo();
+    made.write('.githooks/pre-push', '#!/bin/sh\n').write('tools/sandbox.sh', '#!/bin/sh\n');
+    chmodSync(join(made.dir, '.githooks', 'pre-push'), 0o755);
+    made.git('add', '--chmod=+x', '.githooks/pre-push');
+    made.commit('scripts');
+    const result = made.run([TOOL]);
+    expectFailure(result, 'REPO019', 'tools/sandbox.sh');
+    expect(result.output).not.toContain('REPO019 .githooks/pre-push');
+    chmodSync(join(made.dir, 'tools', 'sandbox.sh'), 0o755);
+    made.git('add', '--chmod=+x', 'tools/sandbox.sh');
+    made.commit('executable');
+    expect(made.run([TOOL]).status).toBe(0);
+    chmodSync(join(made.dir, '.githooks', 'pre-push'), 0o644);
+    expectFailure(made.run([TOOL]), 'REPO019', '.githooks/pre-push');
   });
 });
 

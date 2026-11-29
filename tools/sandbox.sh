@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Runs a command that executes dependency code inside the checks sandbox (bubblewrap).
-# Usage: tools/sandbox.sh [--net] [--required] [--] <command> [args...]
-#   --net       network on (npm ci, dev server, browser install); off by default
-#   --required  refuse to run without bwrap (the pre-push hook passes it)
-# Inside: an empty home except Node, the npm cache and the Playwright browsers; .git, the hook and
-# this script read-only; the private paths at any depth and /run (resolver only with --net) hidden.
+# Runs dependency code in the checks sandbox (bubblewrap): tools/sandbox.sh [--net] [--required]
+# [--] <command> [args...]. --net: network on (npm ci, dev server, browser install); --required: no
+# run without bwrap (the hook passes it). Inside: an empty home except Node, the npm cache and the
+# browsers; .git, the hook and this script read-only; private paths at any depth and /run hidden.
 set -euo pipefail
 : "${HOME:?ENV011 tools/sandbox.sh: HOME не задан}"
 
@@ -22,8 +20,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 if [[ $# -eq 0 ]]; then
-  echo "ENV010 tools/sandbox.sh: не задана команда." >&2
-  echo "  Пример: tools/sandbox.sh --net npm ci" >&2
+  echo "ENV010 tools/sandbox.sh: не задана команда. Пример: tools/sandbox.sh --net npm ci" >&2
   exit 2
 fi
 
@@ -42,9 +39,12 @@ fi
 node_path="$(command -v node)"
 node_bin="$(readlink -f "${node_path}")"
 node_prefix="$(dirname "$(dirname "${node_bin}")")"
+if [[ "${HOME}/" == "${node_prefix%/}/"* ]]; then
+  echo "ENV012 tools/sandbox.sh: каталог Node ${node_prefix} содержит домашний; поставьте Node отдельно (nvm)." >&2
+  exit 1
+fi
 git_common="$(git -C "${root}" rev-parse --path-format=absolute --git-common-dir)"
-mode=checks
-cache=--ro-bind
+mode=checks cache=--ro-bind
 if [[ "${net}" = 1 ]]; then mode=net cache=--bind; fi
 mkdir -p "${HOME}/.npm" "${HOME}/.cache/ms-playwright"
 
@@ -57,8 +57,8 @@ args=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm --tmpf
 # the private paths of .gitignore (tools/repo/rules.mjs): a directory becomes empty, a file /dev/null
 found="$(mktemp)"
 find "${root}" \( -name .git -o -name node_modules \) -prune -o \( -name '.env*' -o -name PLAN.md \
-  -o -path "${root}/research/raw" -o -path "${root}/research/vendor-tools" -o -path "${root}/ref-photo" \
-  -o -path "${root}/.gstack" \) -prune -print0 > "${found}"
+  -o -path '*/research/raw' -o -path '*/research/vendor-tools' -o -name ref-photo \
+  -o -name .gstack \) -prune -print0 > "${found}"
 while IFS= read -r -d '' hidden; do
   if [[ -d "${hidden}" ]]; then args+=(--tmpfs "${hidden}"); else args+=(--ro-bind /dev/null "${hidden}"); fi
 done < "${found}"

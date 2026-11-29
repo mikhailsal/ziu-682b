@@ -53,16 +53,6 @@ describe('the linters fail samples with violations', () => {
     expectFailure(made.run([join(BIN, 'eslint'), 'src/deep.ts']), 'src/deep.ts', 'max-depth');
   });
 
-  it('eslint: a layer importing what it may not', () => {
-    made.write('src/model/index.ts', 'export const m = 1;\n');
-    made.write('src/sim/bad.ts', "import { m } from '../model/index';\nexport const s = m;\n");
-    expectFailure(
-      made.run([join(BIN, 'eslint'), 'src/sim/bad.ts']),
-      'src/sim/bad.ts',
-      'no-restricted-imports',
-    );
-  });
-
   it('eslint: raw HTML written into the page', () => {
     made.write(
       'src/raw.ts',
@@ -98,4 +88,32 @@ describe('the linters fail samples with violations', () => {
     made.write('tools/bad.sh', '#!/usr/bin/env bash\necho $1\n');
     expectFailure(made.run(['tools/lint-sh.mjs']), 'tools/bad.sh', 'SC2086');
   });
+});
+
+describe('eslint keeps the layers apart', () => {
+  it('eslint: a layer importing what it may not', () => {
+    made.write('src/model/index.ts', 'export const m = 1;\n');
+    made.write('src/sim/bad.ts', "import { m } from '../model/index';\nexport const s = m;\n");
+    expectFailure(
+      made.run([join(BIN, 'eslint'), 'src/sim/bad.ts']),
+      'src/sim/bad.ts',
+      'no-restricted-imports',
+    );
+  });
+
+  it.each([
+    ['react-dom/client'],
+    ['three/examples/jsm/loaders/GLTFLoader.js'],
+    ['zustand/vanilla'],
+  ])(
+    'eslint: a layer importing a subpath of a package it may not use (%s)',
+    (specifier: string) => {
+      made.write('src/sim/sub.ts', `import * as m from '${specifier}';\nexport const s = m;\n`);
+      expectFailure(
+        made.run([join(BIN, 'eslint'), 'src/sim/sub.ts']),
+        'src/sim/sub.ts',
+        'no-restricted-imports',
+      );
+    },
+  );
 });

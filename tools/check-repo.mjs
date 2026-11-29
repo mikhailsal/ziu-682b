@@ -1,13 +1,14 @@
 // npm run lint:repo: what the public repository holds, file by file and commit by commit
 // (plan, section 11, «Открытый репозиторий»).
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   changedEntries,
   commitInfo,
   commitsToCheck,
+  git,
   indexPaths,
   readBlob,
   readObject,
@@ -16,6 +17,8 @@ import {
 import { CheckError, runTool } from './lib/report.mjs';
 import { checkWorkflow } from './repo/ci-rules.mjs';
 import {
+  CI_SKIP,
+  EXECUTABLE,
   FORBIDDEN,
   MAX_FILE_BYTES,
   MEDIA_EXTENSIONS,
@@ -213,7 +216,7 @@ function checkMedia(path, content, media, place) {
  */
 function checkSettings(root) {
   /** @type {Problem[]} */
-  const problems = [...checkNpm(root), ...checkIgnoreFile(root)];
+  const problems = [...checkNpm(root), ...checkIgnoreFile(root), ...checkModes(root)];
   const gitignore = join(root, '.gitignore');
   const ignored = new Set(
     (existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : '')
@@ -340,6 +343,35 @@ function checkIgnoreFile(root) {
 }
 
 /**
+ * The hook and the sandbox keep the executable bit in the index and in the working tree.
+ * @param {string} root
+ * @returns {Problem[]}
+ */
+function checkModes(root) {
+  return git(['ls-files', '-s', '-z', '--', ...EXECUTABLE], root)
+    .split('\0')
+    .filter((row) => row !== '')
+    .flatMap((row) => {
+      const [info = '', path = ''] = row.split('\t');
+      let runnable = true;
+      try {
+        accessSync(join(root, path), constants.X_OK);
+      } catch {
+        runnable = !existsSync(join(root, path));
+      }
+      if (info.startsWith('100755 ') && runnable) return [];
+      return [
+        problem(
+          'REPO019',
+          path,
+          'файл без права на исполнение: git пропустит хук с одним предупреждением, а хук не запустит песочницу.',
+          `верните право: chmod +x ${path} && git update-index --chmod=+x ${path}, затем коммит.`,
+        ),
+      ];
+    });
+}
+
+/**
  * @param {string} root
  * @param {string} commit
  * @returns {Problem[]}
@@ -375,6 +407,17 @@ function checkCommit(root, commit) {
         `сообщение (${where})`,
         `${found.text}.`,
         'пока коммит не отправлен, исправьте сообщение (git commit --amend или пересборка локальных коммитов).',
+      ),
+    );
+  }
+  const skip = CI_SKIP.exec(info.message);
+  if (skip !== null) {
+    problems.push(
+      problem(
+        'REPO018',
+        `сообщение (${where})`,
+        `метка «${skip[0].trim()}» отменяет прогон CI на GitHub: итога для этой отправки не будет, и хук остановит все следующие (CI002).`,
+        'уберите метку, пока коммит не отправлен (git commit --amend или пересборка локальных коммитов).',
       ),
     );
   }

@@ -51,13 +51,18 @@ function layerBoundaries(layer) {
       ? `Импорт слоя ${name} только через его index.ts (план, раздел 5.2).`
       : `Слой ${layer} не импортирует слой ${name} (план, раздел 5.2).`,
   }));
-  const paths = FRAMEWORK_PACKAGES.filter((name) => !own.packages.includes(name)).map((name) => ({
-    name,
-    message: `Слой ${layer} не импортирует пакет ${name} (план, раздел 5.2).`,
+  const barred = FRAMEWORK_PACKAGES.filter((name) => !own.packages.includes(name));
+  const message = (/** @type {string} */ name) =>
+    `Слой ${layer} не импортирует пакет ${name} (план, раздел 5.2).`;
+  const paths = barred.map((name) => ({ name, message: message(name) }));
+  // a subpath (react-dom/client, three/addons/...) is the same package
+  const subpaths = barred.map((name) => ({
+    group: [`${name}/*`, `${name}/**`],
+    message: message(name),
   }));
   return {
     files: [`src/${layer}/**/*.{ts,tsx}`],
-    rules: { 'no-restricted-imports': ['error', { paths, patterns }] },
+    rules: { 'no-restricted-imports': ['error', { paths, patterns: [...patterns, ...subpaths] }] },
   };
 }
 

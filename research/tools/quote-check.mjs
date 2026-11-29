@@ -1,8 +1,8 @@
 // Excerpts from the book in the project's texts (plan, section 11, «Открытый репозиторий»; owner's
 // decision D2 of the second review: every *.md and src/data/, close copies too): for every given
 // commit, the texts it adds or changes are compared with the book's recognised text. A common
-// stretch longer than 300 characters, or a window of that length whose three-word runs are mostly
-// in the book (a copy through recognition errors), fails with REPO013. Without a usable recognised
+// stretch longer than 300 characters, or the shortest window of words longer than that whose
+// three-word runs are mostly in the book (a copy through recognition errors), fails with REPO013. Without a usable recognised
 // text (anywhere but the owner's machine) the comparison is skipped and says so (owner's decision
 // D3 of the second review: the plan's behaviour, the hook does not stop).
 // Usage: node research/tools/quote-check.mjs <commit>... Node built-ins only.
@@ -17,7 +17,11 @@ export const OCR_FILE = join('research', 'raw', 'book-1977', 'book-ocr.txt');
 export const LIMIT = 300;
 const STEP = 50;
 const PROBE = LIMIT - STEP;
-/** The share of three-word runs found in the book that makes a window a copy (calibrated below). */
+/**
+ * The share of three-word runs found in the book that makes a window a copy, calibrated on the book:
+ * its own pages with 1 % wrong letters score 0.51 and more, with 2 % 0.50 and more in 95 of 100
+ * windows; the project's retellings score 0.44 and less.
+ */
 export const SHARE = 0.5;
 
 /**
@@ -85,8 +89,9 @@ function tripleAt(words, k) {
 }
 
 /**
- * A copy with recognition errors: a window of the note longer than LIMIT where at least SHARE of
- * its three-word runs occur in the book. One wrong letter spoils only the three runs through its
+ * A copy with recognition errors: from some word of the note, the shortest run of words longer than
+ * LIMIT where at least SHARE of its three-word runs occur in the book (the window SHARE is
+ * calibrated on). One wrong letter spoils only the three runs through its
  * word, so a copied paragraph keeps most of them; a retelling in other words keeps few.
  * @param {ReturnType<typeof indexBook>} book
  * @param {string} text the note, already normalised

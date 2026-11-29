@@ -6,8 +6,11 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = join(import.meta.dirname, 'sandbox.sh');
-const HIDDEN_DIRS = ['research/raw', 'research/vendor-tools', 'ref-photo', '.gstack'];
 // at the root and deeper: .gitignore keeps these names out at any depth
+const HIDDEN_DIRS = [
+  ...['research/raw', 'research/vendor-tools', 'ref-photo', '.gstack'],
+  ...['sub/research/raw', 'docs/ref-photo', 'docs/.gstack'],
+];
 const HIDDEN_FILES = ['PLAN.md', '.env.local', 'docs/sub/.env.production', 'notes/PLAN.md'];
 
 function bwrapWorks(): boolean {
@@ -153,5 +156,22 @@ describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
 
   it('returns the exit code of the command', () => {
     expect(inside('exit 7').status).toBe(7);
+  });
+
+  it('refuses a Node whose directory holds the home directory (ENV012)', () => {
+    const home = mkdtempSync(join(project, 'home-'));
+    mkdirSync(join(home, 'bin'));
+    writeFileSync(join(home, 'bin', 'node'), `#!/bin/sh\nexec ${process.execPath} "$@"\n`, {
+      mode: 0o755,
+    });
+    const env = {
+      ...process.env,
+      HOME: home,
+      PATH: `${join(home, 'bin')}:${process.env.PATH ?? ''}`,
+    };
+    const result = run(project, ['bash', '-c', 'echo must-not-run'], env);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('ENV012');
   });
 });

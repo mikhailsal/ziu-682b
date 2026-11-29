@@ -69,6 +69,13 @@ describe('npm run check', () => {
     expect(check().stderr).not.toContain('CHECK001');
   });
 
+  it('fails when git cannot read the state of the working tree', () => {
+    const result = check([], { GIT_DIR: join(repo.dir, 'no-such-git-dir') });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CHECK001');
+    expect(result.stderr).toContain('git status или git diff не выполнился');
+  });
+
   it('warns while the hook is not installed', () => {
     expect(check().stderr).toContain('npm run hooks:install');
     repo.git('config', 'core.hooksPath', '.githooks');

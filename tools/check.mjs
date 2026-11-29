@@ -60,13 +60,16 @@ function seconds(ms) {
 /**
  * Tracked changes and untracked files outside .gitignore, by content: a stage that changes an
  * already changed file changes the fingerprint too. Checks must leave it as it was.
+ * @returns {string | null} null when git cannot read the tree
  */
 function treeState() {
   const hash = createHash('sha256');
-  hash.update(
-    tryGit(['status', '--porcelain', '--untracked-files=all']) ?? 'git status не выполнился',
-  );
-  hash.update(tryGit(['diff', 'HEAD', '--binary']) ?? 'git diff не выполнился');
+  // a failed git is no state at all: two failures would otherwise look like an unchanged tree
+  const status = tryGit(['status', '--porcelain', '--untracked-files=all']);
+  const diff = tryGit(['diff', 'HEAD', '--binary']);
+  if (status === null || diff === null) return null;
+  hash.update(status);
+  hash.update(diff);
   const untracked = tryGit(['ls-files', '--others', '--exclude-standard', '-z']) ?? '';
   for (const path of untracked.split('\0').filter((entry) => entry !== '')) {
     hash.update(`\0${path}\0`);
@@ -124,9 +127,12 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  if (treeState() !== before) {
+  const after = treeState();
+  if (before === null || after !== before) {
     process.stderr.write(
-      'CHECK001 рабочий каталог: проверки изменили отслеживаемые файлы или оставили неотслеживаемые вне .gitignore.\n' +
+      (before === null || after === null
+        ? 'CHECK001 рабочий каталог: git status или git diff не выполнился, состояние не с чем сравнить.\n'
+        : 'CHECK001 рабочий каталог: проверки изменили отслеживаемые файлы или оставили неотслеживаемые вне .gitignore.\n') +
         '  Исправление: git status покажет файлы; этап, который пишет в репозиторий, нужно исправить.\n' +
         `  Повтор: npm run ${fast ? 'check:fast' : 'check'}\n`,
     );
