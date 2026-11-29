@@ -1,0 +1,12 @@
+{
+  // Full rule set except line length: prose is not wrapped by width.
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD024": { "siblings_only": true },
+  },
+  "globs": ["**/*.md"],
+  "gitignore": true,
+  // Until task 0.5 brings research/ into the repository under the same rules
+  "ignores": ["research/**"],
+}
