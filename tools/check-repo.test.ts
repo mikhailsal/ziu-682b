@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FORBIDDEN } from './repo/rules.mjs';
+import { FORBIDDEN, findEmail } from './repo/rules.mjs';
 import { PROJECT, TempRepo } from './testing/temp-repo';
 
 const TOOL = 'tools/check-repo.mjs';
@@ -147,7 +147,44 @@ describe('what files and commits contain', () => {
     made.write('src/a.ts', `export const t = '${key}';\n`).commit('key');
     expectFailure(made.run([TOOL]), 'REPO003', 'src/a.ts');
   });
+});
 
+describe('e-mail addresses', () => {
+  it('fails a personal e-mail address in a file and in a commit message', () => {
+    const address = ['someone', 'mail.test'].join('@');
+    const made = repo();
+    made.write('docs/a.md', `Пишите: ${address}\n`).commit('address in file');
+    expectFailure(made.run([TOOL]), 'REPO014', 'docs/a.md');
+    const other = repo();
+    const commit = other.write('docs/b.md', 'x\n').commit(`from ${address}`);
+    expectFailure(other.run([TOOL]), 'REPO014', commit.slice(0, 12));
+  });
+
+  it('scans a long text full of @ in linear time', () => {
+    const started = Date.now();
+    expect(findEmail('a@'.repeat(500_000) + 'x'.repeat(1_000_000))).toBeNull();
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it('lets the allowed addresses through', () => {
+    const made = repo();
+    const text = [
+      ['1+someone', 'users.noreply.github.com'],
+      ['noreply', 'anthropic.com'],
+      ['someone', 'example.org'],
+      ['git', 'github.com'],
+    ]
+      .map((parts) => parts.join('@'))
+      .join('\n');
+    made
+      .write('docs/a.md', `${text}\nvite@8.4.0\n`)
+      .commit(`Co-Authored-By: X <${['noreply', 'anthropic.com'].join('@')}>`);
+    const result = made.run([TOOL]);
+    expect(result.status, result.output).toBe(0);
+  });
+});
+
+describe('what the scan reads', () => {
   it('scans an SVG and a file with zero bytes for home paths', () => {
     const made = repo();
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${HOME_PATH}/a.svg --></svg>\n`;

@@ -60,6 +60,41 @@ export const KEY_PATTERNS = [
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 export const NOREPLY = /@users\.noreply\.github\.com$/;
+
+// a whole address, checked after the bounded scan around one at sign
+const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
+const DOMAIN_CHAR = /[A-Za-z0-9.-]/;
+/**
+ * Addresses that may appear: GitHub's hidden addresses, the co-author line of the commits, the
+ * reserved example domains of the tests and GitHub's SSH user.
+ */
+const ALLOWED_EMAIL = [
+  /@users\.noreply\.github\.com$/i,
+  /^noreply@anthropic\.com$/i,
+  /@(?:[\w-]+\.)*example\.(?:com|org|net)$/i,
+  /^git@github\.com$/i,
+];
+
+/**
+ * The first e-mail address outside the allowed ones, or null.
+ * @param {string} text
+ */
+export function findEmail(text) {
+  // from every @ outwards, at most 64 characters to the left and 255 to the right: a regular
+  // expression over the whole text would take quadratic time on a long run of letters
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    let start = at;
+    while (start > 0 && at - start < 64 && LOCAL_CHAR.test(text[start - 1] ?? '')) start -= 1;
+    let end = at + 1;
+    while (end < text.length && end - at < 256 && DOMAIN_CHAR.test(text[end] ?? '')) end += 1;
+    const address = text.slice(start, end).replace(/[.-]+$/, '');
+    if (!EMAIL.test(address)) continue;
+    if (!ALLOWED_EMAIL.some((pattern) => pattern.test(address))) return address;
+  }
+  return null;
+}
+
 export const MEDIA_EXTENSIONS = new Set([
   ...['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.svg', '.ico'],
   ...['.woff', '.woff2', '.ttf', '.otf'],
@@ -70,17 +105,20 @@ export const MEDIA_ORIGINS = new Set(['создано в проекте', 'сн�
 
 /**
  * @param {string} text
- * @returns {string[]} descriptions of what was found
+ * @returns {{ code: string, text: string }[]} what was found, with its message code
  */
 export function findSensitive(text) {
-  /** @type {string[]} */
+  /** @type {{ code: string, text: string }[]} */
   const found = [];
   for (const pattern of HOME_PATTERNS) {
     const match = pattern.exec(text);
-    if (match) found.push(`абсолютный путь домашнего каталога «${match[0]}»`);
+    if (match)
+      found.push({ code: 'REPO002', text: `абсолютный путь домашнего каталога «${match[0]}»` });
   }
   for (const { name, pattern } of KEY_PATTERNS) {
-    if (pattern.test(text)) found.push(`строка вида «${name}»`);
+    if (pattern.test(text)) found.push({ code: 'REPO003', text: `строка вида «${name}»` });
   }
+  const email = findEmail(text);
+  if (email !== null) found.push({ code: 'REPO014', text: `адрес почты «${email}»` });
   return found;
 }

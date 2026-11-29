@@ -127,10 +127,10 @@ export function checkFile(path, content, media, where) {
   for (const found of findSensitive(content.toString('latin1'))) {
     problems.push(
       problem(
-        found.startsWith('абсолютный') ? 'REPO002' : 'REPO003',
+        found.code,
         place,
-        `${found}.`,
-        'уберите строку: пути пишутся от корня репозитория, ключей в проекте нет.',
+        `${found.text}.`,
+        'уберите строку: пути пишутся от корня репозитория, ключей и личных адресов в проекте нет (разрешены users.noreply.github.com и example.org).',
       ),
     );
   }
@@ -257,9 +257,9 @@ function checkCommit(root, commit) {
   for (const found of findSensitive(info.message)) {
     problems.push(
       problem(
-        found.startsWith('абсолютный') ? 'REPO002' : 'REPO003',
+        found.code,
         `сообщение (${where})`,
-        `${found}.`,
+        `${found.text}.`,
         'пока коммит не отправлен, исправьте сообщение (git commit --amend или пересборка локальных коммитов).',
       ),
     );
