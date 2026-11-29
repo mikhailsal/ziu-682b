@@ -1,0 +1,188 @@
+// Self-check of npm run size (plan, section 12.6): each kind of violation is made in a throwaway
+// repository, and the check must fail with the message code and the file name.
+import { afterEach, describe, expect, it } from 'vitest';
+import { TempRepo, linesOf } from './testing/temp-repo';
+
+const TOOL = 'tools/check-size.mjs';
+const ZERO = '0'.repeat(40);
+const CONSENT = { approvedBy: 'владелец', date: '2026-11-29', reason: 'проба' };
+
+let repos: TempRepo[] = [];
+function repo(): TempRepo {
+  const made = new TempRepo();
+  repos.push(made);
+  return made;
+}
+afterEach(() => {
+  for (const made of repos) made.cleanup();
+  repos = [];
+});
+
+function allowlist(entries: object[]): string {
+  return JSON.stringify({ entries }, null, 2) + '\n';
+}
+
+function expectFailure(
+  result: { status: number | null; output: string },
+  code: string,
+  place: string,
+) {
+  expect(result.status, result.output).not.toBe(0);
+  expect(result.output).toContain(code);
+  expect(result.output).toContain(place);
+}
+
+describe('size limits', () => {
+  it('passes a repository within the limits', () => {
+    const made = repo().write('src/a.ts', linesOf(500)).write('tests/a.test.ts', linesOf(1000));
+    made.write('tools/a.sh', linesOf(80, 'true')).commit('ok');
+    const result = made.run([TOOL]);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it.each(['src/x.ts', 'src/x.tsx', 'src/x.js', 'tools/x.mjs', 'src/x.css', 'index.html'])(
+    'fails a source file of 501 lines: %s',
+    (path) => {
+      const made = repo().write(path, linesOf(501));
+      expectFailure(made.run([TOOL]), 'SIZE001', path);
+    },
+  );
+
+  it('fails a test file of 1001 lines', () => {
+    const made = repo().write('src/x.test.ts', linesOf(1001));
+    expectFailure(made.run([TOOL]), 'SIZE001', 'src/x.test.ts');
+  });
+
+  it.each(['tools/x.sh', '.githooks/pre-push'])('fails a shell script of 81 lines: %s', (path) => {
+    const made = repo().write(path, linesOf(81, 'true'));
+    expectFailure(made.run([TOOL]), 'SIZE002', path);
+  });
+
+  it('counts the CI file as a source file', () => {
+    const made = repo().write('.github/workflows/ci.yml', linesOf(501, 'a: 1'));
+    expectFailure(made.run([TOOL]), 'SIZE001', '.github/workflows/ci.yml');
+  });
+
+  it('fails a tracked file in a language without a linter', () => {
+    const made = repo().write('research/tools/x.py', 'print(1)\n');
+    made.commit('python');
+    expectFailure(made.run([TOOL]), 'SIZE007', 'research/tools/x.py');
+  });
+});
+
+describe('the allowlist of exceptions', () => {
+  it('fails a new entry without the consent fields', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write('tools/size-allowlist.json', allowlist([{ path: 'src/big.ts', lines: 600 }]));
+    expectFailure(made.run([TOOL]), 'SIZE005', 'src/big.ts');
+  });
+
+  it('accepts a new entry with the consent fields and prints it', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    const result = made.run([TOOL]);
+    expect(result.status, result.output).toBe(0);
+    expect(result.stdout).toContain('src/big.ts: 600 строк; approvedBy: владелец');
+  });
+
+  it.each([
+    ['without', {}],
+    ['with', CONSENT],
+  ])('fails a grown number %s the consent fields', (_label, fields) => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    made.commit('exception');
+    made.write('src/big.ts', linesOf(610));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 610, ...fields }]),
+    );
+    expectFailure(made.run([TOOL]), 'SIZE004', 'src/big.ts');
+  });
+});
+
+describe('the allowlist across commits', () => {
+  it('fails a number grown in the middle of a chain and reduced at its end', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    made.commit('exception');
+    made.write('src/big.ts', linesOf(650));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 650, ...CONSENT }]),
+    );
+    const grown = made.commit('grow');
+    made.write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    made.commit('shrink');
+    expectFailure(made.run([TOOL]), 'SIZE004', grown.slice(0, 12));
+  });
+
+  it('treats a renamed file with an exception as a new entry', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    made.commit('exception');
+    made.remove('src/big.ts').write('src/huge.ts', linesOf(600));
+    made.write('tools/size-allowlist.json', allowlist([{ path: 'src/huge.ts', lines: 600 }]));
+    expectFailure(made.run([TOOL]), 'SIZE005', 'src/huge.ts');
+  });
+
+  it('fails a file that grew past its recorded size', () => {
+    const made = repo().write('src/big.ts', linesOf(601));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    expectFailure(made.run([TOOL]), 'SIZE003', 'src/big.ts');
+  });
+
+  it('requires the record to shrink with the file', () => {
+    const made = repo().write('src/big.ts', linesOf(590));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    const result = made.run([TOOL]);
+    expectFailure(result, 'SIZE003', 'src/big.ts');
+    expect(result.output).toContain('590');
+  });
+});
+
+describe('the commits to check', () => {
+  it('fails when the CHECK_BASE revision is not in the local store', () => {
+    const made = repo().write('src/a.ts', linesOf(1));
+    made.commit('one');
+    expectFailure(made.run([TOOL], { CHECK_BASE: 'f'.repeat(40) }), 'SIZE006', 'git fetch origin');
+  });
+
+  it('checks the whole history for a zero base revision', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write('tools/size-allowlist.json', allowlist([{ path: 'src/big.ts', lines: 600 }]));
+    const first = made.commit('exception without consent');
+    made.write('README.md', 'x\n');
+    const second = made.commit('later');
+    made.git('update-ref', 'refs/remotes/origin/main', second);
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    made.commit('consent added later');
+    expect(made.run([TOOL], { CHECK_BASE: second }).status).toBe(0);
+    expectFailure(made.run([TOOL], { CHECK_BASE: ZERO }), 'SIZE005', first.slice(0, 12));
+  });
+});

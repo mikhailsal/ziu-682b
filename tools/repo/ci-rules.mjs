@@ -1,0 +1,140 @@
+// Rules of the CI file (plan, section 11): parsed YAML, not a search for strings.
+import { parse } from 'yaml';
+
+const ALLOWED_ACTIONS = new Set([
+  'actions/checkout',
+  'actions/setup-node',
+  'actions/cache',
+  'actions/upload-artifact',
+]);
+const PINNED = /^([\w.-]+\/[\w.-]+)@([0-9a-f]{40})$/;
+const NPM_COMMAND = /^npm( [a-z0-9][a-z0-9:.=-]*)+$/;
+const CHECK_BASE_EXPRESSION = '${{ github.event.before }}';
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * @param {string} text the workflow file
+ * @returns {string[]} violations, empty when the file follows the rules
+ */
+export function checkWorkflow(text) {
+  /** @type {unknown} */
+  let doc;
+  try {
+    doc = parse(text);
+  } catch (error) {
+    return [`файл не разбирается как YAML (${String(error)})`];
+  }
+  if (!isRecord(doc)) return ['в файле нет описания задания'];
+  const workflow = /** @type {Record<string, unknown>} */ (doc);
+  return [
+    ...checkEvents(workflow.on),
+    ...checkPermissions(workflow.permissions),
+    ...checkJobs(workflow.jobs, text),
+    ...checkExpressions(text),
+    ...(text.includes('secrets.') ? ['файл обращается к secrets.'] : []),
+  ];
+}
+
+/** @param {unknown} on */
+function checkEvents(on) {
+  if (!isRecord(on)) return ['события заданы не словарём: нужно только push в main'];
+  const events = Object.keys(/** @type {object} */ (on));
+  const extra = events.filter((event) => event !== 'push');
+  const problems = extra.map((event) => `лишнее событие ${event}: разрешено только push в main`);
+  const push = /** @type {Record<string, unknown>} */ (on).push;
+  const branches = isRecord(push)
+    ? /** @type {Record<string, unknown>} */ (push).branches
+    : undefined;
+  if (!Array.isArray(branches) || branches.length !== 1 || branches[0] !== 'main') {
+    problems.push('событие push должно быть только для ветки main');
+  }
+  return problems;
+}
+
+/** @param {unknown} permissions */
+function checkPermissions(permissions) {
+  const ok =
+    isRecord(permissions) &&
+    Object.keys(/** @type {object} */ (permissions)).length === 1 &&
+    /** @type {Record<string, unknown>} */ (permissions).contents === 'read';
+  return ok ? [] : ['права файла должны быть ровно permissions: contents: read'];
+}
+
+/**
+ * @param {unknown} jobs
+ * @param {string} text
+ */
+function checkJobs(jobs, text) {
+  if (!isRecord(jobs)) return ['в файле нет заданий'];
+  /** @type {string[]} */
+  const problems = [];
+  for (const [name, raw] of Object.entries(/** @type {Record<string, unknown>} */ (jobs))) {
+    const job = isRecord(raw) ? /** @type {Record<string, unknown>} */ (raw) : {};
+    if ('permissions' in job)
+      problems.push(`у задания ${name} свои права: права задаются только на уровне файла`);
+    if (job['runs-on'] !== 'ubuntu-24.04')
+      problems.push(`задание ${name} идёт не на образе ubuntu-24.04`);
+    const timeout = job['timeout-minutes'];
+    if (typeof timeout !== 'number' || timeout > 30)
+      problems.push(`у задания ${name} нет предела timeout-minutes не больше 30`);
+    const steps = Array.isArray(job.steps) ? /** @type {unknown[]} */ (job.steps) : [];
+    for (const step of steps) problems.push(...checkStep(isRecord(step) ? step : {}, text));
+  }
+  return problems;
+}
+
+/**
+ * @param {Record<string, unknown>} step
+ * @param {string} text
+ */
+function checkStep(step, text) {
+  /** @type {string[]} */
+  const problems = [];
+  const uses = step.uses;
+  const run = step.run;
+  if (typeof uses === 'string') {
+    const pinned = PINNED.exec(uses);
+    const action = pinned?.[1] ?? uses.split('@')[0] ?? uses;
+    if (!ALLOWED_ACTIONS.has(action)) problems.push(`действие ${uses} не из организации actions`);
+    if (pinned === null) problems.push(`действие ${uses} не закреплено полным хэшем коммита`);
+    else if (!new RegExp(`${uses.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} # v\\d`).test(text)) {
+      problems.push(`у действия ${uses} нет комментария с версией`);
+    }
+    const settings = isRecord(step.with) ? /** @type {Record<string, unknown>} */ (step.with) : {};
+    if (action === 'actions/checkout' && settings['persist-credentials'] !== false) {
+      problems.push('получение кода без persist-credentials: false сохраняет учётные данные');
+    }
+  }
+  if (run !== undefined && (typeof run !== 'string' || !NPM_COMMAND.test(run.trim()))) {
+    problems.push(`шаг run ${JSON.stringify(run)} не одна команда npm`);
+  }
+  if (step.if !== undefined && step.if !== 'failure()' && step.if !== '${{ failure() }}') {
+    problems.push(`условие шага ${JSON.stringify(step.if)} вне разрешённого failure()`);
+  }
+  return problems;
+}
+
+/** @param {string} text */
+function checkExpressions(text) {
+  const expressions = text.match(/\$\{\{[^}]*\}\}/g) ?? [];
+  const conditions = text.match(/^\s*(- )?if:/gm) ?? [];
+  const other = expressions.filter(
+    (expression) => expression !== CHECK_BASE_EXPRESSION && expression !== '${{ failure() }}',
+  );
+  /** @type {string[]} */
+  const problems = other.map((expression) => `выражение ${expression} сверх двух разрешённых`);
+  const checkBase = expressions.filter((expression) => expression === CHECK_BASE_EXPRESSION).length;
+  if (checkBase > 1 || conditions.length > 1) {
+    problems.push(
+      'выражений больше двух: ревизия до отправки для CHECK_BASE и одно условие failure()',
+    );
+  }
+  return problems;
+}
