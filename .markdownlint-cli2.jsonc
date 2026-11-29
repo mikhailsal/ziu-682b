@@ -7,6 +7,4 @@
   },
   "globs": ["**/*.md"],
   "gitignore": true,
-  // Until task 0.5 brings research/ into the repository under the same rules
-  "ignores": ["research/**"],
 }

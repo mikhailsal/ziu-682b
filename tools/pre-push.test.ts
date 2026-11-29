@@ -16,6 +16,7 @@ const HOOK_FILES = [
   'tools/lib/git.mjs',
   'tools/lib/report.mjs',
   'tools/sandbox.sh',
+  'research/tools/quote-check.mjs',
 ];
 const EXECUTABLE = new Set(['.githooks/pre-push', 'tools/sandbox.sh']);
 
@@ -40,6 +41,7 @@ beforeEach(() => {
     repo.write(file, readFileSync(join(PROJECT, file)));
     if (EXECUTABLE.has(file)) chmodSync(join(repo.dir, file), 0o755);
   }
+  repo.write('.gitignore', 'research/raw/\n');
   first = repo.write('a.txt', '1\n').commit('base');
   repo.git('remote', 'add', 'origin', bare('origin.git'));
   repo.git('push', '-q', 'origin', 'work:main');
@@ -111,8 +113,24 @@ describe('the hook and the checks', () => {
   });
 
   it('refuses a commit that changes docs/ while the book comparison tool is missing', () => {
+    repo.remove('research/tools/quote-check.mjs');
     const docs = repo.write('docs/a.md', '# A\n').commit('docs');
     expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'HOOK013');
+  });
+
+  it('skips the book comparison without the recognised text and says so', () => {
+    const docs = repo.write('docs/a.md', '# A\n').commit('docs');
+    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain('сверка с книгой пропущена: распознанного текста нет');
+  });
+
+  it('refuses a commit that copies the recognised text into docs/', () => {
+    const page = Array.from({ length: 120 }, (_, i) => `слово${String(i)}`).join(' ');
+    repo.write('research/raw/book-1977/book-ocr.txt', `\n===== s010-L =====\n${page}\n`);
+    const docs = repo.write('docs/a.md', `# A\n\n${page.slice(0, 400)}\n`).commit('docs');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'REPO013');
+    expect(remoteRef('refs/heads/main')).toBe(first);
   });
 });
 

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Extract page spreads from the scanned 1977 book PDF, split them into single pages and
+# recognise them (Russian). Usage: book_ocr.sh <book.pdf> <out_dir> <vendor_tools_dir>
+# A repeated run checks the copy against research/manifest.json and redoes only what is missing.
+# A page whose recognised text is empty names its file, and the exit code is non-zero.
+set -euo pipefail
+# --page <tesseract dir> <image> <base>: one page, run in parallel by the main pass below
+if [[ "${1:-}" == --page && $# -eq 4 ]]; then
+  if "$2/usr/bin/tesseract" "$3" "$4.part" -l rus --psm 3 > /dev/null 2>&1 && [[ -s "$4.part.txt" ]]; then
+    mv "$4.part.txt" "$4.txt"
+    exit 0
+  fi
+  rm -f "$4.part.txt"
+  echo "RES004 $3: распознанный текст пуст или tesseract упал" >&2
+  exit 1
+fi
+if [[ $# -ne 3 ]]; then
+  echo "RES001 book_ocr.sh: usage: book_ocr.sh <book.pdf> <out_dir> <vendor_tools_dir>" >&2
+  exit 2
+fi
+pdf="$1"
+out="$2"
+tess="$3/tess"
+here="$(cd "$(dirname "$0")" && pwd)"
+export LD_LIBRARY_PATH="${tess}/usr/lib/x86_64-linux-gnu"
+export TESSDATA_PREFIX="${tess}/usr/share/tesseract-ocr/4.00/tessdata"
+export OMP_THREAD_LIMIT=1
+mkdir -p "${out}/spreads" "${out}/pages" "${out}/ocr"
+failed=0
+
+if ! node "${here}/inventory.mjs" spreads "${out}"; then
+  pdfimages -j "${pdf}" "${out}/spreads/s"
+fi
+for spread in "${out}"/spreads/s-*.jpg; do
+  n="$(basename "${spread}" .jpg)"
+  n="${n#s-}"
+  if [[ -e "${out}/pages/s${n}-L.jpg" || -e "${out}/pages/s${n}-A.jpg" ]]; then continue; fi
+  size="$(identify -format '%w %h' "${spread}")"
+  if [[ "${size% *}" -gt "${size#* }" ]]; then
+    convert "${spread}" -crop 50%x100% +repage "${out}/pages/s${n}-%d.jpg"
+    mv "${out}/pages/s${n}-0.jpg" "${out}/pages/s${n}-L.jpg"
+    mv "${out}/pages/s${n}-1.jpg" "${out}/pages/s${n}-R.jpg"
+  else
+    cp "${spread}" "${out}/pages/s${n}-A.jpg"
+  fi
+done
+
+plan="$(node "${here}/inventory.mjs" ocr "${out}")"
+if [[ -n "${plan}" ]]; then
+  xargs -P 10 -L 1 "${here}/book_ocr.sh" --page "${tess}" <<< "${plan}" || failed=1
+fi
+
+: > "${out}/book-ocr.txt.part"
+while IFS= read -r text; do
+  printf '\n===== %s =====\n' "$(basename "${text}" .txt)" >> "${out}/book-ocr.txt.part"
+  cat "${text}" >> "${out}/book-ocr.txt.part"
+done < <(find "${out}/ocr" -name '*.txt' | sort || true)
+mv "${out}/book-ocr.txt.part" "${out}/book-ocr.txt"
+node "${here}/inventory.mjs" book-check "${out}" || failed=1
+echo "book: failed=${failed}"
+exit "${failed}"

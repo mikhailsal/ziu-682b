@@ -114,6 +114,7 @@ export default defineConfig(
       'tools/check.mjs',
       'tools/hook/**',
       'tools/lib/**',
+      'research/tools/*.mjs',
     ],
     rules: {
       'no-restricted-imports': [

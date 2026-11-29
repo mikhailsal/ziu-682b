@@ -144,7 +144,7 @@ export function trackedFiles(root) {
 
 /**
  * Files outside .gitignore (tracked and untracked) that exist in the working tree, minus the
- * paths .prettierignore keeps away from the rules for now (research/ until task 0.5).
+ * paths .prettierignore keeps away from the rules.
  * @param {string} root
  * @returns {string[]}
  */
