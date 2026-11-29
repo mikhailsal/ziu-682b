@@ -1,0 +1,58 @@
+// The test object of milestone 0 (task 0.4): one box drawn by WebGL2, so the end-to-end test can
+// tell that three.js renders in the test browser. The museum scene replaces it in milestone K.
+import {
+  BoxGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  Scene,
+  WebGLRenderer,
+} from 'three';
+
+/** Colours the end-to-end test looks for at the centre and in the corner of the canvas. */
+export const TEST_OBJECT_RGB = [208, 64, 32] as const;
+export const BACKGROUND_RGB = [16, 16, 16] as const;
+
+function hex([r, g, b]: readonly [number, number, number]): number {
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * Draws the test object into the canvas and redraws it when the canvas changes size.
+ * @returns a function that frees the WebGL resources
+ */
+export function mountTestScene(canvas: HTMLCanvasElement): () => void {
+  // preserveDrawingBuffer lets the test read the pixels after the frame has been shown
+  const renderer = new WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+  renderer.setClearColor(hex(BACKGROUND_RGB));
+  const scene = new Scene();
+  const geometry = new BoxGeometry(1, 1, 1);
+  const material = new MeshBasicMaterial({ color: hex(TEST_OBJECT_RGB) });
+  const box = new Mesh(geometry, material);
+  box.rotation.set(0.5, 0.6, 0);
+  scene.add(box);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  camera.position.z = 5;
+
+  const draw = () => {
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
+    renderer.setSize(width, height, false);
+    const aspect = width / height;
+    camera.left = -aspect;
+    camera.right = aspect;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    canvas.dataset.frames = String(Number(canvas.dataset.frames ?? '0') + 1);
+  };
+  const observer = new ResizeObserver(draw);
+  observer.observe(canvas);
+  draw();
+
+  return () => {
+    observer.disconnect();
+    geometry.dispose();
+    material.dispose();
+    renderer.dispose();
+  };
+}

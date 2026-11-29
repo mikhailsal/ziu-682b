@@ -71,7 +71,7 @@ describe('npm run setup', () => {
   it('passes on a branch named main and prints the rename command', () => {
     copyFileSync(join(PROJECT, '.nvmrc'), join(repo.dir, '.nvmrc'));
     repo.git('branch', '-m', 'work', 'main');
-    const result = repo.run(['tools/setup.mjs']);
+    const result = repo.run(['tools/setup.mjs', '--no-browser']);
     expect(result.status, result.output).toBe(0);
     expect(result.stdout).toContain('git branch -m main work');
     expect(repo.git('config', '--get', 'core.hooksPath').trim()).toBe('.githooks');

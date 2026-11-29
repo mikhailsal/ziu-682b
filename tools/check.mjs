@@ -17,6 +17,8 @@ export const STAGES = [
   { name: 'lint:repo' },
   { name: 'test' },
   { name: 'build', slow: true },
+  { name: 'smoke:dist', slow: true },
+  { name: 'e2e', slow: true },
 ];
 const EMPTY = 'нет файлов для проверки';
 

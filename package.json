@@ -12,6 +12,7 @@
     "setup": "node tools/setup.mjs",
     "dev": "vite",
     "build": "vite build",
+    "build:test": "vite build --mode test",
     "preview": "vite preview",
     "check": "node tools/check.mjs",
     "check:fast": "node tools/check.mjs --fast",
@@ -26,15 +27,19 @@
     "size": "node tools/check-size.mjs",
     "lint:repo": "node tools/check-repo.mjs",
     "test": "vitest run",
+    "e2e": "vite build --mode test --logLevel warn && playwright test --project=e2e --project=e2e-webkit",
+    "smoke:dist": "node tools/dist-check.mjs && playwright test --project=smoke",
     "hooks:install": "git config core.hooksPath .githooks && echo \"Хук pre-push установлен (core.hooksPath=.githooks).\"",
     "ci:status": "node tools/ci-status.mjs",
     "review:status": "node tools/review-gate.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "6.3.0",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -53,6 +58,7 @@
   },
   "dependencies": {
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
   }
 }

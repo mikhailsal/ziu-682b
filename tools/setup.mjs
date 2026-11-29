@@ -1,4 +1,5 @@
-// npm run setup: the environment check and the one-time preparation (plan, section 11.3). It runs
+// npm run setup: the environment check and the one-time preparation (plan, section 11.3);
+// --no-browser skips the browser download (the setup test uses it). It runs
 // outside the sandbox (it writes core.hooksPath into .git/config): Node built-ins only.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -106,9 +107,39 @@ export function checkWorkspace(root) {
   ];
 }
 
+/**
+ * Chromium and WebKit for Playwright. On the owner's machine the download runs in the sandbox with the
+ * network on; CI installs it directly together with the system libraries (--with-deps).
+ * @param {string} root
+ * @returns {Line}
+ */
+function installBrowser(root) {
+  const inCi = process.env.CI === 'true';
+  const command = inCi
+    ? ['npx', 'playwright', 'install', '--with-deps', 'chromium', 'webkit']
+    : [
+        join(root, 'tools', 'sandbox.sh'),
+        '--net',
+        'npx',
+        'playwright',
+        'install',
+        'chromium',
+        'webkit',
+      ];
+  const [program = '', ...args] = command;
+  const result = spawnSync(program, args, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] });
+  return {
+    item: 'Chromium и WebKit для Playwright',
+    ok: result.status === 0,
+    note: result.status === 0 ? 'установлен' : `установка не прошла: ${command.join(' ')}`,
+    fatal: true,
+  };
+}
+
 function main() {
   const root = repoRoot();
   const lines = [...checkVersions(root), ...checkWorkspace(root)];
+  if (!process.argv.includes('--no-browser')) lines.push(installBrowser(root));
   for (const line of lines) {
     process.stdout.write(`${line.ok ? 'ок ' : 'НЕТ'} ${line.item}: ${line.note}\n`);
   }
