@@ -22,20 +22,27 @@ export const FORBIDDEN = [
  * @returns {string | undefined} the forbidden entry the path falls under
  */
 export function forbiddenEntry(path) {
-  const name = path.split('/').at(-1) ?? path;
+  // as in .gitignore: a name without a slash matches at any depth, `.env*` any path component
+  const parts = path.split('/');
   return FORBIDDEN.find((entry) => {
-    if (entry === '.env*') return name.startsWith('.env');
+    if (entry === '.env*') return parts.some((part) => part.startsWith('.env'));
     if (entry.endsWith('/')) return path.startsWith(entry) || path.includes(`/${entry}`);
-    return path === entry;
+    return parts.includes(entry);
   });
 }
 
-/** Absolute paths of a home directory, also with doubled backslashes and after file://. */
+/**
+ * Absolute paths of a home directory, also with doubled backslashes and after file://; a bare home
+ * directory without a trailing slash counts too, unless it is part of a longer path such as a URL.
+ */
 const NAME = '[A-Za-z0-9._-]+';
+const BARE_END = String.raw`(?=$|[\s"'\`)\]>,;:])`;
 export const HOME_PATTERNS = [
   new RegExp(`/home/${NAME}/`),
   new RegExp(`/Users/${NAME}/`),
   new RegExp(`[A-Za-z]:(\\\\{1,2})Users\\1${NAME}\\1`),
+  new RegExp(`(?<![\\w.-])/home/${NAME}${BARE_END}`, 'm'),
+  new RegExp(`(?<![\\w.-])/Users/${NAME}${BARE_END}`, 'm'),
 ];
 
 /** Strings shaped like access keys. */
@@ -45,6 +52,10 @@ export const KEY_PATTERNS = [
   { name: 'токен GitHub', pattern: /\bgithub_pat_[A-Za-z0-9_]{22,}/ },
   { name: 'ключ AWS', pattern: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { name: 'токен Slack', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/ },
+  { name: 'ключ Anthropic или OpenAI', pattern: /\bsk-(ant|proj)-[A-Za-z0-9_-]{20,}/ },
+  { name: 'ключ Google', pattern: /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/ },
+  { name: 'токен npm', pattern: /\bnpm_[A-Za-z0-9]{36}\b/ },
+  { name: 'токен бота Telegram', pattern: /\b\d{8,10}:AA[A-Za-z0-9_-]{33}(?![A-Za-z0-9_-])/ },
 ];
 
 export const MAX_FILE_BYTES = 1024 * 1024;
@@ -56,11 +67,6 @@ export const MEDIA_EXTENSIONS = new Set([
   '.pdf',
 ]);
 export const MEDIA_ORIGINS = new Set(['создано в проекте', 'снимок экрана сайта', 'шрифт']);
-
-/** @param {Buffer} content */
-export function isBinary(content) {
-  return content.subarray(0, 8000).includes(0);
-}
 
 /**
  * @param {string} text

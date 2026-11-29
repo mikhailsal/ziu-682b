@@ -2,6 +2,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { EMPTY_MARKER } from '../lib/report.mjs';
 
 const SCRIPTS: Record<string, string> = {
   // drops the sandbox options up to "--" and runs the command as is
@@ -10,21 +11,30 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
 shift
 exec "$@"
 `,
-  // FAKE_NPM=fail fails, FAKE_NPM=dirty changes a tracked file, FAKE_NPM=untracked leaves a new file
+  // FAKE_NPM=fail fails, FAKE_NPM=dirty changes a tracked file, FAKE_NPM=untracked leaves a new file,
+  // FAKE_NPM=move commits, so HEAD is no longer the pushed revision
   npm: `#!/bin/sh
 echo "fake npm: $*"
 case "\${FAKE_NPM:-}" in
   fail) echo "fake npm: failing" >&2; exit 1 ;;
   dirty) echo changed >> a.txt ;;
+  move) git commit -q --allow-empty -m moved ;;
   untracked) echo new > left-behind.txt ;;
-  empty) echo "lint:x: нет файлов для проверки" ;;
+  empty) echo "lint:x: ${EMPTY_MARKER}" ;;
 esac
 if [ -n "\${FAKE_NPM_LOG:-}" ]; then echo "$* CHECK_BASE=\${CHECK_BASE:-}" >> "$FAKE_NPM_LOG"; fi
 exit 0
 `,
-  // prints FAKE_GH_RUNS (a JSON file) or an empty list; FAKE_GH_EXIT sets the exit code
+  // prints FAKE_GH_RUNS (a JSON file) or an empty list; FAKE_GH_EXIT sets the exit code;
+  // FAKE_GH_LOG gets the arguments; FAKE_GH_SEQUENCE names a file of run files, one per call
   gh: `#!/bin/sh
+if [ -n "\${FAKE_GH_LOG:-}" ]; then echo "$*" >> "$FAKE_GH_LOG"; fi
 if [ -n "\${FAKE_GH_EXIT:-}" ]; then echo "fake gh: not logged in" >&2; exit "$FAKE_GH_EXIT"; fi
+if [ -n "\${FAKE_GH_SEQUENCE:-}" ]; then
+  next=$(head -n 1 "$FAKE_GH_SEQUENCE"); rest=$(tail -n +2 "$FAKE_GH_SEQUENCE")
+  if [ -n "$rest" ]; then printf '%s\\n' "$rest" > "$FAKE_GH_SEQUENCE"; fi
+  cat "$next"; exit 0
+fi
 if [ -n "\${FAKE_GH_RUNS:-}" ]; then cat "$FAKE_GH_RUNS"; else echo "[]"; fi
 `,
 };
@@ -60,6 +70,13 @@ export class FakeBin {
   runs(runs: FakeRun[]): string {
     const file = join(this.dir, `runs-${String(Math.random()).slice(2)}.json`);
     writeFileSync(file, JSON.stringify(runs));
+    return file;
+  }
+
+  /** Writes run lists the fake gh reports one per call (the last repeats); for FAKE_GH_SEQUENCE. */
+  sequence(lists: FakeRun[][]): string {
+    const file = join(this.dir, `sequence-${String(Math.random()).slice(2)}.txt`);
+    writeFileSync(file, lists.map((runs) => this.runs(runs)).join('\n') + '\n');
     return file;
   }
 

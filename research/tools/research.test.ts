@@ -165,12 +165,30 @@ describe('book_ocr.sh', () => {
     expect(first.output).toMatch(/RES004 \S*s001-A\.jpg: распознанный текст пуст/);
     expect(first.output).toContain('нет распознанного текста');
     expect(existsSync(join(out(), 'ocr', 's000-L.txt'))).toBe(true);
+    expect(existsSync(join(out(), 'book-ocr.txt'))).toBe(false);
 
     const second = run();
     expect(second.status, second.output).toBe(0);
     const text = readFileSync(join(out(), 'book-ocr.txt'), 'utf8');
     expect(text).toContain('===== s000-L =====\nтекст s000-L.jpg');
     expect(text).toContain('===== s001-A =====\nтекст s001-A.jpg');
+  });
+
+  it('cuts a spread again when only its left half is there', () => {
+    expect(run().status).toBe(0);
+    rmSync(join(out(), 'pages', 's000-R.jpg'));
+    rmSync(join(out(), 'ocr', 's000-R.txt'));
+    const again = run();
+    expect(again.status, again.output).toBe(0);
+    expect(readFileSync(join(out(), 'book-ocr.txt'), 'utf8')).toContain('===== s000-R =====');
+  });
+
+  it('keeps the last complete text when a rerun fails', () => {
+    expect(run().status).toBe(0);
+    const complete = readFileSync(join(out(), 'book-ocr.txt'), 'utf8');
+    rmSync(join(out(), 'ocr', 's001-A.txt'));
+    expect(run({ FAKE_OCR_EMPTY: 's001-A' }).status).toBe(1);
+    expect(readFileSync(join(out(), 'book-ocr.txt'), 'utf8')).toBe(complete);
   });
 
   it('refuses a call without its arguments', () => {

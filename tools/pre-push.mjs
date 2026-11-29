@@ -5,11 +5,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ciStatus } from './ci-status.mjs';
 import { ZERO, classify, hookProblem, parseUpdates } from './hook/updates.mjs';
-import { git, repoRoot, tryGit } from './lib/git.mjs';
+import { changedFiles, git, repoRoot, tryGit } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 import { REVIEW_READ, checkReview } from './review-gate.mjs';
 
 /** @typedef {import('./lib/report.mjs').Problem} Problem */
+
+/** The checks get the same limit as the CI job (30 minutes), so a stalled stage ends the push. */
+const CHECK_TIMEOUT_MS = 30 * 60_000;
 
 /** @param {string} root */
 function workingTreeState(root) {
@@ -99,12 +102,12 @@ function checkReviewOrSkip(root, update) {
  * @returns {Problem | null}
  */
 function checkQuotes(root, update) {
-  const commits = git(
-    ['rev-list', '--reverse', `${update.remoteSha}..${update.localSha}`, '--', 'docs/'],
-    root,
-  )
+  // every outgoing commit, without path limiting: history simplification would drop a side branch
+  // that added an excerpt and removed it before the merge, and those commits become public too
+  const commits = git(['rev-list', '--reverse', `${update.remoteSha}..${update.localSha}`], root)
     .split('\n')
-    .filter((line) => line !== '');
+    .filter((line) => line !== '')
+    .filter((commit) => changedFiles(root, commit).some((path) => path.startsWith('docs/')));
   if (commits.length === 0) return null;
   const tool = join(root, 'research', 'tools', 'quote-check.mjs');
   if (!existsSync(tool)) {
@@ -112,7 +115,7 @@ function checkQuotes(root, update) {
       'HOOK013',
       'research/tools/quote-check.mjs',
       'отправка меняет docs/, а инструмента сверки с книгой нет.',
-      'инструмент появляется в задаче 0.5; до неё docs/ не отправляется.',
+      'восстановите research/tools/quote-check.mjs из истории репозитория (git checkout HEAD -- research/tools).',
     );
   }
   const result = spawnSync(process.execPath, [tool, ...commits], { cwd: root, stdio: 'inherit' });
@@ -132,7 +135,14 @@ function checkQuotes(root, update) {
  * @returns {Problem | null}
  */
 function runChecks(root, update) {
-  const head = git(['rev-parse', 'HEAD'], root).trim();
+  const atPushed = () => git(['rev-parse', 'HEAD'], root).trim() === update.localSha;
+  const moved = hookProblem(
+    'HOOK012',
+    'рабочий каталог',
+    'HEAD уже не отправляемая ревизия или изменились отслеживаемые файлы: проверено бы было не то, что уходит.',
+    'не меняйте ветку и файлы во время отправки; проверки не пишут в отслеживаемые файлы.',
+  );
+  if (!atPushed()) return moved;
   const result = spawnSync(
     join(root, 'tools', 'sandbox.sh'),
     ['--required', 'npm', 'run', 'check'],
@@ -140,25 +150,20 @@ function runChecks(root, update) {
       cwd: root,
       stdio: ['ignore', 'inherit', 'inherit'],
       env: { ...process.env, CHECK_BASE: update.remoteSha },
+      timeout: CHECK_TIMEOUT_MS,
     },
   );
   if (result.status !== 0) {
+    const how =
+      result.signal === null ? `код ${String(result.status)}` : `остановлены: ${result.signal}`;
     return hookProblem(
       'HOOK011',
       'npm run check',
-      `проверки не прошли (код ${String(result.status)}, вывод выше).`,
+      `проверки не прошли (${how}, вывод выше).`,
       'исправьте упавший этап; обход хука (--no-verify) требует согласия владельца.',
     );
   }
-  if (git(['rev-parse', 'HEAD'], root).trim() !== head || workingTreeState(root) !== '') {
-    return hookProblem(
-      'HOOK012',
-      'рабочий каталог',
-      'после проверок HEAD сменился или изменились отслеживаемые файлы.',
-      'проверки не меняют отслеживаемые файлы: найдите этап, который пишет в репозиторий, и исправьте его.',
-    );
-  }
-  return null;
+  return atPushed() && workingTreeState(root) === '' ? null : moved;
 }
 
 /**
@@ -168,26 +173,37 @@ function runChecks(root, update) {
  * @returns {Promise<Problem | null>}
  */
 async function checkTag(root, name, update) {
+  /** @param {string} code @param {string} problem @param {string} fix */
+  const tagProblem = (code, problem, fix) => ({
+    ...hookProblem(code, name, problem, fix),
+    repeat: `git push origin ${name}`,
+  });
   if (update.remoteSha !== ZERO) {
-    return hookProblem(
+    return tagProblem(
       'HOOK005',
-      name,
       'метка уже есть в origin: замена метки запрещена.',
       'замена и удаление меток требуют отдельного согласия владельца.',
     );
   }
   if (tryGit(['cat-file', '-t', update.localRef], root)?.trim() !== 'commit') {
-    return hookProblem(
+    return tagProblem(
       'HOOK014',
-      name,
       'метка не лёгкая (у неё своё сообщение).',
       `поставьте лёгкую метку: git tag -d ${name} && git tag ${name} <коммит>.`,
     );
   }
+  const local = tryGit(['rev-parse', '--verify', '--quiet', 'origin/main'], root)?.trim() ?? '';
+  const server = (tryGit(['ls-remote', 'origin', 'refs/heads/main'], root) ?? '').split('\t')[0];
+  if (local === '' || local !== server?.trim()) {
+    return tagProblem(
+      'CI003',
+      'локальная origin/main не совпадает с сервером: по ней нельзя судить, отправлен ли коммит метки.',
+      'выполните git fetch origin и повторите отправку метки.',
+    );
+  }
   if (tryGit(['merge-base', '--is-ancestor', update.localSha, 'origin/main'], root) === null) {
-    return hookProblem(
+    return tagProblem(
       'HOOK015',
-      name,
       'коммит метки ещё не в origin/main.',
       'сначала отправьте main и дождитесь успешного npm run ci:status.',
     );

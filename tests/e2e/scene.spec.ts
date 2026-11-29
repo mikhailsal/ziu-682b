@@ -26,6 +26,7 @@ test('the scene draws the test object', async ({ page }) => {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/test/');
   const canvas = page.locator('canvas.app-scene');
+  await expect(canvas).toHaveAttribute('data-webgl', 'ready');
   await expect(canvas).toHaveAttribute('data-frames', /\d+/);
   const pixels = await canvas.evaluate((element: HTMLCanvasElement) => {
     const copy = document.createElement('canvas');

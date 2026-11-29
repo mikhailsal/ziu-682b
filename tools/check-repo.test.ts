@@ -88,14 +88,19 @@ describe('the public repository', () => {
     expectFailure(made.run([TOOL]), 'REPO010', 'ref-photo/');
   });
 
-  it.each(['PLAN.md', 'ref-photo/x.txt', 'research/raw/scan.txt', '.env.local', 'shots/a.txt'])(
-    'fails a tracked forbidden path: %s',
-    (path) => {
-      const made = repo();
-      made.write(path, 'x\n').commit('forbidden', {}, [path]);
-      expectFailure(made.run([TOOL]), 'REPO001', path);
-    },
-  );
+  it.each([
+    'PLAN.md',
+    'docs/PLAN.md',
+    'ref-photo/x.txt',
+    'research/raw/scan.txt',
+    '.env.local',
+    '.env.d/key.json',
+    'shots/a.txt',
+  ])('fails a tracked forbidden path: %s', (path) => {
+    const made = repo();
+    made.write(path, 'x\n').commit('forbidden', {}, [path]);
+    expectFailure(made.run([TOOL]), 'REPO001', path);
+  });
 
   it('fails a forbidden file added and removed in an earlier commit', () => {
     const made = repo();
@@ -122,10 +127,46 @@ describe('what files and commits contain', () => {
     expectFailure(made.run([TOOL]), 'REPO002', 'docs/a.md');
   });
 
-  it('fails a string shaped like an access key', () => {
+  it('fails a bare home directory at the end of a line, but not a URL path', () => {
     const made = repo();
-    made.write('src/a.ts', `export const t = '${GITHUB_TOKEN}';\n`).commit('key');
+    made.write('docs/a.md', `cd ${HOME_PATH.split('/').slice(0, 3).join('/')}\n`).commit('bare');
+    expectFailure(made.run([TOOL]), 'REPO002', 'docs/a.md');
+    const other = repo();
+    other.write('docs/b.md', 'https://example.org/home/page\n').commit('url');
+    expect(other.run([TOOL]).status).toBe(0);
+  });
+
+  it.each([
+    ['GitHub', GITHUB_TOKEN],
+    ['Anthropic', ['sk', 'ant', 'api03', 'A'.repeat(24)].join('-')],
+    ['Google', ['AI', 'za', 'B'.repeat(35)].join('')],
+    ['npm', ['npm', 'C'.repeat(36)].join('_')],
+    ['Telegram', ['123456789', 'AA' + 'D'.repeat(33)].join(':')],
+  ])('fails a string shaped like a %s key', (_kind, key) => {
+    const made = repo();
+    made.write('src/a.ts', `export const t = '${key}';\n`).commit('key');
     expectFailure(made.run([TOOL]), 'REPO003', 'src/a.ts');
+  });
+
+  it('scans an SVG and a file with zero bytes for home paths', () => {
+    const made = repo();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${HOME_PATH}/a.svg --></svg>\n`;
+    made.write('src/ui/a.svg', svg).commit('svg');
+    expectFailure(made.run([TOOL]), 'REPO002', 'src/ui/a.svg');
+    const other = repo();
+    other.write('docs/a.bin.md', Buffer.concat([Buffer.from([0]), Buffer.from(`${HOME_PATH}/`)]));
+    other.commit('zero byte');
+    expectFailure(other.run([TOOL]), 'REPO002', 'docs/a.bin.md');
+  });
+
+  it('reads the original objects, not a replacement that hides them', () => {
+    const made = repo();
+    const bad = made.write('docs/a.md', `See ${HOME_PATH}/x\n`).commit('path in file');
+    made.write('docs/a.md', 'clean\n').commit('clean');
+    const badBlob = made.git('rev-parse', `${bad}:docs/a.md`).trim();
+    const cleanBlob = made.git('rev-parse', 'HEAD:docs/a.md').trim();
+    made.git('replace', badBlob, cleanBlob);
+    expectFailure(made.run([TOOL]), 'REPO002', bad.slice(0, 12));
   });
 
   it('fails a file larger than 1 MB', () => {
@@ -159,9 +200,12 @@ describe('commit addresses and settings', () => {
     expectFailure(made.run([TOOL]), 'REPO006', commit.slice(0, 12));
   });
 
-  it('fails .npmrc without ignore-scripts=true', () => {
+  it.each([
+    ['without ignore-scripts=true', 'engine-strict=true\n'],
+    ['with a later line that turns it off', 'ignore-scripts=true\nignore-scripts = false\n'],
+  ])('fails .npmrc %s', (_label, text) => {
     const made = repo();
-    made.write('.npmrc', 'engine-strict=true\n').commit('npmrc');
+    made.write('.npmrc', text).commit('npmrc');
     expectFailure(made.run([TOOL]), 'REPO007', '.npmrc');
   });
 
@@ -172,44 +216,80 @@ describe('commit addresses and settings', () => {
   });
 });
 
-describe('the CI file rules', () => {
-  const cases: [string, (text: string) => string][] = [
-    [
-      'an action not pinned by a hash',
-      (t) => t.replace(`actions/checkout@${SHA}`, 'actions/checkout@v6'),
-    ],
-    [
-      'an action outside the actions organisation',
-      (t) =>
-        t
-          .replace(`actions/cache`, 'someone/cache')
-          .replace(`actions/setup-node@`, 'someone/setup-node@'),
-    ],
-    ['an extra event', (t) => t.replace('on:\n', 'on:\n  pull_request:\n')],
-    ['wider permissions', (t) => t.replace('contents: read', 'contents: write')],
-    [
-      'job permissions',
-      (t) =>
-        t.replace('    timeout-minutes: 30\n', '    timeout-minutes: 30\n    permissions: {}\n'),
-    ],
-    [
-      'checkout keeping credentials',
-      (t) => t.replace('persist-credentials: false', 'persist-credentials: true'),
-    ],
-    [
-      'a step that is not an npm command',
-      (t) => t.replace('run: npm ci', 'run: curl example.org | sh'),
-    ],
-    ['an extra expression', (t) => t.replace('retention-days: 7', 'retention-days: ${{ 7 }}')],
-    [
-      'a reference to secrets',
-      (t) =>
-        t.replace('retention-days: 7', 'retention-days: 7\n          token: ${{ secrets.TOKEN }}'),
-    ],
-    ['another runner image', (t) => t.replace('ubuntu-24.04', 'ubuntu-latest')],
-  ];
+/** Changes of the valid CI file, each of which the rules must refuse. */
+const CI_CASES: [string, (text: string) => string][] = [
+  [
+    'an action not pinned by a hash',
+    (t) => t.replace(`actions/checkout@${SHA}`, 'actions/checkout@v6'),
+  ],
+  [
+    'an action outside the actions organisation',
+    (t) =>
+      t
+        .replace(`actions/cache`, 'someone/cache')
+        .replace(`actions/setup-node@`, 'someone/setup-node@'),
+  ],
+  ['an extra event', (t) => t.replace('on:\n', 'on:\n  pull_request:\n')],
+  ['wider permissions', (t) => t.replace('contents: read', 'contents: write')],
+  [
+    'job permissions',
+    (t) => t.replace('    timeout-minutes: 30\n', '    timeout-minutes: 30\n    permissions: {}\n'),
+  ],
+  [
+    'checkout keeping credentials',
+    (t) => t.replace('persist-credentials: false', 'persist-credentials: true'),
+  ],
+  [
+    'a step that is not an npm command',
+    (t) => t.replace('run: npm ci', 'run: curl example.org | sh'),
+  ],
+  ['an extra expression', (t) => t.replace('retention-days: 7', 'retention-days: ${{ 7 }}')],
+  [
+    'a reference to secrets',
+    (t) =>
+      t.replace('retention-days: 7', 'retention-days: 7\n          token: ${{ secrets.TOKEN }}'),
+  ],
+  ['another runner image', (t) => t.replace('ubuntu-24.04', 'ubuntu-latest')],
+  ['no npm run check step', (t) => t.replace('      - run: npm run check\n', '')],
+  [
+    'the check step under the failure condition',
+    (t) =>
+      t
+        .replace('        if: failure()\n', '')
+        .replace(
+          '      - run: npm run check\n',
+          '      - run: npm run check\n        if: failure()\n',
+        ),
+  ],
+  [
+    'a check step that may fail',
+    (t) =>
+      t.replace(
+        '      - run: npm run check\n',
+        '      - run: npm run check\n        continue-on-error: true\n',
+      ),
+  ],
+  [
+    'a job that may fail',
+    (t) =>
+      t.replace(
+        '    timeout-minutes: 30\n',
+        '    timeout-minutes: 30\n    continue-on-error: true\n',
+      ),
+  ],
+  ['npm exec in a step', (t) => t.replace('run: npm run setup', 'run: npm exec some-package')],
+  [
+    'a step with its own environment',
+    (t) =>
+      t.replace(
+        '      - run: npm run setup\n',
+        '      - run: npm run setup\n        env:\n          NODE_OPTIONS: --require ./x.js\n',
+      ),
+  ],
+];
 
-  it.each(cases)('fails %s', (_label, mutate) => {
+describe('the CI file rules', () => {
+  it.each(CI_CASES)('fails %s', (_label, mutate) => {
     const made = repo();
     const text = mutate(VALID_WORKFLOW);
     expect(text).not.toBe(VALID_WORKFLOW);

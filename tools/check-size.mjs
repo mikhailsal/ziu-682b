@@ -17,7 +17,6 @@ const REPEAT = 'npm run size';
 const ALLOWLIST = 'tools/size-allowlist.json';
 const LIMITS = { source: 500, test: 1000, shell: 80 };
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.sh']);
-const SCOPE_DIRS = ['src/', 'tests/', 'tools/', 'research/tools/', '.githooks/'];
 const CONSENT_FIELDS = /** @type {const} */ (['approvedBy', 'date', 'reason']);
 
 /** Extensions that have a linter and a formatter in this repository, or a content check. */
@@ -46,10 +45,10 @@ function isShell(path) {
 
 /** @param {string} path */
 export function inScope(path) {
-  if (/^\.github\/workflows\/[^/]+\.yml$/.test(path)) return true;
+  if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return true;
   if (path.startsWith('.githooks/')) return true;
-  if (!SOURCE_EXTENSIONS.has(extname(path))) return false;
-  return !path.includes('/') || SCOPE_DIRS.some((dir) => path.startsWith(dir));
+  // a source file anywhere in the repository: a new directory does not slip past the limits
+  return SOURCE_EXTENSIONS.has(extname(path));
 }
 
 /** @param {string} path */

@@ -10,6 +10,9 @@
  * @property {string} repeat command that repeats the check
  */
 
+/** What a stage prints when it found nothing to check; npm run check puts it into the summary. */
+export const EMPTY_MARKER = 'нет файлов для проверки';
+
 /** A failure that stops the tool at once with one message. */
 export class CheckError extends Error {
   /** @param {Problem} problem */

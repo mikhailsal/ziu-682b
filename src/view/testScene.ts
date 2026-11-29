@@ -17,13 +17,31 @@ function hex([r, g, b]: readonly [number, number, number]): number {
   return (r << 16) | (g << 8) | b;
 }
 
+/** Makes the renderer; the unit test passes one that fails like a browser without WebGL2. */
+export type MakeRenderer = (canvas: HTMLCanvasElement) => WebGLRenderer;
+
+// preserveDrawingBuffer lets the test read the pixels after the frame has been shown
+const makeWebGLRenderer: MakeRenderer = (canvas) =>
+  new WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+
 /**
- * Draws the test object into the canvas and redraws it when the canvas changes size.
+ * Draws the test object into the canvas and redraws it when the canvas changes size. Without
+ * WebGL2 (switched off, or no contexts left) the canvas is marked data-webgl="unavailable" and the
+ * rest of the page stays.
  * @returns a function that frees the WebGL resources
  */
-export function mountTestScene(canvas: HTMLCanvasElement): () => void {
-  // preserveDrawingBuffer lets the test read the pixels after the frame has been shown
-  const renderer = new WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+export function mountTestScene(
+  canvas: HTMLCanvasElement,
+  makeRenderer: MakeRenderer = makeWebGLRenderer,
+): () => void {
+  let renderer: WebGLRenderer;
+  try {
+    renderer = makeRenderer(canvas);
+  } catch {
+    canvas.dataset.webgl = 'unavailable';
+    return () => undefined;
+  }
+  canvas.dataset.webgl = 'ready';
   renderer.setClearColor(hex(BACKGROUND_RGB));
   const scene = new Scene();
   const geometry = new BoxGeometry(1, 1, 1);

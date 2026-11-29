@@ -1,11 +1,12 @@
 // The composition check of smoke:dist on sample builds in temporary directories.
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONTENT_SECURITY_POLICY } from './csp.mjs';
-import { FONT_LIMIT, checkDist } from './dist-check.mjs';
+import { CODE_LIMIT, FONT_LIMIT, checkDist } from './dist-check.mjs';
 
 const ESCAPED = CONTENT_SECURITY_POLICY.replaceAll("'", '&#39;');
 const INDEX = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${ESCAPED}">
@@ -57,6 +58,23 @@ describe('dist-check', () => {
     expect(codes()).toEqual(['DIST003 dist/index.html']);
     put('index.html', INDEX.replace('default-src &#39;none&#39;', 'default-src *'));
     expect(codes()).toEqual(['DIST004 dist/index.html']);
+  });
+
+  it('refuses a source map reference in the code', () => {
+    put('assets/index-a1.js', 'console.log(1);\n//# sourceMappingURL=index-a1.js.map\n');
+    expect(codes()).toEqual(['DIST002 dist/assets/index-a1.js']);
+  });
+
+  it('refuses compressed code over the budget', () => {
+    put('assets/index-a1.js', randomBytes(CODE_LIMIT + 1024).toString('base64'));
+    expect(codes()).toEqual(['DIST005 dist/']);
+  });
+
+  it('refuses a missing build with DIST006', () => {
+    const tool = join(import.meta.dirname, 'dist-check.mjs');
+    const result = spawnSync(process.execPath, [tool], { cwd: dir, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toContain('DIST006');
   });
 
   it('refuses fonts over the budget', () => {

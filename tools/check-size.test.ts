@@ -40,13 +40,19 @@ describe('size limits', () => {
     expect(result.status, result.output).toBe(0);
   });
 
-  it.each(['src/x.ts', 'src/x.tsx', 'src/x.js', 'tools/x.mjs', 'src/x.css', 'index.html'])(
-    'fails a source file of 501 lines: %s',
-    (path) => {
-      const made = repo().write(path, linesOf(501));
-      expectFailure(made.run([TOOL]), 'SIZE001', path);
-    },
-  );
+  it.each([
+    'src/x.ts',
+    'src/x.tsx',
+    'src/x.js',
+    'tools/x.mjs',
+    'src/x.css',
+    'index.html',
+    'scripts/x.mjs',
+    'docs/x.ts',
+  ])('fails a source file of 501 lines: %s', (path) => {
+    const made = repo().write(path, linesOf(501));
+    expectFailure(made.run([TOOL]), 'SIZE001', path);
+  });
 
   it('fails a test file of 1001 lines', () => {
     const made = repo().write('src/x.test.ts', linesOf(1001));
@@ -58,10 +64,13 @@ describe('size limits', () => {
     expectFailure(made.run([TOOL]), 'SIZE002', path);
   });
 
-  it('counts the CI file as a source file', () => {
-    const made = repo().write('.github/workflows/ci.yml', linesOf(501, 'a: 1'));
-    expectFailure(made.run([TOOL]), 'SIZE001', '.github/workflows/ci.yml');
-  });
+  it.each(['.github/workflows/ci.yml', '.github/workflows/ci.yaml'])(
+    'counts the CI file as a source file: %s',
+    (path) => {
+      const made = repo().write(path, linesOf(501, 'a: 1'));
+      expectFailure(made.run([TOOL]), 'SIZE001', path);
+    },
+  );
 
   it('fails a tracked file in a language without a linter', () => {
     const made = repo().write('research/tools/x.py', 'print(1)\n');
@@ -160,6 +169,25 @@ describe('the allowlist across commits', () => {
     const result = made.run([TOOL]);
     expectFailure(result, 'SIZE003', 'src/big.ts');
     expect(result.output).toContain('590');
+  });
+});
+
+describe('a shrinking exception', () => {
+  it('passes a record reduced together with its file', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    made.commit('exception');
+    made.write('src/big.ts', linesOf(590));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 590, ...CONSENT }]),
+    );
+    made.commit('shrink');
+    const result = made.run([TOOL]);
+    expect(result.status, result.output).toBe(0);
   });
 });
 

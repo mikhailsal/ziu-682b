@@ -8,6 +8,16 @@ import { formatProblem } from './lib/report.mjs';
 
 export const EXIT = { success: 0, red: 1, unknown: 2, behind: 3 };
 const WORKFLOW = 'ci.yml';
+const GH_TIMEOUT_MS = 60_000;
+
+/**
+ * owner/name of the GitHub repository behind origin, or null for another kind of address.
+ * @param {string} cwd
+ */
+export function originRepo(cwd) {
+  const url = tryGit(['remote', 'get-url', 'origin'], cwd)?.trim() ?? '';
+  return /github\.com[:/]([\w.-]+\/[\w.-]+?)(\.git)?$/.exec(url)?.[1] ?? null;
+}
 
 /**
  * @typedef {{ databaseId: number, status: string, conclusion: string, attempt: number, createdAt: string, headSha: string }} Run
@@ -23,12 +33,23 @@ const WORKFLOW = 'ci.yml';
  */
 export function findRun(gh, sha, cwd) {
   const fields = 'databaseId,status,conclusion,attempt,createdAt,headSha';
-  const args = ['run', 'list', '--workflow', WORKFLOW, '--event', 'push', '--commit', sha];
-  const result = spawnSync(gh, [...args, '--json', fields, '--limit', '20'], {
+  // runs of main in the repository behind origin only, not of a fork or another branch
+  const repo = originRepo(cwd);
+  const args = ['run', 'list', '--workflow', WORKFLOW, '--event', 'push', '--branch', 'main'];
+  if (repo !== null) args.push('--repo', repo);
+  const result = spawnSync(gh, [...args, '--commit', sha, '--json', fields, '--limit', '20'], {
     cwd,
     encoding: 'utf8',
+    timeout: GH_TIMEOUT_MS,
   });
-  if (result.error !== undefined) return { error: `команда ${gh} не найдена или не запускается` };
+  if (result.error !== undefined) {
+    const timedOut = /** @type {NodeJS.ErrnoException} */ (result.error).code === 'ETIMEDOUT';
+    return {
+      error: timedOut
+        ? `команда ${gh} не ответила за ${String(GH_TIMEOUT_MS / 1000)} с`
+        : `команда ${gh} не найдена или не запускается`,
+    };
+  }
   if (result.status !== 0) {
     const line = result.stderr.split('\n').find((text) => text.trim() !== '') ?? '';
     return { error: `gh завершился с кодом ${String(result.status)}: ${line}` };

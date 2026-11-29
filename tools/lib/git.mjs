@@ -7,17 +7,18 @@ import { CheckError } from './report.mjs';
 export const ZERO_REVISION = '0'.repeat(40);
 
 /**
- * @param {string[]} args
- * @param {string} [cwd]
- * @returns {string}
+ * Replacement refs are ignored: git push sends the original objects, so the checks read those.
+ * @param {string} cwd
+ * @returns {import('node:child_process').ExecFileSyncOptionsWithBufferEncoding}
  */
-export function git(args, cwd = process.cwd()) {
-  return execFileSync('git', args, {
+function options(cwd) {
+  return {
     cwd,
-    encoding: 'utf8',
+    encoding: 'buffer',
+    env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' },
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  };
 }
 
 /**
@@ -26,11 +27,16 @@ export function git(args, cwd = process.cwd()) {
  * @returns {Buffer}
  */
 export function gitBytes(args, cwd = process.cwd()) {
-  return execFileSync('git', args, {
-    cwd,
-    maxBuffer: 256 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  return execFileSync('git', args, options(cwd));
+}
+
+/**
+ * @param {string[]} args
+ * @param {string} [cwd]
+ * @returns {string}
+ */
+export function git(args, cwd = process.cwd()) {
+  return gitBytes(args, cwd).toString('utf8');
 }
 
 /**

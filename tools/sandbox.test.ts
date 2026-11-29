@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = join(import.meta.dirname, 'sandbox.sh');
+const HIDDEN_DIRS = ['research/raw', 'research/vendor-tools', 'ref-photo', '.gstack'];
+const HIDDEN_FILES = ['PLAN.md', '.env.local'];
 
 function bwrapWorks(): boolean {
   const probe = spawnSync('bwrap', ['--ro-bind', '/', '/', 'true'], { stdio: 'ignore' });
@@ -33,10 +35,11 @@ function makeProject(): string {
   mkdirSync(join(project, 'tools'));
   writeFileSync(join(project, 'tools', 'sandbox.sh'), readFileSync(SCRIPT), { mode: 0o755 });
   spawnSync('git', ['init', '-q', project]);
-  for (const hidden of ['research/raw', 'ref-photo', '.gstack']) {
+  for (const hidden of HIDDEN_DIRS) {
     mkdirSync(join(project, hidden), { recursive: true });
     writeFileSync(join(project, hidden, 'secret.txt'), 'not for dependency code\n');
   }
+  for (const file of HIDDEN_FILES) writeFileSync(join(project, file), 'not for dependency code\n');
   return project;
 }
 
@@ -87,11 +90,18 @@ describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
   const inside = (script: string, extra: string[] = []): Result =>
     run(project, [...extra, 'bash', '-c', script], { ...process.env, GH_TOKEN: 'sentinel-token' });
 
-  it('hides research/raw, ref-photo and .gstack', () => {
-    for (const hidden of ['research/raw', 'ref-photo', '.gstack']) {
-      const result = inside(`cat ${hidden}/secret.txt`);
+  it.each([[[]], [['--net']]])('hides the private paths (mode %j)', (mode: string[]) => {
+    for (const hidden of HIDDEN_DIRS) {
+      const result = inside(`cat ${hidden}/secret.txt`, mode);
       expect(result.status, hidden).not.toBe(0);
     }
+    for (const file of HIDDEN_FILES) expect(inside(`cat ${file}`, mode).stdout, file).toBe('');
+    expect(inside('ls -A "$HOME"', mode).stdout).not.toContain('.config');
+  });
+
+  it('hides the host sockets under /run', () => {
+    expect(inside(`ls -A /run/user/${String(process.getuid?.() ?? 0)}`).stdout).toBe('');
+    expect(inside('test -e /run/docker.sock').status).not.toBe(0);
   });
 
   it('leaves only Node, the npm cache and the browsers in the home directory', () => {

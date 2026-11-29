@@ -3,9 +3,10 @@
 # Usage: tools/sandbox.sh [--net] [--required] [--] <command> [args...]
 #   --net       network on (npm ci, dev server, browser install); off by default
 #   --required  refuse to run without bwrap (the pre-push hook passes it)
-# Inside: an empty home except Node, the npm cache and the Playwright browsers;
-# .git is read-only; research/raw, ref-photo and .gstack are hidden.
+# Inside: an empty home except Node, the npm cache and the Playwright browsers; .git is
+# read-only; the private paths and the host sockets under /run are hidden.
 set -euo pipefail
+: "${HOME:?ENV011 tools/sandbox.sh: HOME не задан}"
 
 net=0
 required=0
@@ -51,13 +52,15 @@ if [[ "${net}" = 1 ]]; then
 fi
 mkdir -p "${HOME}/.npm" "${HOME}/.cache/ms-playwright"
 
-args=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm
+args=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm --tmpfs /run
+  --ro-bind-try /run/systemd/resolve /run/systemd/resolve
   --tmpfs "${HOME}" --ro-bind "${node_prefix}" "${node_prefix}"
   "${cache}" "${HOME}/.npm" "${HOME}/.npm"
   "${cache}" "${HOME}/.cache/ms-playwright" "${HOME}/.cache/ms-playwright"
   --bind "${root}" "${root}" --ro-bind "${git_common}" "${git_common}")
-for hidden in research/raw ref-photo .gstack; do
-  if [[ -e "${root}/${hidden}" ]]; then args+=(--tmpfs "${root}/${hidden}"); fi
+# the private paths of .gitignore (tools/repo/rules.mjs): a directory becomes empty, a file /dev/null
+for hidden in "${root}"/{research/raw,research/vendor-tools,ref-photo,.gstack,PLAN.md} "${root}"/.env*; do
+  if [[ -d "${hidden}" ]]; then args+=(--tmpfs "${hidden}"); elif [[ -e "${hidden}" ]]; then args+=(--ro-bind /dev/null "${hidden}"); fi
 done
 
 env_args=(--clearenv --setenv HOME "${HOME}" --setenv PATH "${PATH}"

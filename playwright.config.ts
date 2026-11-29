@@ -29,7 +29,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `node tools/serve.mjs ${String(PORT)}`,
-    url: `http://127.0.0.1:${String(PORT)}/ziu-682b/`,
+    // / answers without either build, so a standalone npm run e2e does not wait for dist/
+    url: `http://127.0.0.1:${String(PORT)}/`,
     reuseExistingServer: false,
     timeout: 20_000,
   },

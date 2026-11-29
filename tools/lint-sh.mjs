@@ -1,7 +1,7 @@
 // npm run lint:sh: shellcheck with every optional check on the shell scripts and the hook.
 import { spawnSync } from 'node:child_process';
 import { filesUnderRules, repoRoot } from './lib/git.mjs';
-import { CheckError, ToolFailed, runTool } from './lib/report.mjs';
+import { CheckError, EMPTY_MARKER, ToolFailed, runTool } from './lib/report.mjs';
 
 const REPEAT = 'npm run lint:sh';
 
@@ -24,7 +24,7 @@ function main() {
   }
   const files = filesUnderRules(root).filter(isShellScript);
   if (files.length === 0) {
-    process.stdout.write('lint:sh: нет файлов для проверки\n');
+    process.stdout.write(`lint:sh: ${EMPTY_MARKER}\n`);
     return [];
   }
   const result = spawnSync('shellcheck', ['--enable=all', '--external-sources', ...files], {

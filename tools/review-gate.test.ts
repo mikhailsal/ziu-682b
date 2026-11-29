@@ -129,6 +129,37 @@ describe('the review check', () => {
     const lines = [...rows('clean', reviewed), '{not json'];
     expectRefusal(check(reader(lines.join('\n') + '\n' + trailer())), 'неразобранная');
   });
+});
+
+describe('the fields of a review record', () => {
+  it.each([
+    ['without commit_full', { commit_full: undefined }, 'commit_full'],
+    ['with a short commit_full', { commit_full: 'abc123' }, 'commit_full'],
+    ['without review_freshness', { review_freshness: undefined }, 'review_freshness'],
+  ])('refuses a clean record %s', (_label, change, words) => {
+    const [line = ''] = rows('clean', reviewed);
+    const record = { ...(JSON.parse(line) as object), ...change };
+    expectRefusal(check(reader(JSON.stringify(record) + '\n' + trailer())), words);
+  });
+
+  it('takes any record in the pushed chain when origin has no main yet', () => {
+    const out = reader(rows('clean', remote).join('\n') + '\n' + trailer());
+    const zero = checkReview({
+      command: out,
+      cwd: made.dir,
+      remoteSha: '0'.repeat(40),
+      pushedSha: pushed,
+    });
+    expect(zero).toBeNull();
+    const outside = reader(rows('clean', side).join('\n') + '\n' + trailer());
+    const refused = checkReview({
+      command: outside,
+      cwd: made.dir,
+      remoteSha: '0'.repeat(40),
+      pushedSha: pushed,
+    });
+    expect(refused?.code).toBe('REVIEW');
+  });
 
   it('refuses when the reader reports a malformed row', () => {
     const out = rows('clean', reviewed).join('\n') + '\n' + trailer();

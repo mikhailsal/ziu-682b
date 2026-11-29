@@ -33,6 +33,23 @@ describe('quote-check', () => {
     ).not.toBeNull();
   });
 
+  it('finds a stretch across a page break and names the page it starts on', () => {
+    const left = normalize(samplePage(0, 50)).trim();
+    const right = normalize(PAGE);
+    const across = `${left.slice(-200)} ${right.slice(0, 200)}`;
+    const found = findQuote(BOOK, normalize(`жжж ${across} жжж`));
+    expect(found?.page).toBe('s010-L');
+    expect(found?.length).toBeGreaterThan(LIMIT);
+  });
+
+  it('joins a word hyphenated at the end of a page', () => {
+    const book = indexBook(
+      `===== a =====\n${samplePage(3, 30)} трол-\n===== b =====\nлейбус ${samplePage(4, 30)}\n`,
+    );
+    const note = `${samplePage(3, 30).slice(-200)} троллейбус ${samplePage(4, 30).slice(0, 200)}`;
+    expect(findQuote(book, normalize(note))?.length).toBeGreaterThan(LIMIT);
+  });
+
   it('finds nothing in an unrelated note', () => {
     expect(findQuote(BOOK, normalize(samplePage(2, 200)))).toBeNull();
   });

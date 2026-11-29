@@ -8,8 +8,11 @@ const ALLOWED_ACTIONS = new Set([
   'actions/upload-artifact',
 ]);
 const PINNED = /^([\w.-]+\/[\w.-]+)@([0-9a-f]{40})$/;
-const NPM_COMMAND = /^npm( [a-z0-9][a-z0-9:.=-]*)+$/;
+const NPM_COMMAND = /^npm (ci|run [a-z0-9][a-z0-9:.-]*)$/;
 const CHECK_BASE_EXPRESSION = '${{ github.event.before }}';
+/** Keys a job and a step may have: no continue-on-error, if, shell, env or working-directory. */
+const JOB_KEYS = new Set(['name', 'runs-on', 'timeout-minutes', 'env', 'steps', 'permissions']);
+const STEP_KEYS = new Set(['name', 'uses', 'with', 'run', 'if']);
 
 /**
  * @param {unknown} value
@@ -84,8 +87,16 @@ function checkJobs(jobs, text) {
     const timeout = job['timeout-minutes'];
     if (typeof timeout !== 'number' || timeout > 30)
       problems.push(`у задания ${name} нет предела timeout-minutes не больше 30`);
+    for (const key of Object.keys(job).filter((k) => !JOB_KEYS.has(k)))
+      problems.push(`у задания ${name} лишний ключ ${key}`);
+    const env = isRecord(job.env) ? Object.keys(/** @type {object} */ (job.env)) : [];
+    if (env.some((key) => key !== 'CHECK_BASE'))
+      problems.push(`в env задания ${name} разрешена только CHECK_BASE`);
     const steps = Array.isArray(job.steps) ? /** @type {unknown[]} */ (job.steps) : [];
     for (const step of steps) problems.push(...checkStep(isRecord(step) ? step : {}, text));
+    const checks = steps.filter((step) => isRecord(step) && step.run === 'npm run check');
+    if (checks.length !== 1)
+      problems.push(`в задании ${name} нужен ровно один шаг run: npm run check без условия`);
   }
   return problems;
 }
@@ -118,6 +129,12 @@ function checkStep(step, text) {
   if (step.if !== undefined && step.if !== 'failure()' && step.if !== '${{ failure() }}') {
     problems.push(`условие шага ${JSON.stringify(step.if)} вне разрешённого failure()`);
   }
+  const upload = typeof uses === 'string' && uses.startsWith('actions/upload-artifact@');
+  if (step.if !== undefined && !upload) {
+    problems.push('условие failure() разрешено только у шага сохранения трасс upload-artifact');
+  }
+  for (const key of Object.keys(step).filter((k) => !STEP_KEYS.has(k)))
+    problems.push(`у шага лишний ключ ${key}`);
   return problems;
 }
 

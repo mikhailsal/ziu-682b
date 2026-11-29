@@ -34,7 +34,9 @@ fi
 for spread in "${out}"/spreads/s-*.jpg; do
   n="$(basename "${spread}" .jpg)"
   n="${n#s-}"
-  if [[ -e "${out}/pages/s${n}-L.jpg" || -e "${out}/pages/s${n}-A.jpg" ]]; then continue; fi
+  # a spread is done with both halves or as one page; a left half alone is cut again
+  if [[ -e "${out}/pages/s${n}-A.jpg" ]]; then continue; fi
+  if [[ -e "${out}/pages/s${n}-L.jpg" && -e "${out}/pages/s${n}-R.jpg" ]]; then continue; fi
   size="$(identify -format '%w %h' "${spread}")"
   if [[ "${size% *}" -gt "${size#* }" ]]; then
     convert "${spread}" -crop 50%x100% +repage "${out}/pages/s${n}-%d.jpg"
@@ -55,7 +57,12 @@ while IFS= read -r text; do
   printf '\n===== %s =====\n' "$(basename "${text}" .txt)" >> "${out}/book-ocr.txt.part"
   cat "${text}" >> "${out}/book-ocr.txt.part"
 done < <(find "${out}/ocr" -name '*.txt' | sort || true)
-mv "${out}/book-ocr.txt.part" "${out}/book-ocr.txt"
 node "${here}/inventory.mjs" book-check "${out}" || failed=1
+# the comparison with docs/ trusts book-ocr.txt, so only a complete recognition replaces it
+if [[ "${failed}" -eq 0 ]]; then
+  mv "${out}/book-ocr.txt.part" "${out}/book-ocr.txt"
+else
+  rm -f "${out}/book-ocr.txt.part"
+fi
 echo "book: failed=${failed}"
 exit "${failed}"

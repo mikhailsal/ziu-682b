@@ -1,10 +1,10 @@
 // npm run ci:status with a stand-in gh: a sample for each outcome, a rerun, a missing gh and a
 // local origin/main behind the server (plan, section 11, item 3).
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { EXIT, ciStatus } from './ci-status.mjs';
+import { EXIT, ciStatus, originRepo } from './ci-status.mjs';
 import { FakeBin, run } from './testing/fake-bin';
 import { TempRepo } from './testing/temp-repo';
 
@@ -21,6 +21,8 @@ afterAll(() => {
 afterEach(() => {
   delete process.env.FAKE_GH_RUNS;
   delete process.env.FAKE_GH_EXIT;
+  delete process.env.FAKE_GH_LOG;
+  delete process.env.FAKE_GH_SEQUENCE;
 });
 
 function status(runs: Parameters<FakeBin['runs']>[0], extra: { wait?: boolean } = {}) {
@@ -62,6 +64,39 @@ describe('ci:status outcomes', () => {
     expect(result.outcome).toBe('unknown');
   });
 
+  it('reports unknown at once without waiting when there is no run', async () => {
+    const started = Date.now();
+    const result = await status([]);
+    expect(result.outcome).toBe('unknown');
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it('waits for a running run to finish and reports its conclusion', async () => {
+    process.env.FAKE_GH_SEQUENCE = fake.sequence([
+      [run(SHA, '', { status: 'in_progress' })],
+      [run(SHA, '', { status: 'in_progress' })],
+      [run(SHA, 'success')],
+    ]);
+    const result = await ciStatus({
+      revision: SHA,
+      gh,
+      appearMs: 1_000,
+      finishMs: 5_000,
+      pollMs: 10,
+    });
+    expect(result.outcome).toBe('success');
+  });
+
+  it('asks gh for push runs of main only', async () => {
+    const log = join(fake.dir, 'gh.log');
+    process.env.FAKE_GH_LOG = log;
+    await status([run(SHA, 'success')]);
+    const args = readFileSync(log, 'utf8');
+    expect(args).toContain('--branch main');
+    expect(args).toContain('--event push');
+    expect(args).toContain(`--commit ${SHA}`);
+  });
+
   it('reports unknown when gh fails or is missing', async () => {
     process.env.FAKE_GH_EXIT = '4';
     const failed = await ciStatus({ revision: SHA, gh, wait: false });
@@ -69,6 +104,23 @@ describe('ci:status outcomes', () => {
     expect(failed.detail).toContain('not logged in');
     const missing = await ciStatus({ revision: SHA, gh: join(fake.dir, 'no-gh'), wait: false });
     expect(missing.outcome).toBe('unknown');
+  });
+});
+
+describe('the repository behind origin', () => {
+  it.each([
+    ['https://github.com/someone/ziu-682b.git', 'someone/ziu-682b'],
+    ['git@github.com:someone/ziu-682b.git', 'someone/ziu-682b'],
+    ['https://github.com/someone/ziu-682b', 'someone/ziu-682b'],
+    ['/srv/git/origin.git', null],
+  ])('reads %s as %s', (url, expected) => {
+    const repo = new TempRepo();
+    try {
+      repo.git('remote', 'add', 'origin', url);
+      expect(originRepo(repo.dir)).toBe(expected);
+    } finally {
+      repo.cleanup();
+    }
   });
 });
 

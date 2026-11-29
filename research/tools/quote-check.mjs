@@ -30,27 +30,45 @@ export function normalize(text) {
 }
 
 /**
- * The book split at its page markers, normalised, with an index of probes every STEP characters.
+ * The book as one normalised text in page order, so an excerpt across a page break is found too
+ * (a word hyphenated at the end of a page is joined), with the start of every page and an index of
+ * probes every STEP characters.
  * @param {string} ocr
  */
 export function indexBook(ocr) {
-  /** @type {{ page: string, text: string }[]} */
+  /** @type {{ page: string, start: number }[]} */
   const pages = [];
+  let text = '';
   const parts = ocr.split(/^===== (\S+) =====$/m).slice(1);
   for (let k = 0; k < parts.length; k += 2) {
-    pages.push({ page: parts[k] ?? '', text: normalize(parts[k + 1] ?? '') });
+    const raw = parts[k + 1] ?? '';
+    if (text !== '' && !/-\s*$/.test(parts[k - 1] ?? '')) text += ' ';
+    pages.push({ page: parts[k] ?? '', start: text.length });
+    text += normalize(raw).trim();
   }
-  /** @type {Map<string, { page: number, at: number }[]>} */
+  /** @type {Map<string, number[]>} */
   const probes = new Map();
-  pages.forEach(({ text }, page) => {
-    for (let at = 0; at + PROBE <= text.length; at += STEP) {
-      const key = text.slice(at, at + PROBE);
-      const list = probes.get(key);
-      if (list === undefined) probes.set(key, [{ page, at }]);
-      else list.push({ page, at });
-    }
-  });
-  return { pages, probes };
+  for (let at = 0; at + PROBE <= text.length; at += STEP) {
+    const key = text.slice(at, at + PROBE);
+    const list = probes.get(key);
+    if (list === undefined) probes.set(key, [at]);
+    else list.push(at);
+  }
+  return { pages, text, probes };
+}
+
+/**
+ * The page that holds a position of the joined text.
+ * @param {ReturnType<typeof indexBook>} book
+ * @param {number} at
+ */
+function pageAt(book, at) {
+  let found = book.pages[0]?.page ?? '';
+  for (const page of book.pages) {
+    if (page.start > at) break;
+    found = page.page;
+  }
+  return found;
 }
 
 /**
@@ -60,22 +78,21 @@ export function indexBook(ocr) {
  * @returns {{ page: string, length: number, excerpt: string } | null}
  */
 export function findQuote(book, text) {
+  const ocr = book.text;
   for (let i = 0; i + PROBE <= text.length; i += 1) {
-    for (const hit of book.probes.get(text.slice(i, i + PROBE)) ?? []) {
-      const page = book.pages[hit.page];
-      if (page === undefined) continue;
+    for (const at of book.probes.get(text.slice(i, i + PROBE)) ?? []) {
       let back = 0;
-      while (
-        i - back > 0 &&
-        hit.at - back > 0 &&
-        text[i - back - 1] === page.text[hit.at - back - 1]
-      )
-        back += 1;
+      while (i - back > 0 && at - back > 0 && text[i - back - 1] === ocr[at - back - 1]) back += 1;
       let ahead = PROBE;
-      while (i + ahead < text.length && text[i + ahead] === page.text[hit.at + ahead]) ahead += 1;
+      while (i + ahead < text.length && text[i + ahead] === ocr[at + ahead]) ahead += 1;
       const length = back + ahead;
-      if (length > LIMIT)
-        return { page: page.page, length, excerpt: text.slice(i - back, i - back + 60) };
+      if (length > LIMIT) {
+        return {
+          page: pageAt(book, at - back),
+          length,
+          excerpt: text.slice(i - back, i - back + 60),
+        };
+      }
     }
   }
   return null;

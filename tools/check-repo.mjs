@@ -22,7 +22,6 @@ import {
   NOREPLY,
   findSensitive,
   forbiddenEntry,
-  isBinary,
 } from './repo/rules.mjs';
 
 const REPEAT = 'npm run lint:repo';
@@ -123,17 +122,17 @@ export function checkFile(path, content, media, where) {
   }
   if (MEDIA_EXTENSIONS.has(extname(path).toLowerCase()))
     problems.push(...checkMedia(path, content, media, place));
-  else if (!isBinary(content)) {
-    for (const found of findSensitive(content.toString('utf8'))) {
-      problems.push(
-        problem(
-          found.startsWith('абсолютный') ? 'REPO002' : 'REPO003',
-          place,
-          `${found}.`,
-          'уберите строку: пути пишутся от корня репозитория, ключей в проекте нет.',
-        ),
-      );
-    }
+  // every file, media and binary ones too (an SVG is text, a picture keeps paths in its metadata);
+  // the patterns are ASCII, so a byte-for-byte decoding finds them in any encoding of that kind
+  for (const found of findSensitive(content.toString('latin1'))) {
+    problems.push(
+      problem(
+        found.startsWith('абсолютный') ? 'REPO002' : 'REPO003',
+        place,
+        `${found}.`,
+        'уберите строку: пути пишутся от корня репозитория, ключей в проекте нет.',
+      ),
+    );
   }
   if (/\.ya?ml$/.test(path)) {
     if (!path.startsWith('.github/workflows/')) {
@@ -203,12 +202,16 @@ function checkSettings(root) {
   const problems = [];
   const npmrc = join(root, '.npmrc');
   const npmrcText = existsSync(npmrc) ? readFileSync(npmrc, 'utf8') : '';
-  if (!/^ignore-scripts=true$/m.test(npmrcText)) {
+  const scriptLines = npmrcText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^ignore-scripts\s*=/i.test(line));
+  if (scriptLines.length === 0 || scriptLines.some((line) => !/=\s*true$/i.test(line))) {
     problems.push(
       problem(
         'REPO007',
         '.npmrc',
-        'нет строки ignore-scripts=true: сценарии установки пакетов включены.',
+        'нет строки ignore-scripts=true или другая строка ignore-scripts её отменяет: сценарии установки пакетов включены.',
         'впишите ignore-scripts=true; то, что нужно пакету после установки, делает npm run setup.',
       ),
     );

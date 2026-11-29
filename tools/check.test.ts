@@ -60,6 +60,15 @@ describe('npm run check', () => {
     expect(check([], { FAKE_NPM: 'untracked' }).stderr).toContain('CHECK001');
   });
 
+  it('fails when the checks change a file that was already changed or new', () => {
+    repo.write('a.txt', '5\n');
+    expect(check([], { FAKE_NPM: 'dirty' }).stderr).toContain('CHECK001');
+    repo.git('checkout', '-q', 'a.txt');
+    repo.write('left-behind.txt', 'old\n');
+    expect(check([], { FAKE_NPM: 'untracked' }).stderr).toContain('CHECK001');
+    expect(check().stderr).not.toContain('CHECK001');
+  });
+
   it('warns while the hook is not installed', () => {
     expect(check().stderr).toContain('npm run hooks:install');
     repo.git('config', 'core.hooksPath', '.githooks');

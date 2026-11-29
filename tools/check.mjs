@@ -1,8 +1,11 @@
 // npm run check and npm run check:fast: every stage in order with its time, a stop at the first
 // failure and a summary (plan, section 11.1).
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { tryGit } from './lib/git.mjs';
+import { EMPTY_MARKER as EMPTY } from './lib/report.mjs';
 
 /** Stages of npm run check in their order; check:fast drops the ones marked slow. */
 export const STAGES = [
@@ -20,7 +23,6 @@ export const STAGES = [
   { name: 'smoke:dist', slow: true },
   { name: 'e2e', slow: true },
 ];
-const EMPTY = 'нет файлов для проверки';
 
 /**
  * Runs one stage, passing its output through and noting whether it had nothing to check.
@@ -35,8 +37,12 @@ function runStage(name) {
       [child.stdout, process.stdout],
       [child.stderr, process.stderr],
     ])) {
-      stream.on('data', (/** @type {Buffer} */ chunk) => {
-        if (chunk.toString('utf8').includes(EMPTY)) empty = true;
+      // the marker may arrive split between two chunks, so the tail of the last one is kept
+      let tail = '';
+      stream.setEncoding('utf8');
+      stream.on('data', (/** @type {string} */ chunk) => {
+        if ((tail + chunk).includes(EMPTY)) empty = true;
+        tail = chunk.slice(-EMPTY.length);
         target.write(chunk);
       });
     }
@@ -51,9 +57,26 @@ function seconds(ms) {
   return `${(ms / 1000).toFixed(1)} с`;
 }
 
-/** Tracked changes and untracked files outside .gitignore; checks must leave them as they were. */
+/**
+ * Tracked changes and untracked files outside .gitignore, by content: a stage that changes an
+ * already changed file changes the fingerprint too. Checks must leave it as it was.
+ */
 function treeState() {
-  return tryGit(['status', '--porcelain', '--untracked-files=all']) ?? 'git status не выполнился';
+  const hash = createHash('sha256');
+  hash.update(
+    tryGit(['status', '--porcelain', '--untracked-files=all']) ?? 'git status не выполнился',
+  );
+  hash.update(tryGit(['diff', 'HEAD', '--binary']) ?? 'git diff не выполнился');
+  const untracked = tryGit(['ls-files', '--others', '--exclude-standard', '-z']) ?? '';
+  for (const path of untracked.split('\0').filter((entry) => entry !== '')) {
+    hash.update(`\0${path}\0`);
+    try {
+      hash.update(readFileSync(path));
+    } catch {
+      hash.update('не читается');
+    }
+  }
+  return hash.digest('hex');
 }
 
 /** @param {string} text */

@@ -104,6 +104,12 @@ describe('the hook and the checks', () => {
     );
   });
 
+  it('refuses when HEAD is no longer the pushed revision after the checks', () => {
+    const env = { ZIU_REVIEW_SKIP: next, FAKE_NPM: 'move' };
+    expectRefused(push(['origin', 'work:main'], env), 'HOOK012');
+    expect(remoteRef('refs/heads/main')).toBe(first);
+  });
+
   it('refuses uncommitted changes and untracked files', () => {
     repo.write('a.txt', '3\n');
     expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
@@ -123,6 +129,19 @@ describe('the hook and the checks', () => {
     const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
     expect(result.status, result.output).toBe(0);
     expect(result.output).toContain('сверка с книгой пропущена: распознанного текста нет');
+  });
+
+  it('compares a side branch that added an excerpt and removed it before the merge', () => {
+    const page = Array.from({ length: 120 }, (_, i) => `слово${String(i)}`).join(' ');
+    repo.write('research/raw/book-1977/book-ocr.txt', `\n===== s010-L =====\n${page}\n`);
+    repo.git('checkout', '-q', '-b', 'side');
+    repo.write('docs/a.md', `# A\n\n${page.slice(0, 400)}\n`).commit('excerpt');
+    repo.remove('docs/a.md');
+    repo.commit('remove the excerpt');
+    repo.git('checkout', '-q', 'work');
+    repo.git('merge', '-q', '--no-ff', '-m', 'merge side', 'side');
+    const merged = repo.git('rev-parse', 'HEAD').trim();
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: merged }), 'REPO013');
   });
 
   it('refuses a commit that copies the recognised text into docs/', () => {
@@ -218,6 +237,13 @@ describe('the hook and milestone tags', () => {
   it('refuses a tag whose commit is not in origin/main yet', () => {
     repo.git('tag', 'm0', next);
     expectRefused(push(['origin', 'm0'], withRuns([run(next, 'success')])), 'HOOK015');
+  });
+
+  it('refuses a tag while the local origin/main is behind the server', () => {
+    expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }).status).toBe(0);
+    repo.git('update-ref', 'refs/remotes/origin/main', first);
+    repo.git('tag', 'm0', first);
+    expectRefused(push(['origin', 'm0'], withRuns([run(first, 'success')])), 'CI003');
   });
 
   it('refuses an annotated tag and a tag outside m<N>', () => {
