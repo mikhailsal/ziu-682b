@@ -67,10 +67,11 @@ export function checkVersions(root) {
 }
 
 /**
+ * Checks the branch, shellcheck and bwrap, and installs the hook (sets core.hooksPath).
  * @param {string} root
  * @returns {Line[]}
  */
-export function checkWorkspace(root) {
+export function prepareWorkspace(root) {
   const branch = tryGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], root)?.trim() ?? '';
   const hooked = tryGit(['config', 'core.hooksPath', '.githooks'], root) !== null;
   const shellcheck = output('shellcheck', ['--version']);
@@ -138,7 +139,7 @@ function installBrowser(root) {
 
 function main() {
   const root = repoRoot();
-  const lines = [...checkVersions(root), ...checkWorkspace(root)];
+  const lines = [...checkVersions(root), ...prepareWorkspace(root)];
   if (!process.argv.includes('--no-browser')) lines.push(installBrowser(root));
   for (const line of lines) {
     process.stdout.write(`${line.ok ? 'ок ' : 'НЕТ'} ${line.item}: ${line.note}\n`);

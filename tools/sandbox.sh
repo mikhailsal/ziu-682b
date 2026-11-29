@@ -3,13 +3,12 @@
 # Usage: tools/sandbox.sh [--net] [--required] [--] <command> [args...]
 #   --net       network on (npm ci, dev server, browser install); off by default
 #   --required  refuse to run without bwrap (the pre-push hook passes it)
-# Inside: an empty home except Node, the npm cache and the Playwright browsers; .git is
-# read-only; the private paths and the host sockets under /run are hidden.
+# Inside: an empty home except Node, the npm cache and the Playwright browsers; .git, the hook and
+# this script read-only; the private paths at any depth and /run (resolver only with --net) hidden.
 set -euo pipefail
 : "${HOME:?ENV011 tools/sandbox.sh: HOME не задан}"
 
-net=0
-required=0
+net=0 required=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --net) net=1 ;;
@@ -46,22 +45,24 @@ node_prefix="$(dirname "$(dirname "${node_bin}")")"
 git_common="$(git -C "${root}" rev-parse --path-format=absolute --git-common-dir)"
 mode=checks
 cache=--ro-bind
-if [[ "${net}" = 1 ]]; then
-  mode=net
-  cache=--bind
-fi
+if [[ "${net}" = 1 ]]; then mode=net cache=--bind; fi
 mkdir -p "${HOME}/.npm" "${HOME}/.cache/ms-playwright"
 
 args=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm --tmpfs /run
-  --ro-bind-try /run/systemd/resolve /run/systemd/resolve
   --tmpfs "${HOME}" --ro-bind "${node_prefix}" "${node_prefix}"
   "${cache}" "${HOME}/.npm" "${HOME}/.npm"
   "${cache}" "${HOME}/.cache/ms-playwright" "${HOME}/.cache/ms-playwright"
-  --bind "${root}" "${root}" --ro-bind "${git_common}" "${git_common}")
+  --bind "${root}" "${root}" --ro-bind "${git_common}" "${git_common}"
+  --ro-bind-try "${root}/.githooks" "${root}/.githooks" --ro-bind "${root}/tools/sandbox.sh" "${root}/tools/sandbox.sh")
 # the private paths of .gitignore (tools/repo/rules.mjs): a directory becomes empty, a file /dev/null
-for hidden in "${root}"/{research/raw,research/vendor-tools,ref-photo,.gstack,PLAN.md} "${root}"/.env*; do
-  if [[ -d "${hidden}" ]]; then args+=(--tmpfs "${hidden}"); elif [[ -e "${hidden}" ]]; then args+=(--ro-bind /dev/null "${hidden}"); fi
-done
+found="$(mktemp)"
+find "${root}" \( -name .git -o -name node_modules \) -prune -o \( -name '.env*' -o -name PLAN.md \
+  -o -path "${root}/research/raw" -o -path "${root}/research/vendor-tools" -o -path "${root}/ref-photo" \
+  -o -path "${root}/.gstack" \) -prune -print0 > "${found}"
+while IFS= read -r -d '' hidden; do
+  if [[ -d "${hidden}" ]]; then args+=(--tmpfs "${hidden}"); else args+=(--ro-bind /dev/null "${hidden}"); fi
+done < "${found}"
+rm -f "${found}"
 
 env_args=(--clearenv --setenv HOME "${HOME}" --setenv PATH "${PATH}"
   --setenv GIT_OPTIONAL_LOCKS 0 --setenv ZIU_SANDBOX "${mode}")
@@ -71,6 +72,8 @@ done
 if [[ "${mode}" = checks ]]; then
   args+=(--unshare-net)
   env_args+=(--setenv npm_config_offline true)
+else
+  args+=(--ro-bind-try /run/systemd/resolve /run/systemd/resolve)
 fi
 
 exec bwrap "${args[@]}" "${env_args[@]}" --chdir "${PWD}" --unshare-pid --unshare-ipc \

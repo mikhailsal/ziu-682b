@@ -42,7 +42,7 @@ function runStage(name) {
       stream.setEncoding('utf8');
       stream.on('data', (/** @type {string} */ chunk) => {
         if ((tail + chunk).includes(EMPTY)) empty = true;
-        tail = chunk.slice(-EMPTY.length);
+        tail = (tail + chunk).slice(-EMPTY.length);
         target.write(chunk);
       });
     }

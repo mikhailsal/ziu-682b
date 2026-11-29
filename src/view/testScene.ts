@@ -25,9 +25,9 @@ const makeWebGLRenderer: MakeRenderer = (canvas) =>
   new WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
 
 /**
- * Draws the test object into the canvas and redraws it when the canvas changes size. Without
- * WebGL2 (switched off, or no contexts left) the canvas is marked data-webgl="unavailable" and the
- * rest of the page stays.
+ * Draws the test object into the canvas and redraws it when the canvas changes size or gets its
+ * context back after a GPU reset (data-webgl is "lost" in between). Without WebGL2 (switched off,
+ * or no contexts left) the canvas is marked data-webgl="unavailable" and the rest of the page stays.
  * @returns a function that frees the WebGL resources
  */
 export function mountTestScene(
@@ -65,10 +65,21 @@ export function mountTestScene(
   };
   const observer = new ResizeObserver(draw);
   observer.observe(canvas);
+  const lost = () => {
+    canvas.dataset.webgl = 'lost';
+  };
+  const restored = () => {
+    canvas.dataset.webgl = 'ready';
+    draw();
+  };
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
   draw();
 
   return () => {
     observer.disconnect();
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restored);
     geometry.dispose();
     material.dispose();
     renderer.dispose();

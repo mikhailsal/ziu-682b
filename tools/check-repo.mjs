@@ -5,12 +5,13 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  changedFiles,
+  changedEntries,
   commitInfo,
   commitsToCheck,
+  indexPaths,
   readBlob,
+  readObject,
   repoRoot,
-  trackedFiles,
 } from './lib/git.mjs';
 import { CheckError, runTool } from './lib/report.mjs';
 import { checkWorkflow } from './repo/ci-rules.mjs';
@@ -26,9 +27,13 @@ import {
 
 const REPEAT = 'npm run lint:repo';
 const MEDIA_LIST = 'docs/media.json';
+const REGISTRY = 'https://registry.npmjs.org/';
+const NO_SECRETS =
+  'уберите строку: пути пишутся от корня репозитория, ключей и личных адресов в проекте нет (разрешены users.noreply.github.com и example.org).';
 
 /** @typedef {import('./lib/report.mjs').Problem} Problem */
 /** @typedef {{ path: string, origin: string, sha256: string, license?: string }} MediaEntry */
+/** @typedef {{ packages?: Record<string, { resolved?: unknown, integrity?: unknown, link?: unknown }> }} LockFile */
 
 /**
  * @param {string} code
@@ -122,18 +127,10 @@ export function checkFile(path, content, media, where) {
   }
   if (MEDIA_EXTENSIONS.has(extname(path).toLowerCase()))
     problems.push(...checkMedia(path, content, media, place));
-  // every file, media and binary ones too (an SVG is text, a picture keeps paths in its metadata);
-  // the patterns are ASCII, so a byte-for-byte decoding finds them in any encoding of that kind
-  for (const found of findSensitive(content.toString('latin1'))) {
-    problems.push(
-      problem(
-        found.code,
-        place,
-        `${found.text}.`,
-        'уберите строку: пути пишутся от корня репозитория, ключей и личных адресов в проекте нет (разрешены users.noreply.github.com и example.org).',
-      ),
-    );
-  }
+  for (const found of findSensitive(path))
+    problems.push(problem(found.code, place, `в имени файла ${found.text}.`, NO_SECRETS));
+  for (const found of sensitiveContent(content))
+    problems.push(problem(found.code, place, `${found.text}.`, NO_SECRETS));
   if (/\.ya?ml$/.test(path)) {
     if (!path.startsWith('.github/workflows/')) {
       problems.push(
@@ -158,6 +155,23 @@ export function checkFile(path, content, media, where) {
     }
   }
   return problems;
+}
+
+/**
+ * Every file, media and binary ones too (an SVG is text, a picture keeps paths in its metadata).
+ * The patterns are ASCII, so a byte-for-byte decoding finds them in UTF-8 and the one-byte
+ * encodings; a file with zero bytes is read as UTF-16 in both byte orders as well.
+ * @param {Buffer} content
+ */
+function sensitiveContent(content) {
+  const texts = [content.toString('latin1')];
+  if (content.includes(0)) {
+    texts.push(content.toString('utf16le'), content.subarray(1).toString('utf16le'));
+  }
+  const found = texts.flatMap((text) => findSensitive(text));
+  return found.filter(
+    (item, index) => found.findIndex((other) => other.text === item.text) === index,
+  );
 }
 
 /**
@@ -199,23 +213,7 @@ function checkMedia(path, content, media, place) {
  */
 function checkSettings(root) {
   /** @type {Problem[]} */
-  const problems = [];
-  const npmrc = join(root, '.npmrc');
-  const npmrcText = existsSync(npmrc) ? readFileSync(npmrc, 'utf8') : '';
-  const scriptLines = npmrcText
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => /^ignore-scripts\s*=/i.test(line));
-  if (scriptLines.length === 0 || scriptLines.some((line) => !/=\s*true$/i.test(line))) {
-    problems.push(
-      problem(
-        'REPO007',
-        '.npmrc',
-        'нет строки ignore-scripts=true или другая строка ignore-scripts её отменяет: сценарии установки пакетов включены.',
-        'впишите ignore-scripts=true; то, что нужно пакету после установки, делает npm run setup.',
-      ),
-    );
-  }
+  const problems = [...checkNpm(root), ...checkIgnoreFile(root)];
   const gitignore = join(root, '.gitignore');
   const ignored = new Set(
     (existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : '')
@@ -236,6 +234,112 @@ function checkSettings(root) {
 }
 
 /**
+ * The npm settings and the lock file: install scripts off, every package from the registry with a
+ * sha512 sum, so npm ci (with the network on) fetches only what the lock file names.
+ * @param {string} root
+ * @returns {Problem[]}
+ */
+function checkNpm(root) {
+  /** @type {Problem[]} */
+  const problems = [];
+  const npmrc = join(root, '.npmrc');
+  const npmrcText = existsSync(npmrc) ? readFileSync(npmrc, 'utf8') : '';
+  const allLines = npmrcText.split('\n').map((line) => line.trim());
+  // only the lines before the first [section] are the top-level settings npm applies
+  const section = allLines.findIndex((line) => line.startsWith('['));
+  const topLines = section === -1 ? allLines : allLines.slice(0, section);
+  const isScripts = (/** @type {string} */ line) => /^ignore-scripts\s*=/i.test(line);
+  const scriptLines = allLines.filter(isScripts);
+  const topScripts = topLines.filter(isScripts);
+  if (
+    topScripts.length === 0 ||
+    topScripts.length !== scriptLines.length ||
+    scriptLines.some((line) => !/=\s*true$/i.test(line))
+  ) {
+    problems.push(
+      problem(
+        'REPO007',
+        '.npmrc',
+        'нет строки ignore-scripts=true или другая строка ignore-scripts её отменяет: сценарии установки пакетов включены.',
+        'впишите ignore-scripts=true в начало файла, вне разделов [...]; то, что нужно пакету после установки, делает npm run setup.',
+      ),
+    );
+  }
+  for (const line of allLines) {
+    if (/registry\s*=/i.test(line) && line.split('=').slice(1).join('=').trim() !== REGISTRY) {
+      problems.push(
+        problem(
+          'REPO016',
+          '.npmrc',
+          `строка «${line}» меняет реестр пакетов.`,
+          `пакеты берутся только из ${REGISTRY}: уберите строку.`,
+        ),
+      );
+    }
+  }
+  return [...problems, ...checkLock(root)];
+}
+
+/**
+ * @param {string} root
+ * @returns {Problem[]}
+ */
+function checkLock(root) {
+  const file = join(root, 'package-lock.json');
+  if (!existsSync(file)) return [];
+  const fail = (/** @type {string} */ name, /** @type {string} */ what) =>
+    problem(
+      'REPO016',
+      `package-lock.json: ${name}`,
+      what,
+      `ставьте пакеты только из ${REGISTRY} (npm install имя@версия), без ссылок на git, файлы и другие адреса.`,
+    );
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    return [fail('файл', `не разбирается как JSON (${String(error)}).`)];
+  }
+  const lock = /** @type {LockFile} */ (parsed);
+  /** @type {Problem[]} */
+  const problems = [];
+  for (const [name, entry] of Object.entries(lock.packages ?? {})) {
+    if (name === '') continue;
+    const { resolved, integrity, link } = entry;
+    if (link !== undefined)
+      problems.push(fail(name, 'пакет ссылается на каталог, а не на реестр.'));
+    else if (typeof resolved !== 'string' || !resolved.startsWith(REGISTRY))
+      problems.push(fail(name, `адрес пакета ${JSON.stringify(resolved)} не из реестра npm.`));
+    else if (typeof integrity !== 'string' || !integrity.startsWith('sha512-'))
+      problems.push(fail(name, 'у пакета нет суммы integrity sha512.'));
+  }
+  return problems;
+}
+
+/**
+ * The formatter's ignore file holds only the lock file: another line would take files away from
+ * the format check without a word.
+ * @param {string} root
+ * @returns {Problem[]}
+ */
+function checkIgnoreFile(root) {
+  const file = join(root, '.prettierignore');
+  const extra = (existsSync(file) ? readFileSync(file, 'utf8') : '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#') && line !== 'package-lock.json');
+  return extra.map((line) =>
+    problem(
+      'REPO017',
+      '.prettierignore',
+      `строка «${line}» снимает файлы с проверки форматирования.`,
+      'в .prettierignore стоит только package-lock.json; исключение для других файлов вносит владелец.',
+    ),
+  );
+}
+
+/**
  * @param {string} root
  * @param {string} commit
  * @returns {Problem[]}
@@ -249,11 +353,21 @@ function checkCommit(root, commit) {
   );
   /** @type {Problem[]} */
   const problems = [];
-  for (const path of changedFiles(root, commit)) {
-    const content = readBlob(root, commit, path);
-    if (content !== null) problems.push(...checkFile(path, content, media, where));
+  for (const entry of changedEntries(root, commit)) {
+    if (!entry.utf8) problems.push(notUtf8(entry.path, where));
+    problems.push(...checkFile(entry.path, readObject(root, entry.oid), media, where));
   }
   const info = commitInfo(root, commit);
+  for (const found of findSensitive(`${info.authorName}\n${info.committerName}`)) {
+    problems.push(
+      problem(
+        found.code,
+        `имя автора или коммиттера (${where})`,
+        `${found.text}.`,
+        'задайте git config user.name без адреса и путей и пересоберите коммит.',
+      ),
+    );
+  }
   for (const found of findSensitive(info.message)) {
     problems.push(
       problem(
@@ -283,6 +397,20 @@ function checkCommit(root, commit) {
   return problems;
 }
 
+/**
+ * @param {string} path
+ * @param {string} where
+ * @returns {Problem}
+ */
+function notUtf8(path, where) {
+  return problem(
+    'REPO015',
+    where === '' ? path : `${path} (${where})`,
+    'имя файла не в UTF-8.',
+    'переименуйте файл: имена путей пишутся в UTF-8.',
+  );
+}
+
 async function main() {
   const root = repoRoot();
   const mediaFile = join(root, MEDIA_LIST);
@@ -291,9 +419,11 @@ async function main() {
     MEDIA_LIST,
   );
   const problems = checkSettings(root);
-  for (const path of trackedFiles(root)) {
+  for (const { path, utf8 } of indexPaths(root)) {
+    if (!utf8) problems.push(notUtf8(path, ''));
     const full = join(root, path);
-    if (statSync(full).isFile()) problems.push(...checkFile(path, readFileSync(full), media, ''));
+    if (existsSync(full) && statSync(full).isFile())
+      problems.push(...checkFile(path, readFileSync(full), media, ''));
   }
   for (const commit of commitsToCheck(root, 'REPO012', REPEAT))
     problems.push(...checkCommit(root, commit));

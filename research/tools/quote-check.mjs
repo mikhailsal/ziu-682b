@@ -1,12 +1,13 @@
 // Verbatim excerpts from the book in docs/ (plan, section 11, «Открытый репозиторий»): for every
 // given commit, the files of docs/ it adds or changes are compared with the book's recognised text;
 // a common stretch longer than 300 characters fails with REPO013. Without the recognised text
-// (anywhere but the owner's machine) the comparison is skipped and says so.
-// Usage: node research/tools/quote-check.mjs <commit>... Node built-ins only: it runs in the hook.
+// (anywhere but the owner's machine) the comparison is skipped and says so; with --require-book
+// (the hook passes it) a missing or unusable text is a failure.
+// Usage: node research/tools/quote-check.mjs [--require-book] <commit>... Node built-ins only.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { changedFiles, readBlob, repoRoot } from '../../tools/lib/git.mjs';
+import { changedEntries, readObject, repoRoot } from '../../tools/lib/git.mjs';
 import { formatProblem } from '../../tools/lib/report.mjs';
 
 export const OCR_FILE = join('research', 'raw', 'book-1977', 'book-ocr.txt');
@@ -99,21 +100,46 @@ export function findQuote(book, text) {
 }
 
 /**
+ * The book's text, or null when it is missing or holds no page with a stretch long enough to
+ * compare (an empty file, a file without page marks).
  * @param {string} root
- * @param {string[]} commits
- * @returns {import('../../tools/lib/report.mjs').Problem[] | null} null when there is no recognised text
  */
-export function checkCommits(root, commits) {
+export function readBook(root) {
   const ocrPath = join(root, OCR_FILE);
   if (!existsSync(ocrPath)) return null;
   const book = indexBook(readFileSync(ocrPath, 'utf8'));
+  return book.pages.length === 0 || book.probes.size === 0 ? null : book;
+}
+
+/**
+ * @param {string} root
+ * @param {string[]} commits
+ * @param {{ requireBook?: boolean }} [options]
+ * @returns {import('../../tools/lib/report.mjs').Problem[] | null} null when there is no usable
+ *   recognised text and it is not required
+ */
+export function checkCommits(root, commits, options = {}) {
+  const book = readBook(root);
+  if (book === null) {
+    if (options.requireBook !== true) return null;
+    return [
+      {
+        code: 'REPO013',
+        place: OCR_FILE,
+        problem: 'распознанного текста книги нет или в нём нет страниц: docs/ не с чем сверить.',
+        fix: 'восстановите текст командой research/tools/book_ocr.sh (research/README.md); отправка изменений docs/ без сверки требует согласия владельца.',
+        repeat: 'git push origin work:main',
+      },
+    ];
+  }
   /** @type {import('../../tools/lib/report.mjs').Problem[]} */
   const problems = [];
   for (const commit of commits) {
-    for (const path of changedFiles(root, commit).filter((name) => name.startsWith('docs/'))) {
-      const blob = readBlob(root, commit, path);
-      const found = blob === null ? null : findQuote(book, normalize(blob.toString('utf8')));
+    for (const entry of changedEntries(root, commit)) {
+      if (!entry.path.startsWith('docs/')) continue;
+      const found = findQuote(book, normalize(readObject(root, entry.oid).toString('utf8')));
       if (found === null) continue;
+      const path = entry.path;
       problems.push({
         code: 'REPO013',
         place: `${commit.slice(0, 12)} ${path}`,
@@ -127,7 +153,10 @@ export function checkCommits(root, commits) {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const problems = checkCommits(repoRoot(), process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const requireBook = args.includes('--require-book');
+  const commits = args.filter((arg) => arg !== '--require-book');
+  const problems = checkCommits(repoRoot(), commits, { requireBook });
   if (problems === null)
     process.stdout.write('сверка с книгой пропущена: распознанного текста нет\n');
   else if (problems.length === 0) process.stdout.write('quote-check: выдержек из книги нет.\n');

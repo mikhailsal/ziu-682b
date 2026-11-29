@@ -1,7 +1,7 @@
 // A static server for the end-to-end and smoke tests: dist/ under /ziu-682b/ (the site works from a
 // subdirectory) and dist-test/ under /test/; / answers «ok» for the readiness probe, whichever build
 // exists. Usage: node tools/serve.mjs <port>. Node built-ins only.
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,7 +37,10 @@ export function resolveFile(url, mounts = MOUNTS) {
     const file = normalize(join(dir, rest));
     if (!file.startsWith(dir + sep)) return null;
     try {
-      return statSync(file).isFile() ? file : null;
+      // a symbolic link in the build may not lead out of it
+      const real = realpathSync(file);
+      if (!real.startsWith(realpathSync(dir) + sep)) return null;
+      return statSync(real).isFile() ? real : null;
     } catch {
       return null;
     }

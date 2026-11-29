@@ -19,7 +19,7 @@ failed=0
 fetch() {
   local url="$1" file="$2" want="$3" tmp meta code type
   tmp="$(mktemp "${file}.part.XXXXXX")"
-  meta="$(curl -sS -L -A "${ua}" -o "${tmp}" -w '%{http_code} %{content_type}' "${url}")" || meta="000 none"
+  meta="$(curl -sS -L --connect-timeout 20 --max-time 120 -A "${ua}" -o "${tmp}" -w '%{http_code} %{content_type}' "${url}")" || meta="000 none"
   code="${meta%% *}"
   type="${meta#* }"
   if [[ "${code}" == 200 && "${type}" == "${want}"* && -s "${tmp}" ]]; then

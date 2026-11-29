@@ -1,11 +1,12 @@
 // npm run size: file size limits and the allowlist of exceptions (plan, section 11, item 2).
+import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   commitsToCheck,
   filesUnderRules,
-  firstParent,
+  parents,
   readBlob,
   repoRoot,
   trackedFiles,
@@ -211,6 +212,16 @@ function entrySizeProblem(path, lines, recorded, limit) {
 }
 
 /**
+ * A licence text is plain UTF-8 without zero bytes: a picture renamed LICENSE.txt is not one.
+ * @param {string} file
+ */
+function isPlainText(file) {
+  if (!existsSync(file)) return false;
+  const content = readFileSync(file);
+  return !content.includes(0) && isUtf8(content);
+}
+
+/**
  * @param {string} root
  * @returns {import('./lib/report.mjs').Problem[]}
  */
@@ -218,8 +229,8 @@ function checkLanguages(root) {
   return trackedFiles(root)
     .filter((path) => {
       const name = path.split('/').at(-1) ?? path;
-      if (CONFIG_FILES.has(name) || path.startsWith('.githooks/') || LICENSE_TEXT.test(path))
-        return false;
+      if (CONFIG_FILES.has(name) || path.startsWith('.githooks/')) return false;
+      if (LICENSE_TEXT.test(path) && isPlainText(join(root, path))) return false;
       return !COVERED_EXTENSIONS.has(extname(path));
     })
     .map((path) => ({
@@ -266,13 +277,12 @@ async function main() {
   const commits = commitsToCheck(root, 'SIZE006', REPEAT);
   for (const commit of commits) {
     const where = `коммит ${commit.slice(0, 12)}`;
-    problems.push(
-      ...compareAllowlists(
-        allowlistAt(root, commit),
-        allowlistAt(root, firstParent(root, commit)),
-        where,
-      ),
-    );
+    // against every parent: a merge may not bring back a larger number from a side branch
+    const list = allowlistAt(root, commit);
+    const before = parents(root, commit);
+    // a root commit is compared with an empty list, so its entries are new ones
+    for (const parent of before.length === 0 ? [null] : before)
+      problems.push(...compareAllowlists(list, allowlistAt(root, parent), where));
   }
   const head = tryGit(['rev-parse', '--verify', '--quiet', 'HEAD'], root) === null ? null : 'HEAD';
   problems.push(...compareAllowlists(list, allowlistAt(root, head), 'рабочий каталог'));

@@ -91,8 +91,7 @@ export function ocrPlan(out) {
     .filter(
       (page) =>
         size(`${page.base}.txt`) === 0 || readFileSync(`${page.base}.txt`, 'utf8').trim() === '',
-    )
-    .map((page) => `${page.image} ${page.base}`);
+    );
 }
 
 /** @param {string} out @param {string} dir @param {string} suffix */
@@ -116,8 +115,7 @@ export function bookProblems(manifest, out) {
     problems.push(`spreads: ${String(haveSpreads)} из ${String(spreads)}`);
   const havePages = count(out, 'pages', '.jpg');
   if (havePages !== pages) problems.push(`pages: ${String(havePages)} из ${String(pages)}`);
-  for (const line of ocrPlan(out))
-    problems.push(`нет распознанного текста: ${line.split(' ')[0] ?? ''}`);
+  for (const page of ocrPlan(out)) problems.push(`нет распознанного текста: ${page.image}`);
   return problems;
 }
 
@@ -127,7 +125,8 @@ function run(command, out) {
   /** @type {Record<string, () => string[]>} */
   const commands = {
     mirror: () => mirrorPlan(manifest, out),
-    ocr: () => ocrPlan(out),
+    // image and text base of every page, each ended by a zero byte: a path may hold spaces
+    ocr: () => ocrPlan(out).flatMap((page) => [page.image, page.base]),
   };
   const listed = commands[command];
   if (listed !== undefined) return { lines: listed(), problems: [] };
@@ -153,7 +152,8 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     );
     process.exitCode = 2;
   } else {
-    for (const line of result.lines) process.stdout.write(`${line}\n`);
+    const end = command === 'ocr' ? '\0' : '\n';
+    for (const line of result.lines) process.stdout.write(`${line}${end}`);
     if (result.problems.length > 0 && command !== 'spreads') {
       for (const problem of result.problems)
         process.stderr.write(`RES002 ${out ?? ''}: ${problem}\n`);

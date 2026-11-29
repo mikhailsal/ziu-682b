@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkReview } from './review-gate.mjs';
+import { checkReview, lastReview, splitOutput } from './review-gate.mjs';
 import { PROJECT, TempRepo } from './testing/temp-repo';
 
 interface Sample {
@@ -205,5 +205,27 @@ describe('the review check and the log reader', () => {
     ];
     expect(Object.keys(FIXTURE.samples).sort()).toEqual([...names].sort());
     expect(check(reader(sample('other-branch').stdout))?.problem).toContain('записи ревью кода');
+  });
+});
+
+describe('reading the rows of the log', () => {
+  const review = JSON.stringify({ skill: 'review', status: 'clean' });
+
+  it('ignores a broken row older than the newest review and stops at one after it', () => {
+    expect(lastReview(['not json', review])).toEqual({
+      record: { skill: 'review', status: 'clean' },
+    });
+    expect(lastReview([review, 'not json'])).toEqual({ unparsed: 'not json' });
+    expect(lastReview([review, JSON.stringify({ skill: 'qa' })])).toHaveProperty(
+      'record.skill',
+      'review',
+    );
+  });
+
+  it('takes a section marker only as a whole line', () => {
+    const row = JSON.stringify({ skill: 'review', note: 'a ---CONFIG--- b' });
+    const layout = ['---CONFIG---', 'c', '---HEAD---', 'h', '---WTREE---', 'w', '---TREE---', 't'];
+    const stdout = [row, ...layout, '---DIRTY---', ''].join('\n');
+    expect(splitOutput(stdout)).toEqual({ rows: [row] });
   });
 });

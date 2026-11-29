@@ -1,7 +1,7 @@
 // Self-check of npm run lint:repo (plan, section 12.6): each kind of violation is made in a
 // throwaway repository, and the check must fail with the message code and the file name.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FORBIDDEN, findEmail } from './repo/rules.mjs';
@@ -12,6 +12,8 @@ const SHA = 'a'.repeat(40);
 /** Built from parts so that this file itself holds no such string. */
 const HOME_PATH = ['', 'home', 'someone', 'project'].join('/');
 const GITHUB_TOKEN = ['ghp', 'A'.repeat(36)].join('_');
+const ADDRESS = ['someone', 'mail.test'].join('@');
+const REGISTRY = 'https://registry.npmjs.org/';
 
 export const VALID_WORKFLOW = `name: CI
 on:
@@ -323,6 +325,46 @@ const CI_CASES: [string, (text: string) => string][] = [
         '      - run: npm run setup\n        env:\n          NODE_OPTIONS: --require ./x.js\n',
       ),
   ],
+  [
+    'workflow-level env',
+    (t) => t.replace('permissions:\n', 'env:\n  NODE_OPTIONS: --require ./x.js\npermissions:\n'),
+  ],
+  [
+    'workflow-level defaults',
+    (t) => t.replace('permissions:\n', 'defaults:\n  run:\n    shell: bash\npermissions:\n'),
+  ],
+  [
+    'a paths filter on push',
+    (t) => t.replace('    branches: [main]\n', '    branches: [main]\n    paths-ignore: ["**"]\n'),
+  ],
+  [
+    'another CHECK_BASE',
+    (t) => t.replace('CHECK_BASE: ${{ github.event.before }}', 'CHECK_BASE: HEAD'),
+  ],
+  [
+    'no CHECK_BASE',
+    (t) => t.replace('    env:\n      CHECK_BASE: ${{ github.event.before }}\n', ''),
+  ],
+  [
+    'checkout of another ref',
+    (t) =>
+      t.replace('          fetch-depth: 0\n', '          fetch-depth: 0\n          ref: old\n'),
+  ],
+  ['a shallow checkout', (t) => t.replace('fetch-depth: 0', 'fetch-depth: 1')],
+  ['an artifact of another path', (t) => t.replace('path: test-results/', 'path: .')],
+  ['npm run fix before the check', (t) => t.replace('run: npm run setup', 'run: npm run fix')],
+  [
+    'the setup after the check',
+    (t) =>
+      t.replace(
+        '      - run: npm run setup\n      - run: npm run check\n',
+        '      - run: npm run check\n      - run: npm run setup\n',
+      ),
+  ],
+  [
+    'a second install',
+    (t) => t.replace('      - run: npm ci\n', '      - run: npm ci\n      - run: npm ci\n'),
+  ],
 ];
 
 describe('the CI file rules', () => {
@@ -332,5 +374,75 @@ describe('the CI file rules', () => {
     expect(text).not.toBe(VALID_WORKFLOW);
     made.write('.github/workflows/ci.yml', text).commit('ci');
     expectFailure(made.run([TOOL]), 'REPO008', '.github/workflows/ci.yml');
+  });
+});
+
+describe('names and encodings', () => {
+  it('fails an address in a file name and in the name of the author', () => {
+    const named = repo();
+    named.write(`docs/notes-${ADDRESS}.md`, '# notes\n').commit('notes');
+    expectFailure(named.run([TOOL]), 'REPO014', `notes-${ADDRESS}`);
+    const author = repo();
+    author.write('docs/a.md', '# a\n').commit('a', { GIT_AUTHOR_NAME: ADDRESS });
+    expectFailure(author.run([TOOL]), 'REPO014', 'имя автора');
+  });
+
+  it('fails a file name that is not UTF-8, in the tree and in a commit', () => {
+    const made = repo();
+    const name = Buffer.concat([Buffer.from(join(made.dir, 'docs', 'x')), Buffer.from([0xff])]);
+    made.write('docs/keep.md', '# keep\n');
+    writeFileSync(name, 'text\n');
+    const commit = made.commit('bad name');
+    const result = made.run([TOOL]);
+    expectFailure(result, 'REPO015', commit.slice(0, 12));
+  });
+
+  it('fails a home path in UTF-16 text of either byte order', () => {
+    const little = Buffer.concat([
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from(`${HOME_PATH}/a`, 'utf16le'),
+    ]);
+    const big = Buffer.from(little).swap16();
+    for (const content of [little, big]) {
+      const made = repo();
+      made.write('docs/utf16.md', content).commit('utf16');
+      expectFailure(made.run([TOOL]), 'REPO002', 'docs/utf16.md');
+    }
+  });
+});
+
+describe('the npm files', () => {
+  const lock = (packages: object) =>
+    JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...packages } });
+  const good = { resolved: `${REGISTRY}a/-/a-1.0.0.tgz`, integrity: 'sha512-AAAA' };
+
+  it('fails ignore-scripts inside a section and a changed registry', () => {
+    const section = repo().write('.npmrc', '[scope]\nignore-scripts=true\n');
+    expectFailure(section.run([TOOL]), 'REPO007', '.npmrc');
+    const registry = repo().write(
+      '.npmrc',
+      'ignore-scripts=true\nregistry=https://npm.evil.test/\n',
+    );
+    expectFailure(registry.run([TOOL]), 'REPO016', '.npmrc');
+  });
+
+  it('passes a lock file from the registry and fails other sources and missing sums', () => {
+    const made = repo().write('package-lock.json', lock({ 'node_modules/a': good }));
+    expect(made.run([TOOL]).status).toBe(0);
+    const cases = [
+      { ...good, resolved: 'git+https://github.com/x/a.git#abc' },
+      { ...good, resolved: 'file:../a' },
+      { resolved: good.resolved },
+      { link: true, resolved: 'a' },
+    ];
+    for (const entry of cases) {
+      made.write('package-lock.json', lock({ 'node_modules/a': entry }));
+      expectFailure(made.run([TOOL]), 'REPO016', 'node_modules/a');
+    }
+  });
+
+  it('fails a .prettierignore line beyond the lock file', () => {
+    const made = repo().write('.prettierignore', 'package-lock.json\nsrc/\n');
+    expectFailure(made.run([TOOL]), 'REPO017', '.prettierignore');
   });
 });

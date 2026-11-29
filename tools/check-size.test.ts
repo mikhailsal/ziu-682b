@@ -214,3 +214,39 @@ describe('the commits to check', () => {
     expectFailure(made.run([TOOL], { CHECK_BASE: ZERO }), 'SIZE005', first.slice(0, 12));
   });
 });
+
+describe('exemptions that cannot be added by the back door', () => {
+  it('fails a merge that brings back a larger number from a side branch', () => {
+    const made = repo().write('src/big.ts', linesOf(600));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 600, ...CONSENT }]),
+    );
+    const base = made.commit('exception');
+    made.write('src/big.ts', linesOf(550));
+    made.write(
+      'tools/size-allowlist.json',
+      allowlist([{ path: 'src/big.ts', lines: 550, ...CONSENT }]),
+    );
+    made.commit('shrink');
+    made.git('checkout', '-q', '-b', 'side', base);
+    made.git('merge', '-q', '-s', 'ours', '-m', 'merge keeping 600', 'work');
+    const merge = made.git('rev-parse', 'HEAD').trim();
+    expectFailure(made.run([TOOL]), 'SIZE004', merge.slice(0, 12));
+  });
+
+  it('does not take a path away from the limits through .prettierignore', () => {
+    const made = repo().write('.prettierignore', 'package-lock.json\nsrc/\n');
+    made.write('src/big.ts', linesOf(600)).commit('ignored');
+    expectFailure(made.run([TOOL]), 'SIZE001', 'src/big.ts');
+  });
+
+  it('exempts a licence text only when it is plain text', () => {
+    const made = repo().write('fonts/OFL.txt', 'SIL Open Font License\n');
+    made.commit('licence');
+    expect(made.run([TOOL]).status).toBe(0);
+    made.write('fonts/LICENSE-photo.txt', Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x10]));
+    made.commit('a picture named as a licence');
+    expectFailure(made.run([TOOL]), 'SIZE007', 'fonts/LICENSE-photo.txt');
+  });
+});

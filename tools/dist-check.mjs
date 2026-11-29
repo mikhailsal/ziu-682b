@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { CONTENT_SECURITY_POLICY } from './csp.mjs';
 import { CheckError, runTool } from './lib/report.mjs';
+import { findSensitive } from './repo/rules.mjs';
 
 /** Files a usual build may contain. */
 export const ALLOWED = [/^index\.html$/, /^assets\/[\w-]+\.(?:js|css)$/, /^assets\/[\w-]+\.woff2$/];
@@ -105,6 +106,17 @@ export function checkDist(dir) {
     else {
       code += gzipSync(content, { level: 9 }).length;
       const text = content.toString('utf8');
+      // the build is the public artifact: no home path, key or address may reach it either
+      for (const found of findSensitive(text)) {
+        problems.push(
+          problem(
+            'DIST007',
+            place,
+            `в обычной сборке ${found.text}.`,
+            'уберите строку из исходного кода или из зависимости, которая её приносит.',
+          ),
+        );
+      }
       for (const needle of FORBIDDEN_TEXT.filter((item) => text.includes(item))) {
         problems.push(
           problem(

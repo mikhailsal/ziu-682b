@@ -47,22 +47,20 @@ for spread in "${out}"/spreads/s-*.jpg; do
   fi
 done
 
-plan="$(node "${here}/inventory.mjs" ocr "${out}")"
-if [[ -n "${plan}" ]]; then
-  xargs -P 10 -L 1 "${here}/book_ocr.sh" --page "${tess}" <<< "${plan}" || failed=1
-fi
+# image and text base of every page still to recognise, separated by zero bytes
+node "${here}/inventory.mjs" ocr "${out}" \
+  | xargs -0 -r -n 2 -P 10 "${here}/book_ocr.sh" --page "${tess}" || failed=1
 
-: > "${out}/book-ocr.txt.part"
-while IFS= read -r text; do
-  printf '\n===== %s =====\n' "$(basename "${text}" .txt)" >> "${out}/book-ocr.txt.part"
-  cat "${text}" >> "${out}/book-ocr.txt.part"
-done < <(find "${out}/ocr" -name '*.txt' | sort || true)
+# a file of this run only: a second run at the same time does not write into it
+part="$(mktemp "${out}/book-ocr.txt.XXXXXX")"
+while IFS= read -r -d '' text; do
+  printf '\n===== %s =====\n' "$(basename "${text}" .txt)" >> "${part}"
+  cat "${text}" >> "${part}"
+done < <(find "${out}/ocr" -name '*.txt' -print0 | sort -z || true)
 node "${here}/inventory.mjs" book-check "${out}" || failed=1
-# the comparison with docs/ trusts book-ocr.txt, so only a complete recognition replaces it
-if [[ "${failed}" -eq 0 ]]; then
-  mv "${out}/book-ocr.txt.part" "${out}/book-ocr.txt"
-else
-  rm -f "${out}/book-ocr.txt.part"
-fi
+# the comparison with docs/ trusts book-ocr.txt: only a complete text with a mark for every page
+pages="$(find "${out}/pages" -name '*.jpg' | wc -l)"
+if [[ "$(grep -c '^===== ' "${part}" || true)" -ne "${pages}" ]]; then failed=1; fi
+if [[ "${failed}" -eq 0 ]]; then mv "${part}" "${out}/book-ocr.txt"; else rm -f "${part}"; fi
 echo "book: failed=${failed}"
 exit "${failed}"

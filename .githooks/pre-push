@@ -3,4 +3,21 @@
 # Installed by npm run hooks:install; removed by git config --unset core.hooksPath.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
+# The node code below runs outside the sandbox, so it must be the committed code: a check run in the
+# sandbox may have rewritten tools/ (this file is read-only there), and a hidden index flag would
+# keep that out of git status.
+state="$(git -C "${root}" status --porcelain --untracked-files=all)"
+flags="$(git -C "${root}" ls-files -v)"
+if [[ -n "${state}" ]]; then
+  echo "HOOK008 рабочий каталог: есть незакоммиченные изменения или неотслеживаемые файлы вне .gitignore." >&2
+  echo "  Исправление: закоммитьте или уберите изменения (git status): хук запускает только закоммиченный код." >&2
+  echo "  Повтор: git push origin work:main" >&2
+  exit 1
+fi
+if [[ -n "${flags}" ]] && grep -qv '^H ' <<< "${flags}"; then
+  echo "HOOK016 индекс: у файла отметка assume-unchanged или skip-worktree (git ls-files -v)." >&2
+  echo "  Исправление: git update-index --no-assume-unchanged --no-skip-worktree -- <файл>" >&2
+  echo "  Повтор: git push origin work:main" >&2
+  exit 1
+fi
 exec node "${root}/tools/pre-push.mjs" "$@"

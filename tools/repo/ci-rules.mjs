@@ -8,11 +8,39 @@ const ALLOWED_ACTIONS = new Set([
   'actions/upload-artifact',
 ]);
 const PINNED = /^([\w.-]+\/[\w.-]+)@([0-9a-f]{40})$/;
-const NPM_COMMAND = /^npm (ci|run [a-z0-9][a-z0-9:.-]*)$/;
+// only these: a step such as npm run fix before the check would rewrite what is being checked
+const NPM_COMMAND = /^npm (ci|run setup|run check)$/;
 const CHECK_BASE_EXPRESSION = '${{ github.event.before }}';
 /** Keys a job and a step may have: no continue-on-error, if, shell, env or working-directory. */
 const JOB_KEYS = new Set(['name', 'runs-on', 'timeout-minutes', 'env', 'steps', 'permissions']);
 const STEP_KEYS = new Set(['name', 'uses', 'with', 'run', 'if']);
+/** Top-level keys: no workflow env, defaults or concurrency that change how the check runs. */
+const TOP_KEYS = new Set(['name', 'on', 'permissions', 'jobs']);
+const RUN_ORDER = ['npm ci', 'npm run setup', 'npm run check'];
+/** @type {(value: unknown) => boolean} */
+const anyString = (value) => typeof value === 'string' && value !== '';
+/**
+ * The inputs each action may get, with their allowed values: checkout takes the pushed commit
+ * itself (no ref, repository or path), the artifact holds only the test traces.
+ * @type {Record<string, Record<string, (value: unknown) => boolean>>}
+ */
+const WITH_RULES = {
+  'actions/checkout': {
+    'fetch-depth': (value) => value === 0,
+    'persist-credentials': (value) => value === false,
+  },
+  'actions/setup-node': {
+    'node-version-file': (value) => value === '.nvmrc',
+    cache: (value) => value === 'npm',
+  },
+  'actions/cache': { path: (value) => value === '~/.cache/ms-playwright', key: anyString },
+  'actions/upload-artifact': {
+    name: anyString,
+    path: (value) => value === 'test-results/',
+    'retention-days': (value) => typeof value === 'number' && value <= 7,
+    'if-no-files-found': (value) => value === 'ignore' || value === 'error' || value === 'warn',
+  },
+};
 
 /**
  * @param {unknown} value
@@ -37,6 +65,9 @@ export function checkWorkflow(text) {
   if (!isRecord(doc)) return ['в файле нет описания задания'];
   const workflow = /** @type {Record<string, unknown>} */ (doc);
   return [
+    ...Object.keys(workflow)
+      .filter((key) => !TOP_KEYS.has(key))
+      .map((key) => `лишний ключ верхнего уровня ${key}: разрешены name, on, permissions, jobs`),
     ...checkEvents(workflow.on),
     ...checkPermissions(workflow.permissions),
     ...checkJobs(workflow.jobs, text),
@@ -58,6 +89,10 @@ function checkEvents(on) {
   if (!Array.isArray(branches) || branches.length !== 1 || branches[0] !== 'main') {
     problems.push('событие push должно быть только для ветки main');
   }
+  // paths, paths-ignore or tags would let a push to main go without a run
+  const filters = isRecord(push) ? Object.keys(/** @type {object} */ (push)) : [];
+  for (const key of filters.filter((name) => name !== 'branches'))
+    problems.push(`у события push лишний фильтр ${key}: разрешён только branches`);
   return problems;
 }
 
@@ -89,14 +124,22 @@ function checkJobs(jobs, text) {
       problems.push(`у задания ${name} нет предела timeout-minutes не больше 30`);
     for (const key of Object.keys(job).filter((k) => !JOB_KEYS.has(k)))
       problems.push(`у задания ${name} лишний ключ ${key}`);
-    const env = isRecord(job.env) ? Object.keys(/** @type {object} */ (job.env)) : [];
-    if (env.some((key) => key !== 'CHECK_BASE'))
-      problems.push(`в env задания ${name} разрешена только CHECK_BASE`);
+    // CHECK_BASE: the revision before the push, so every pushed commit is checked
+    const env = isRecord(job.env) ? /** @type {Record<string, unknown>} */ (job.env) : {};
+    if (Object.keys(env).length !== 1 || env.CHECK_BASE !== CHECK_BASE_EXPRESSION)
+      problems.push(`env задания ${name} должна быть ровно CHECK_BASE: ${CHECK_BASE_EXPRESSION}`);
     const steps = Array.isArray(job.steps) ? /** @type {unknown[]} */ (job.steps) : [];
     for (const step of steps) problems.push(...checkStep(isRecord(step) ? step : {}, text));
     const checks = steps.filter((step) => isRecord(step) && step.run === 'npm run check');
     if (checks.length !== 1)
       problems.push(`в задании ${name} нужен ровно один шаг run: npm run check без условия`);
+    // the code first, then install, setup and check once each and in this order
+    const runs = steps.flatMap((step) => (isRecord(step) && 'run' in step ? [step.run] : []));
+    if (runs.join(' → ') !== RUN_ORDER.join(' → '))
+      problems.push(`в задании ${name} команды npm идут не как ${RUN_ORDER.join(' → ')}`);
+    const first = isRecord(steps[0]) ? steps[0].uses : undefined;
+    if (typeof first !== 'string' || !first.startsWith('actions/checkout@'))
+      problems.push(`в задании ${name} первый шаг не получение кода actions/checkout`);
   }
   return problems;
 }
@@ -121,6 +164,13 @@ function checkStep(step, text) {
     const settings = isRecord(step.with) ? /** @type {Record<string, unknown>} */ (step.with) : {};
     if (action === 'actions/checkout' && settings['persist-credentials'] !== false) {
       problems.push('получение кода без persist-credentials: false сохраняет учётные данные');
+    }
+    const rules = WITH_RULES[action] ?? {};
+    for (const [key, value] of Object.entries(settings)) {
+      const allowed = rules[key];
+      if (allowed === undefined) problems.push(`у действия ${action} лишний параметр ${key}`);
+      else if (!allowed(value))
+        problems.push(`у действия ${action} параметр ${key}: ${JSON.stringify(value)} не разрешён`);
     }
   }
   if (run !== undefined && (typeof run !== 'string' || !NPM_COMMAND.test(run.trim()))) {

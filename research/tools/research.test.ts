@@ -191,6 +191,21 @@ describe('book_ocr.sh', () => {
     expect(readFileSync(join(out(), 'book-ocr.txt'), 'utf8')).toBe(complete);
   });
 
+  it('recognises the book in a directory whose path holds spaces', () => {
+    const spaced = join(dir, 'the book copy');
+    const result = script('book_ocr.sh', [join(dir, 'book.pdf'), spaced, join(dir, 'vendor')]);
+    expect(result.status, result.output).toBe(0);
+    expect(readFileSync(join(spaced, 'book-ocr.txt'), 'utf8')).toContain('===== s001-A =====');
+  });
+
+  it('does not publish a text whose page marks do not match the pages', () => {
+    expect(run().status).toBe(0);
+    const complete = readFileSync(join(out(), 'book-ocr.txt'), 'utf8');
+    writeFileSync(join(out(), 'ocr', 's009-A.txt'), 'текст страницы, которой нет\n');
+    expect(run().status).toBe(1);
+    expect(readFileSync(join(out(), 'book-ocr.txt'), 'utf8')).toBe(complete);
+  });
+
   it('refuses a call without its arguments', () => {
     expect(script('book_ocr.sh', []).output).toContain('RES001');
     expect(script('mirror_eltroll2.sh', []).output).toContain('RES001');

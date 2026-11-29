@@ -49,13 +49,27 @@ function versionNote() {
 }
 
 /**
+ * Where a line equal to the marker starts, or -1.
+ * @param {string} text
+ * @param {string} marker
+ */
+function lineAt(text, marker) {
+  if (text.startsWith(`${marker}\n`) || text === marker) return 0;
+  const at = text.indexOf(`\n${marker}\n`);
+  if (at >= 0) return at + 1;
+  return text.endsWith(`\n${marker}`) ? text.length - marker.length : -1;
+}
+
+/**
  * Splits the reader's output into its review rows; null when the layout is not the known one.
  * @param {string} stdout
  * @returns {{ rows: string[] } | null}
  */
 export function splitOutput(stdout) {
   let rest = stdout;
-  const head = rest.indexOf(SECTIONS[0] ?? '');
+  // the first marker counts only as a whole line, so a row whose text holds it does not end the
+  // rows; gstack writes the later ones right after a value, without a line break
+  const head = lineAt(rest, SECTIONS[0] ?? '');
   if (head < 0) return null;
   const rows = rest
     .slice(0, head)
@@ -77,9 +91,8 @@ export function splitOutput(stdout) {
  * @returns {{ record: Record<string, unknown> | null } | { unparsed: string }}
  */
 export function lastReview(rows) {
-  /** @type {Record<string, unknown> | null} */
-  let record = null;
-  for (const row of rows) {
+  // from the newest row back to the newest review: a broken row older than it does not matter
+  for (const row of [...rows].reverse()) {
     /** @type {unknown} */
     let parsed;
     try {
@@ -91,9 +104,9 @@ export function lastReview(rows) {
       return { unparsed: row.slice(0, 80) };
     }
     const rec = /** @type {Record<string, unknown>} */ (parsed);
-    if (rec.skill === 'review') record = rec;
+    if (rec.skill === 'review') return { record: rec };
   }
-  return { record };
+  return { record: null };
 }
 
 /**
@@ -148,6 +161,7 @@ export function checkReview(query) {
   const result = spawnSync(program, args, {
     cwd: query.cwd,
     encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
     timeout: query.timeoutMs ?? TIMEOUT_MS,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -19,6 +19,7 @@ const HOOK_FILES = [
   'research/tools/quote-check.mjs',
 ];
 const EXECUTABLE = new Set(['.githooks/pre-push', 'tools/sandbox.sh']);
+const GITHUB = 'https://github.com/someone/ziu-682b.git';
 
 let repo: TempRepo;
 let fake: FakeBin;
@@ -43,7 +44,9 @@ beforeEach(() => {
   }
   repo.write('.gitignore', 'research/raw/\n');
   first = repo.write('a.txt', '1\n').commit('base');
-  repo.git('remote', 'add', 'origin', bare('origin.git'));
+  // origin names a GitHub address, as in the project; git sends it to the local bare repository
+  repo.git('remote', 'add', 'origin', GITHUB);
+  repo.git('config', `url.${bare('origin.git')}.insteadOf`, GITHUB);
   repo.git('push', '-q', 'origin', 'work:main');
   repo.git('fetch', '-q', 'origin');
   repo.git('config', 'core.hooksPath', '.githooks');
@@ -117,18 +120,46 @@ describe('the hook and the checks', () => {
     repo.write('new.txt', 'x\n');
     expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
   });
+});
 
+describe('what the hook trusts', () => {
+  it('refuses a changed hook tool before running it', () => {
+    repo.write('tools/pre-push.mjs', 'process.exit(0);\n');
+    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next });
+    expectRefused(result, 'HOOK008');
+    expect(remoteRef('refs/heads/main')).toBe(first);
+  });
+
+  it('refuses a file hidden from git status by an index flag', () => {
+    repo.git('update-index', '--assume-unchanged', 'a.txt');
+    repo.write('a.txt', 'local\n');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK016');
+    repo.git('update-index', '--no-assume-unchanged', 'a.txt');
+    repo.git('checkout', '-q', 'a.txt');
+    repo.git('update-index', '--skip-worktree', 'a.txt');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK016');
+  });
+
+  it('refuses a separate push address of origin', () => {
+    repo.git('config', 'remote.origin.pushurl', bare('elsewhere.git'));
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
+  });
+});
+
+describe('the hook and the book', () => {
   it('refuses a commit that changes docs/ while the book comparison tool is missing', () => {
     repo.remove('research/tools/quote-check.mjs');
     const docs = repo.write('docs/a.md', '# A\n').commit('docs');
     expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'HOOK013');
   });
 
-  it('skips the book comparison without the recognised text and says so', () => {
+  it('refuses a push that changes docs/ without a usable recognised text of the book', () => {
     const docs = repo.write('docs/a.md', '# A\n').commit('docs');
-    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
-    expect(result.status, result.output).toBe(0);
-    expect(result.output).toContain('сверка с книгой пропущена: распознанного текста нет');
+    const missing = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
+    expectRefused(missing, 'REPO013');
+    expect(missing.output).toContain('распознанного текста книги нет');
+    repo.write('research/raw/book-1977/book-ocr.txt', '');
+    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'REPO013');
   });
 
   it('compares a side branch that added an excerpt and removed it before the merge', () => {
@@ -205,6 +236,36 @@ describe('the hook and what is pushed from where', () => {
   it('refuses the branch together with a tag', () => {
     repo.git('tag', 'm0', first);
     expectRefused(push(['origin', 'work:main', 'm0'], { ZIU_REVIEW_SKIP: next }), 'HOOK004');
+  });
+});
+
+describe('the hook and the CI run of the previous push', () => {
+  let withCi = '';
+  let after = '';
+  beforeEach(() => {
+    withCi = repo.write('.github/workflows/ci.yml', 'name: CI\n').commit('ci');
+    expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: withCi }).status).toBe(0);
+    repo.git('fetch', '-q', 'origin');
+    after = repo.write('a.txt', '4\n').commit('after');
+  });
+
+  it('refuses while the previous push has no CI result', () => {
+    const env = { ZIU_REVIEW_SKIP: after, FAKE_GH_RUNS: fake.runs([]) };
+    expectRefused(push(['origin', 'work:main'], env), 'CI002');
+    const running = fake.runs([run(withCi, '', { status: 'in_progress' })]);
+    expectRefused(push(['origin', 'work:main'], { ...env, FAKE_GH_RUNS: running }), 'CI002');
+    expect(remoteRef('refs/heads/main')).toBe(withCi);
+  });
+
+  it('passes after a green run, and after a red one with a reminder that only a fix goes', () => {
+    const red = { ZIU_REVIEW_SKIP: after, FAKE_GH_RUNS: fake.runs([run(withCi, 'failure')]) };
+    const fix = push(['origin', 'work:main'], red);
+    expect(fix.status, fix.output).toBe(0);
+    expect(fix.output).toContain('несёт только исправление');
+    repo.git('fetch', '-q', 'origin');
+    const later = repo.write('a.txt', '5\n').commit('later');
+    const green = { ZIU_REVIEW_SKIP: later, FAKE_GH_RUNS: fake.runs([run(after, 'success')]) };
+    expect(push(['origin', 'work:main'], green).status).toBe(0);
   });
 });
 

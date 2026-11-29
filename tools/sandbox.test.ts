@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = join(import.meta.dirname, 'sandbox.sh');
 const HIDDEN_DIRS = ['research/raw', 'research/vendor-tools', 'ref-photo', '.gstack'];
-const HIDDEN_FILES = ['PLAN.md', '.env.local'];
+// at the root and deeper: .gitignore keeps these names out at any depth
+const HIDDEN_FILES = ['PLAN.md', '.env.local', 'docs/sub/.env.production', 'notes/PLAN.md'];
 
 function bwrapWorks(): boolean {
   const probe = spawnSync('bwrap', ['--ro-bind', '/', '/', 'true'], { stdio: 'ignore' });
@@ -39,7 +40,13 @@ function makeProject(): string {
     mkdirSync(join(project, hidden), { recursive: true });
     writeFileSync(join(project, hidden, 'secret.txt'), 'not for dependency code\n');
   }
-  for (const file of HIDDEN_FILES) writeFileSync(join(project, file), 'not for dependency code\n');
+  for (const file of HIDDEN_FILES) {
+    mkdirSync(dirname(join(project, file)), { recursive: true });
+    writeFileSync(join(project, file), 'not for dependency code\n');
+  }
+  mkdirSync(join(project, '.githooks'));
+  writeFileSync(join(project, '.githooks', 'pre-push'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(project, 'tools', 'other.mjs'), '// a tool\n');
   return project;
 }
 
@@ -99,10 +106,20 @@ describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
     expect(inside('ls -A "$HOME"', mode).stdout).not.toContain('.config');
   });
 
-  it('hides the host sockets under /run', () => {
+  it('hides the host sockets under /run, the resolver too without the network', () => {
     expect(inside(`ls -A /run/user/${String(process.getuid?.() ?? 0)}`).stdout).toBe('');
     expect(inside('test -e /run/docker.sock').status).not.toBe(0);
+    expect(inside('test -e /run/systemd/resolve').status).not.toBe(0);
   });
+
+  it.each([[[]], [['--net']]])(
+    'keeps the hook and this script read-only, the other tools writable (mode %j)',
+    (mode: string[]) => {
+      expect(inside('echo x >> .githooks/pre-push', mode).status).not.toBe(0);
+      expect(inside('echo x >> tools/sandbox.sh', mode).status).not.toBe(0);
+      expect(inside('echo "// x" >> tools/other.mjs', mode).status).toBe(0);
+    },
+  );
 
   it('leaves only Node, the npm cache and the browsers in the home directory', () => {
     const result = inside('ls -A "$HOME"');

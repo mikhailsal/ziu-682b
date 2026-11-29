@@ -1,10 +1,13 @@
 // Git helpers shared by the size check, the repository check and the hook. Node built-ins only.
+import { isUtf8 } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CheckError } from './report.mjs';
 
 export const ZERO_REVISION = '0'.repeat(40);
+/** Files kept away from the size and language rules: the lock file is written by npm. */
+const EXEMPT = ['package-lock.json'];
 
 /**
  * Replacement refs are ignored: git push sends the original objects, so the checks read those.
@@ -15,8 +18,10 @@ function options(cwd) {
   return {
     cwd,
     encoding: 'buffer',
-    env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' },
+    // no prompt for a password on a terminal; a stalled remote stops after two minutes
+    env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_TERMINAL_PROMPT: '0' },
     maxBuffer: 256 * 1024 * 1024,
+    timeout: 120_000,
     stdio: ['ignore', 'pipe', 'pipe'],
   };
 }
@@ -95,46 +100,106 @@ export function commitsToCheck(root, code, repeat) {
 /**
  * @param {string} root
  * @param {string} commit
- * @returns {string | null}
+ * @returns {string[]}
  */
-export function firstParent(root, commit) {
-  const parents = git(['rev-list', '--parents', '-n', '1', commit], root).trim().split(' ');
-  return parents[1] ?? null;
+export function parents(root, commit) {
+  return git(['rev-list', '--parents', '-n', '1', commit], root).trim().split(' ').slice(1);
 }
 
 /**
- * Files a commit adds or changes (renames count as an addition), against its first parent.
+ * @param {string} root
+ * @param {string} commit
+ * @returns {string | null}
+ */
+export function firstParent(root, commit) {
+  return parents(root, commit)[0] ?? null;
+}
+
+/**
+ * The NUL-separated fields of git output, as raw bytes.
+ * @param {Buffer} out
+ * @returns {Buffer[]}
+ */
+function fieldsOf(out) {
+  /** @type {Buffer[]} */
+  const fields = [];
+  for (let start = 0; start < out.length;) {
+    const end = out.indexOf(0, start);
+    const stop = end === -1 ? out.length : end;
+    if (stop > start) fields.push(out.subarray(start, stop));
+    start = stop + 1;
+  }
+  return fields;
+}
+
+/** @typedef {{ path: string, utf8: boolean, oid: string }} Entry */
+
+/**
+ * Files a commit adds or changes (renames count as an addition), against its first parent, with
+ * the object each one holds; a path that is not valid UTF-8 is marked, not dropped.
+ * @param {string} root
+ * @param {string} commit
+ * @returns {Entry[]}
+ */
+export function changedEntries(root, commit) {
+  const args = ['diff-tree', '-r', '--root', '--no-commit-id', '--no-renames', '--no-abbrev', '-z'];
+  const parent = firstParent(root, commit);
+  const fields = fieldsOf(
+    gitBytes(parent === null ? [...args, commit] : [...args, parent, commit], root),
+  );
+  /** @type {Entry[]} */
+  const entries = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    // ":old-mode new-mode old-oid new-oid status", then the path
+    const [, mode = '', , oid = '', status = ''] = (fields[i]?.toString('latin1') ?? '').split(' ');
+    const raw = /** @type {Buffer} */ (fields[i + 1]);
+    if (status.startsWith('D') || mode === '160000') continue;
+    entries.push({ path: raw.toString('utf8'), utf8: isUtf8(raw), oid });
+  }
+  return entries;
+}
+
+/**
  * @param {string} root
  * @param {string} commit
  * @returns {string[]}
  */
 export function changedFiles(root, commit) {
-  const args = ['diff-tree', '-r', '--root', '--no-commit-id', '--no-renames', '-z'];
-  const parent = firstParent(root, commit);
-  const out = git(parent === null ? [...args, commit] : [...args, parent, commit], root);
-  const fields = out.split('\0').filter((field) => field !== '');
-  /** @type {string[]} */
-  const paths = [];
-  for (let i = 0; i < fields.length; i += 2) {
-    const status = (fields[i] ?? '').split(' ').at(-1) ?? '';
-    const path = fields[i + 1];
-    if (path !== undefined && !status.startsWith('D')) paths.push(path);
-  }
-  return paths;
+  return changedEntries(root, commit).map((entry) => entry.path);
 }
 
 /**
+ * A stored object by its hash; a failure to read it is an error, not an empty file.
+ * @param {string} root
+ * @param {string} oid
+ * @returns {Buffer}
+ */
+export function readObject(root, oid) {
+  return gitBytes(['cat-file', 'blob', oid], root);
+}
+
+/**
+ * A file of a commit, or null when the commit has no such path; other failures are errors.
  * @param {string} root
  * @param {string} commit
  * @param {string} path
  * @returns {Buffer | null}
  */
 export function readBlob(root, commit, path) {
-  try {
-    return gitBytes(['show', `${commit}:${path}`], root);
-  } catch {
-    return null;
-  }
+  if (tryGit(['cat-file', '-e', `${commit}:${path}`], root) === null) return null;
+  return gitBytes(['show', `${commit}:${path}`], root);
+}
+
+/**
+ * Paths of the index, each marked when it is not valid UTF-8.
+ * @param {string} root
+ * @returns {{ path: string, utf8: boolean }[]}
+ */
+export function indexPaths(root) {
+  return fieldsOf(gitBytes(['ls-files', '-z'], root)).map((raw) => ({
+    path: raw.toString('utf8'),
+    utf8: isUtf8(raw),
+  }));
 }
 
 /**
@@ -149,44 +214,31 @@ export function trackedFiles(root) {
 }
 
 /**
- * Files outside .gitignore (tracked and untracked) that exist in the working tree, minus the
- * paths .prettierignore keeps away from the rules.
+ * Files outside .gitignore (tracked and untracked) that exist in the working tree, minus the fixed
+ * exempt list; a formatter's ignore file does not take a path away from the size rules.
  * @param {string} root
  * @returns {string[]}
  */
 export function filesUnderRules(root) {
-  const held = readHeld(root);
   return git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root)
     .split('\0')
-    .filter((path) => path !== '' && existsSync(join(root, path)))
-    .filter((path) => !held.some((entry) => isUnder(path, entry)))
+    .filter((path) => path !== '' && existsSync(join(root, path)) && !EXEMPT.includes(path))
     .filter((path, index, all) => all.indexOf(path) === index);
 }
 
-/** @param {string} root */
-function readHeld(root) {
-  const file = join(root, '.prettierignore');
-  if (!existsSync(file)) return [];
-  return lines(readFileSync(file, 'utf8'))
-    .map((line) => line.trim())
-    .filter((line) => !line.startsWith('#') && line !== 'package-lock.json');
-}
-
 /**
- * @param {string} path
- * @param {string} entry a path, or a directory with a trailing slash
+ * @typedef {{ authorName: string, authorEmail: string, committerName: string,
+ *   committerEmail: string, message: string }} CommitInfo
  */
-function isUnder(path, entry) {
-  return entry.endsWith('/') ? path.startsWith(entry) : path === entry;
-}
 
 /**
  * @param {string} root
  * @param {string} commit
- * @returns {{ authorEmail: string, committerEmail: string, message: string }}
+ * @returns {CommitInfo}
  */
 export function commitInfo(root, commit) {
-  const out = git(['show', '-s', '--format=%ae%x00%ce%x00%B', commit], root);
-  const [authorEmail = '', committerEmail = '', message = ''] = out.split('\0');
-  return { authorEmail, committerEmail, message };
+  const out = git(['show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', commit], root);
+  const [authorName = '', authorEmail = '', committerName = '', committerEmail = '', message = ''] =
+    out.split('\0');
+  return { authorName, authorEmail, committerName, committerEmail, message };
 }

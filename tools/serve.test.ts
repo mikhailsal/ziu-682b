@@ -1,6 +1,6 @@
 // The static server of the end-to-end and smoke tests: paths stay inside their build, a malformed
 // address is a 404 and not a crash, and / answers before any build exists.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -17,6 +17,7 @@ beforeAll(async () => {
   mkdirSync(join(dir, 'dist'));
   writeFileSync(join(dir, 'dist', 'index.html'), '<p>site</p>');
   writeFileSync(join(dir, 'secret.txt'), 'outside');
+  symlinkSync(join(dir, 'secret.txt'), join(dir, 'dist', 'link.txt'));
   mounts = { '/ziu-682b/': join(dir, 'dist'), '/test/': join(dir, 'dist-test') };
   server = createStaticServer(mounts);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -38,6 +39,7 @@ describe('serve', () => {
     expect(resolveFile('/ziu-682b/..%2fsecret.txt', mounts)).toBeNull();
     expect(resolveFile('/ziu-682b/%00', mounts)).toBeNull();
     expect(resolveFile('/other/index.html', mounts)).toBeNull();
+    expect(resolveFile('/ziu-682b/link.txt', mounts)).toBeNull();
   });
 
   it('answers a malformed address with 404 and keeps running', async () => {

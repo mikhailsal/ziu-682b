@@ -33,6 +33,18 @@ function checkWorkspace(root) {
       'перейдите в ветку work (в свежем клоне: git branch -m main work), ветки потоков сначала сливаются в work.',
     );
   }
+  // an index entry marked assume-unchanged or skip-worktree hides a changed file from git status
+  const hidden = git(['ls-files', '-v', '-z'], root)
+    .split('\0')
+    .find((line) => line !== '' && !line.startsWith('H '));
+  if (hidden !== undefined) {
+    return hookProblem(
+      'HOOK016',
+      hidden.slice(2),
+      'у файла в индексе отметка assume-unchanged или skip-worktree: его изменения не видны git status, и проверки шли бы не по отправляемому.',
+      `снимите отметку: git update-index --no-assume-unchanged --no-skip-worktree -- ${hidden.slice(2)}`,
+    );
+  }
   const state = workingTreeState(root);
   if (state !== '') {
     return hookProblem(
@@ -72,6 +84,34 @@ function checkBranchShape(root, update) {
     );
   }
   return null;
+}
+
+/**
+ * The previous push must have a CI result: after a red run the next push carries only the fix
+ * (CLAUDE.md, «Ветка и отправка»), while the result is unknown nothing is pushed. A remote main
+ * without the CI file has no run to wait for.
+ * @param {string} root
+ * @param {import('./hook/updates.mjs').Update} update
+ * @returns {Promise<Problem | null>}
+ */
+async function checkPreviousRun(root, update) {
+  if (tryGit(['cat-file', '-e', `${update.remoteSha}:.github/workflows/ci.yml`], root) === null)
+    return null;
+  const result = await ciStatus({ revision: update.remoteSha, cwd: root, wait: false });
+  if (result.outcome === 'success') return null;
+  if (result.outcome === 'red') {
+    process.stdout.write(
+      `pre-push: прогон CI прошлой отправки ${update.remoteSha.slice(0, 12)} красный (${result.detail}): эта отправка несёт только исправление.\n`,
+    );
+    return null;
+  }
+  return {
+    code: 'CI002',
+    place: `origin/main ${update.remoteSha.slice(0, 12)}`,
+    problem: `итог CI прошлой отправки неизвестен: ${result.detail}.`,
+    fix: 'отправки нет, пока итог неизвестен; повторите позже, через час без итога сообщите владельцу.',
+    repeat: `npm run ci:status ${update.remoteSha.slice(0, 12)}`,
+  };
 }
 
 /**
@@ -118,7 +158,10 @@ function checkQuotes(root, update) {
       'восстановите research/tools/quote-check.mjs из истории репозитория (git checkout HEAD -- research/tools).',
     );
   }
-  const result = spawnSync(process.execPath, [tool, ...commits], { cwd: root, stdio: 'inherit' });
+  const result = spawnSync(process.execPath, [tool, '--require-book', ...commits], {
+    cwd: root,
+    stdio: 'inherit',
+  });
   return result.status === 0
     ? null
     : hookProblem(
@@ -240,11 +283,23 @@ export async function prePush(remoteName, input) {
       'отправляйте только в origin: git push origin work:main.',
     );
   }
+  // a separate push address would publish somewhere else than the repository whose CI is read
+  const pushUrl = tryGit(['config', '--get-all', 'remote.origin.pushurl'], root)?.trim() ?? '';
+  if (pushUrl !== '') {
+    return hookProblem(
+      'HOOK017',
+      'remote.origin.pushurl',
+      'у origin свой адрес отправки: метки и main ушли бы не туда, чей CI проверяется.',
+      'уберите его: git config --unset-all remote.origin.pushurl.',
+    );
+  }
   const workspace = checkWorkspace(root);
   if (workspace !== null) return workspace;
   if (item.kind === 'tag') return checkTag(root, item.name, item.update);
+  const shape = checkBranchShape(root, item.update);
+  if (shape !== null) return shape;
   return (
-    checkBranchShape(root, item.update) ??
+    (await checkPreviousRun(root, item.update)) ??
     checkReviewOrSkip(root, item.update) ??
     checkQuotes(root, item.update) ??
     runChecks(root, item.update)

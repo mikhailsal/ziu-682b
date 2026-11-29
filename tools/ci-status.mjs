@@ -10,13 +10,25 @@ export const EXIT = { success: 0, red: 1, unknown: 2, behind: 3 };
 const WORKFLOW = 'ci.yml';
 const GH_TIMEOUT_MS = 60_000;
 
+/** The address forms of a GitHub repository: HTTPS, SSH (also over port 443) and scp-like. */
+const GITHUB_URL = [
+  /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
+  /^ssh:\/\/git@(?:ssh\.)?github\.com(?::\d+)?\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
+  /^git@github\.com:([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
+];
+
 /**
- * owner/name of the GitHub repository behind origin, or null for another kind of address.
+ * owner/name of the GitHub repository origin names, or null for another kind of address (then the
+ * outcome is unknown: gh is never left to pick a repository on its own).
  * @param {string} cwd
  */
 export function originRepo(cwd) {
-  const url = tryGit(['remote', 'get-url', 'origin'], cwd)?.trim() ?? '';
-  return /github\.com[:/]([\w.-]+\/[\w.-]+?)(\.git)?$/.exec(url)?.[1] ?? null;
+  const url = tryGit(['config', '--get', 'remote.origin.url'], cwd)?.trim() ?? '';
+  for (const pattern of GITHUB_URL) {
+    const found = pattern.exec(url)?.[1];
+    if (found !== undefined) return found;
+  }
+  return null;
 }
 
 /**
@@ -35,8 +47,13 @@ export function findRun(gh, sha, cwd) {
   const fields = 'databaseId,status,conclusion,attempt,createdAt,headSha';
   // runs of main in the repository behind origin only, not of a fork or another branch
   const repo = originRepo(cwd);
+  if (repo === null) {
+    return {
+      error: 'адрес origin не распознан как репозиторий GitHub (https, ssh или git@github.com)',
+    };
+  }
   const args = ['run', 'list', '--workflow', WORKFLOW, '--event', 'push', '--branch', 'main'];
-  if (repo !== null) args.push('--repo', repo);
+  args.push('--repo', repo);
   const result = spawnSync(gh, [...args, '--commit', sha, '--json', fields, '--limit', '20'], {
     cwd,
     encoding: 'utf8',

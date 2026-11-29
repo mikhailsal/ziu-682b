@@ -1,6 +1,7 @@
 // The comparison of docs/ with the book's recognised text, on a sample text.
 import { describe, expect, it } from 'vitest';
-import { LIMIT, findQuote, indexBook, normalize } from './quote-check.mjs';
+import { TempRepo } from '../../tools/testing/temp-repo';
+import { LIMIT, OCR_FILE, checkCommits, findQuote, indexBook, normalize } from './quote-check.mjs';
 
 /** A sample page of "recognised text": distinct words, so only a real copy matches. */
 function samplePage(seed: number, words: number): string {
@@ -52,5 +53,22 @@ describe('quote-check', () => {
 
   it('finds nothing in an unrelated note', () => {
     expect(findQuote(BOOK, normalize(samplePage(2, 200)))).toBeNull();
+  });
+
+  it('fails without a usable book text only when the book is required', () => {
+    const repo = new TempRepo();
+    try {
+      const commit = repo.write('docs/a.md', 'заметка\n').commit('docs');
+      expect(checkCommits(repo.dir, [commit])).toBeNull();
+      expect(checkCommits(repo.dir, [commit], { requireBook: true })?.[0]?.code).toBe('REPO013');
+      for (const text of ['', 'текст без отметок страниц\n', '===== s001-A =====\nкоротко\n']) {
+        repo.write(OCR_FILE, text);
+        expect(checkCommits(repo.dir, [commit], { requireBook: true })?.[0]?.place).toBe(OCR_FILE);
+      }
+      repo.write(OCR_FILE, OCR);
+      expect(checkCommits(repo.dir, [commit], { requireBook: true })).toEqual([]);
+    } finally {
+      repo.cleanup();
+    }
   });
 });
