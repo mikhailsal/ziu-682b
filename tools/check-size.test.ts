@@ -54,6 +54,12 @@ describe('size limits', () => {
     expectFailure(made.run([TOOL]), 'SIZE001', path);
   });
 
+  it('fails a text fixture under tests/ of 1001 lines', () => {
+    const made = repo().write('tests/fixtures/big.json', linesOf(1001, '"x",'));
+    made.commit('fixture');
+    expectFailure(made.run([TOOL]), 'SIZE001', 'tests/fixtures/big.json');
+  });
+
   it('fails a test file of 1001 lines', () => {
     const made = repo().write('src/x.test.ts', linesOf(1001));
     expectFailure(made.run([TOOL]), 'SIZE001', 'src/x.test.ts');

@@ -335,4 +335,18 @@ describe('the hook and milestone tags', () => {
     expectRefused(push(['origin', ':refs/tags/m0'], runs), 'HOOK005');
     expect(remoteRef('refs/tags/m0')).toBe(first);
   });
+  it.each([
+    ['green', [run(first, 'success')], false],
+    ['red', [run(first, 'failure')], false],
+    ['unknown', [run(first, 'cancelled')], false],
+    ['behind', [run(first, 'success')], true],
+  ] as const)('refuses deleting main whatever the previous run (%s)', (_state, runs, behind) => {
+    if (behind) {
+      expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }).status).toBe(0);
+      repo.git('update-ref', 'refs/remotes/origin/main', first);
+    }
+    const before = remoteRef('refs/heads/main');
+    expectRefused(push(['origin', ':refs/heads/main'], withRuns([...runs])), 'HOOK005');
+    expect(remoteRef('refs/heads/main')).toBe(before);
+  });
 });

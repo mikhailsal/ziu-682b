@@ -1,11 +1,12 @@
 // npm run setup: the environment check and the one-time preparation (plan, section 11.3);
-// --no-browser skips the browser download (the setup test uses it). It runs
+// --no-browser skips the browser download (the setup test uses it), --hook-only only installs the
+// hook (npm run hooks:install). It runs
 // outside the sandbox (it writes core.hooksPath into .git/config): Node built-ins only.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { repoRoot, tryGit } from './lib/git.mjs';
+import { repoRoot, tryGit, useHostPath } from './lib/git.mjs';
 
 /** @typedef {{ item: string, ok: boolean, note: string, fatal?: boolean }} Line */
 
@@ -50,6 +51,10 @@ export function checkVersions(root) {
   const node = process.version;
   const sameMajor = parts(node)[0] === parts(wanted)[0];
   const npm = output('npm', ['--version']) ?? 'нет';
+  /** @type {unknown} */
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const { engines } = /** @type {{ engines: { npm: string } }} */ (manifest);
+  const npmMinimum = engines.npm.replace(/^>=\s*/, '');
   return [
     {
       item: 'Node.js',
@@ -59,8 +64,8 @@ export function checkVersions(root) {
     },
     {
       item: 'npm',
-      ok: npm !== 'нет' && atLeast(npm, '11.6.0'),
-      note: `${npm}, нужна 11.6.0 или новее`,
+      ok: npm !== 'нет' && atLeast(npm, npmMinimum),
+      note: `${npm}, нужна ${npmMinimum} или новее (engines в package.json)`,
       fatal: true,
     },
   ];
@@ -138,9 +143,13 @@ function installBrowser(root) {
 }
 
 function main() {
+  useHostPath();
   const root = repoRoot();
-  const lines = [...checkVersions(root), ...prepareWorkspace(root)];
-  if (!process.argv.includes('--no-browser')) lines.push(installBrowser(root));
+  const hookOnly = process.argv.includes('--hook-only');
+  const lines = hookOnly
+    ? prepareWorkspace(root).filter((line) => line.item === 'хук pre-push')
+    : [...checkVersions(root), ...prepareWorkspace(root)];
+  if (!hookOnly && !process.argv.includes('--no-browser')) lines.push(installBrowser(root));
   for (const line of lines) {
     process.stdout.write(`${line.ok ? 'ок ' : 'НЕТ'} ${line.item}: ${line.note}\n`);
   }

@@ -1,7 +1,9 @@
 // What a push carries, read from the pre-push hook's input, and the rules on its composition
 // (plan, section 11, item 3). Node built-ins only.
 
-export const ZERO = '0'.repeat(40);
+import { ZERO_REVISION as ZERO } from '../lib/git.mjs';
+
+export { ZERO };
 const MAIN = 'refs/heads/main';
 const TAG = /^refs\/tags\/(m[0-6]|mk)$/;
 

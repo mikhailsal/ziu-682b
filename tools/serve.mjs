@@ -3,6 +3,7 @@
 // exists. Usage: node tools/serve.mjs <port>. Node built-ins only.
 import { createReadStream, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { pipeline } from 'node:stream';
 import { extname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -79,7 +80,10 @@ export function createStaticServer(mounts = MOUNTS) {
     });
     stream.on('open', () => {
       response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
-      stream.pipe(response);
+      // pipeline closes the file when the browser drops the connection; pipe() would keep it open
+      pipeline(stream, response, (error) => {
+        if (error) response.destroy();
+      });
     });
   });
 }

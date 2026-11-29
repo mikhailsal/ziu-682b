@@ -71,6 +71,19 @@ describe('quote-check and close copies', () => {
     expect(found?.share).toBeGreaterThan(0.5);
   });
 
+  it('finds a copy whose share reaches the limit only in a window longer than the shortest', () => {
+    // six long words: every five-word window (the shortest over the limit) has one of three runs in
+    // the book, the whole six-word window two of four
+    const word = (k: number) => `кусок${String(k)}`.padEnd(60, 'ы');
+    const w = [0, 1, 2, 3, 4, 5].map(word);
+    const book = indexBook(
+      `\n===== s020-L =====\n${samplePage(7, 40)} ${w.slice(0, 3).join(' ')} разрыв ${w.slice(3).join(' ')} ${samplePage(8, 40)}\n`,
+    );
+    const note = normalize(w.join(' '));
+    expect(findQuote(book, note)).toBeNull();
+    expect(findSimilar(book, note)?.share).toBe(0.5);
+  });
+
   it('lets a retelling with the same words in another order through', () => {
     const words = normalize(PAGE).trim().split(' ').slice(20, 90);
     const shuffled = words.map((_, i) => words[(i * 7) % words.length] ?? '').join(' ');
@@ -100,6 +113,12 @@ describe('quote-check and unrelated notes', () => {
       const found = checkCommits(repo.dir, [notes]);
       expect(found?.map((problem) => problem.place)).toEqual([
         `${notes.slice(0, 12)} research/notes.md`,
+      ]);
+      // a copy saved as UTF-16 would normalise to unrelated text: it is refused instead
+      const wide = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(copied, 'utf16le')]);
+      const utf16 = repo.write('docs/wide.md', wide).commit('wide');
+      expect(checkCommits(repo.dir, [utf16])?.map((problem) => problem.problem)).toEqual([
+        'текст не в UTF-8 (или с нулевыми байтами): сверить его с книгой нельзя.',
       ]);
     } finally {
       repo.cleanup();

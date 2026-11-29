@@ -4,14 +4,19 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PRIVATE } from './repo/rules.mjs';
 
 const SCRIPT = join(import.meta.dirname, 'sandbox.sh');
-// at the root and deeper: .gitignore keeps these names out at any depth
-const HIDDEN_DIRS = [
-  ...['research/raw', 'research/vendor-tools', 'ref-photo', '.gstack'],
-  ...['sub/research/raw', 'docs/ref-photo', 'docs/.gstack'],
-];
-const HIDDEN_FILES = ['PLAN.md', '.env.local', 'docs/sub/.env.production', 'notes/PLAN.md'];
+// every private path of tools/repo/rules.mjs, at the root and deeper: .gitignore keeps these names
+// out at any depth, so a path added there is tested here without a second list
+const PRIVATE_DIRS = PRIVATE.filter((entry) => entry.endsWith('/')).map((entry) =>
+  entry.slice(0, -1),
+);
+const PRIVATE_FILES = PRIVATE.filter((entry) => !entry.endsWith('/')).map((entry) =>
+  entry.replace('*', '.local'),
+);
+const HIDDEN_DIRS = [...PRIVATE_DIRS, ...PRIVATE_DIRS.map((dir) => `docs/sub/${dir}`)];
+const HIDDEN_FILES = [...PRIVATE_FILES, ...PRIVATE_FILES.map((file) => `notes/${file}`)];
 
 function bwrapWorks(): boolean {
   const probe = spawnSync('bwrap', ['--ro-bind', '/', '/', 'true'], { stdio: 'ignore' });
@@ -96,10 +101,10 @@ describe('sandbox.sh without a command or without bwrap', () => {
   });
 });
 
-describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
-  const inside = (script: string, extra: string[] = []): Result =>
-    run(project, [...extra, 'bash', '-c', script], { ...process.env, GH_TOKEN: 'sentinel-token' });
+const inside = (script: string, extra: string[] = []): Result =>
+  run(project, [...extra, 'bash', '-c', script], { ...process.env, GH_TOKEN: 'sentinel-token' });
 
+describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
   it.each([[[]], [['--net']]])('hides the private paths (mode %j)', (mode: string[]) => {
     for (const hidden of HIDDEN_DIRS) {
       const result = inside(`cat ${hidden}/secret.txt`, mode);
@@ -141,10 +146,18 @@ describe.skipIf(!bwrapWorks())('sandbox.sh isolation', () => {
   it('passes no secrets through the environment', () => {
     expect(inside('printf %s "${GH_TOKEN:-}"').stdout).toBe('');
   });
+});
 
+describe.skipIf(!bwrapWorks())('sandbox.sh, git and the network', () => {
   it('keeps .git read-only and the project writable', () => {
     expect(inside('touch .git/probe').status).not.toBe(0);
     expect(inside('touch probe && rm probe').status).toBe(0);
+  });
+
+  it('shows no git history to dependency code that has the network', () => {
+    // a stash or an amended commit can still hold a private file in the object store
+    expect(inside('ls -A .git').stdout).toContain('HEAD');
+    expect(inside('ls -A .git', ['--net']).stdout).toBe('');
   });
 
   it('has no network in checks mode', () => {

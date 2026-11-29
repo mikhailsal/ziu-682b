@@ -1,11 +1,11 @@
 // Self-check of npm run lint:repo (plan, section 12.6): each kind of violation is made in a
 // throwaway repository, and the check must fail with the message code and the file name.
 import { createHash } from 'node:crypto';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FORBIDDEN, findEmail } from './repo/rules.mjs';
-import { PROJECT, TempRepo } from './testing/temp-repo';
+import { FORBIDDEN, findEmail, findSensitive } from './repo/rules.mjs';
+import { NOREPLY_EMAIL, PROJECT, TempRepo } from './testing/temp-repo';
 
 const TOOL = 'tools/check-repo.mjs';
 const SHA = 'a'.repeat(40);
@@ -139,6 +139,19 @@ describe('what files and commits contain', () => {
   });
 
   it.each([
+    ['C:', 'Users', 'someone'].join('\\'),
+    ['C:', 'Users', 'someone', 'x'].join('/'),
+    ['', 'home', 'Иван', 'file'].join('/'),
+    `file://${['', 'Users', 'someone'].join('/')}`,
+  ])('finds the home path %s', (path) => {
+    expect(findSensitive(`see ${path}\n`).map((found) => found.code)).toEqual(['REPO002']);
+  });
+
+  it('lets a bare /Users/ directory in a URL through', () => {
+    expect(findSensitive('https://example.org/Users/list\n')).toEqual([]);
+  });
+
+  it.each([
     ['GitHub', GITHUB_TOKEN],
     ['Anthropic', ['sk', 'ant', 'api03', 'A'.repeat(24)].join('-')],
     ['Google', ['AI', 'za', 'B'.repeat(35)].join('')],
@@ -160,6 +173,10 @@ describe('e-mail addresses', () => {
     const other = repo();
     const commit = other.write('docs/b.md', 'x\n').commit(`from ${address}`);
     expectFailure(other.run([TOOL]), 'REPO014', commit.slice(0, 12));
+  });
+
+  it('finds an address under an internationalised domain', () => {
+    expect(findEmail(`write to ${['someone', 'xn--80a.xn--p1ai'].join('@')}`)).not.toBeNull();
   });
 
   it('scans a long text full of @ in linear time', () => {
@@ -246,6 +263,51 @@ describe('commit addresses and settings', () => {
     const made = repo();
     made.write('.npmrc', text).commit('npmrc');
     expectFailure(made.run([TOOL]), 'REPO007', '.npmrc');
+  });
+
+  it('fails a second lock file and a lock file in the old format', () => {
+    const shrink = repo();
+    shrink.write('npm-shrinkwrap.json', '{"lockfileVersion":3,"packages":{}}\n').commit('shrink');
+    expectFailure(shrink.run([TOOL]), 'REPO016', 'npm-shrinkwrap.json');
+    const legacy = repo();
+    const old = { lockfileVersion: 1, dependencies: { x: { resolved: 'git+ssh://host/x.git' } } };
+    legacy.write('package-lock.json', JSON.stringify(old)).commit('old lock');
+    expectFailure(legacy.run([TOOL]), 'REPO016', 'package-lock.json');
+  });
+
+  it('checks the name a link points to, not the bytes behind it', () => {
+    const made = repo();
+    symlinkSync(HOME_PATH, join(made.dir, 'docs-link'));
+    const commit = made.commit('link', {}, ['docs-link']);
+    // the working tree alone: the commit scan reads the link's blob anyway
+    expectFailure(made.run([TOOL], { CHECK_BASE: commit }), 'REPO002', 'docs-link');
+  });
+
+  it('fails an address in the commit headers, such as the tagger of a merged tag', () => {
+    const made = repo();
+    const tree = made.git('rev-parse', 'HEAD^{tree}').trim();
+    const parent = made.git('rev-parse', 'HEAD').trim();
+    const who = `Tester <${NOREPLY_EMAIL}> 1700000000 +0000`;
+    const raw = [
+      `tree ${tree}`,
+      `parent ${parent}`,
+      `author ${who}`,
+      `committer ${who}`,
+      `mergetag object ${parent}`,
+      ' type commit',
+      ' tag v1',
+      ` tagger Tagger <${ADDRESS}> 1700000000 +0000`,
+      ' ',
+      ' signed tag',
+      '',
+      'merge',
+      '',
+    ].join('\n');
+    const file = join(made.dir, '.git', 'raw-commit');
+    writeFileSync(file, raw);
+    const commit = made.git('hash-object', '-t', 'commit', '-w', file).trim();
+    made.git('reset', '-q', '--hard', commit);
+    expectFailure(made.run([TOOL]), 'REPO014', commit.slice(0, 12));
   });
 
   it('fails a YAML file outside .github/workflows/', () => {
@@ -351,6 +413,32 @@ const CI_CASES: [string, (text: string) => string][] = [
       t.replace('          fetch-depth: 0\n', '          fetch-depth: 0\n          ref: old\n'),
   ],
   ['a shallow checkout', (t) => t.replace('fetch-depth: 0', 'fetch-depth: 1')],
+  ['a checkout without fetch-depth', (t) => t.replace('          fetch-depth: 0\n', '')],
+  ['an artifact without retention-days', (t) => t.replace('          retention-days: 7\n', '')],
+  ['an artifact kept zero days', (t) => t.replace('retention-days: 7', 'retention-days: 0')],
+  [
+    'an expression written with a YAML escape',
+    (t) =>
+      t.replace(
+        'path: test-results/',
+        'path: test-results/\n          name: "\\x24{{ github.run_id }}"',
+      ),
+  ],
+  ['no jobs at all', (t) => `${t.slice(0, t.indexOf('jobs:'))}jobs: {}\n`],
+  ['a job without timeout-minutes', (t) => t.replace('    timeout-minutes: 30\n', '')],
+  [
+    'an action without its version comment',
+    (t) =>
+      t.replace(' # v6.0.0\n        with:\n          fetch', '\n        with:\n          fetch'),
+  ],
+  [
+    'an unknown action input',
+    (t) =>
+      t.replace(
+        'node-version-file: .nvmrc',
+        'node-version-file: .nvmrc\n          always-auth: true',
+      ),
+  ],
   ['an artifact of another path', (t) => t.replace('path: test-results/', 'path: .')],
   ['npm run fix before the check', (t) => t.replace('run: npm run setup', 'run: npm run fix')],
   [

@@ -37,7 +37,8 @@ const WITH_RULES = {
   'actions/upload-artifact': {
     name: anyString,
     path: (value) => value === 'test-results/',
-    'retention-days': (value) => typeof value === 'number' && value <= 7,
+    'retention-days': (value) =>
+      Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 7,
     'if-no-files-found': (value) => value === 'ignore' || value === 'error' || value === 'warn',
   },
 };
@@ -72,6 +73,7 @@ export function checkWorkflow(text) {
     ...checkPermissions(workflow.permissions),
     ...checkJobs(workflow.jobs, text),
     ...checkExpressions(text),
+    ...checkDecoded(doc),
     ...(text.includes('secrets.') ? ['файл обращается к secrets.'] : []),
   ];
 }
@@ -110,7 +112,7 @@ function checkPermissions(permissions) {
  * @param {string} text
  */
 function checkJobs(jobs, text) {
-  if (!isRecord(jobs)) return ['в файле нет заданий'];
+  if (!isRecord(jobs) || Object.keys(jobs).length === 0) return ['в файле нет заданий'];
   /** @type {string[]} */
   const problems = [];
   for (const [name, raw] of Object.entries(/** @type {Record<string, unknown>} */ (jobs))) {
@@ -165,6 +167,12 @@ function checkStep(step, text) {
     if (action === 'actions/checkout' && settings['persist-credentials'] !== false) {
       problems.push('получение кода без persist-credentials: false сохраняет учётные данные');
     }
+    // without the whole history CHECK_BASE is not in the clone and the check cannot start
+    if (action === 'actions/checkout' && settings['fetch-depth'] !== 0)
+      problems.push('получение кода без fetch-depth: 0 берёт неполную историю');
+    // without it the repository's default keeps the traces longer than seven days
+    if (action === 'actions/upload-artifact' && !('retention-days' in settings))
+      problems.push('у сохранения трасс нет retention-days от 1 до 7');
     const rules = WITH_RULES[action] ?? {};
     for (const [key, value] of Object.entries(settings)) {
       const allowed = rules[key];
@@ -203,5 +211,32 @@ function checkExpressions(text) {
       'выражений больше двух: ревизия до отправки для CHECK_BASE и одно условие failure()',
     );
   }
+  return problems;
+}
+
+/**
+ * Every key and string of the parsed file. GitHub evaluates the decoded value, so an expression
+ * written with YAML escapes (\x24{{ ... }}) is found here and not in the raw text.
+ * @param {unknown} node
+ * @returns {string[]}
+ */
+function strings(node) {
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap(strings);
+  if (!isRecord(node)) return [];
+  return Object.entries(node).flatMap(([key, value]) => [key, ...strings(value)]);
+}
+
+/** @param {unknown} doc */
+function checkDecoded(doc) {
+  const decoded = strings(doc);
+  const expressions = decoded.flatMap((value) => value.match(/\$\{\{[\s\S]*?\}\}/g) ?? []);
+  const other = expressions.filter(
+    (expression) => expression !== CHECK_BASE_EXPRESSION && expression !== '${{ failure() }}',
+  );
+  /** @type {string[]} */
+  const problems = other.map((expression) => `выражение ${expression} в раскодированном значении`);
+  if (decoded.some((value) => value.includes('secrets')))
+    problems.push('раскодированное значение обращается к secrets');
   return problems;
 }

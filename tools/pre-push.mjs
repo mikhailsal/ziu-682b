@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ciStatus } from './ci-status.mjs';
 import { ZERO, classify, hookProblem, parseUpdates } from './hook/updates.mjs';
-import { changedFiles, git, repoRoot, tryGit } from './lib/git.mjs';
+import { changedFiles, git, repoRoot, tryGit, useHostPath } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 import { isProse } from './repo/rules.mjs';
 import { REVIEW_READ, checkReview } from './review-gate.mjs';
@@ -313,6 +313,7 @@ export async function prePush(remoteName, input) {
   );
 }
 
+useHostPath();
 const problem = await prePush(process.argv[2] ?? '', readFileSync(0, 'utf8'));
 if (problem !== null) {
   process.stderr.write(formatProblem(problem) + '\n');

@@ -2,10 +2,38 @@
 import { isUtf8 } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CheckError } from './report.mjs';
 
 export const ZERO_REVISION = '0'.repeat(40);
+
+/**
+ * PATH without the directories npm run puts in front (node_modules/.bin, node-gyp-bin) and without
+ * any directory of the repository or relative entry. Dependency code in the sandbox can write there, so a tool that
+ * runs on the host must not start a git, gh or npm it finds there (CLAUDE.md, «Песочница»).
+ * @param {string} path
+ * @param {string} root
+ */
+export function hostPath(path, root) {
+  const inside = (/** @type {string} */ dir) => {
+    const rel = relative(root, resolve(dir));
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+  return path
+    .split(delimiter)
+    .filter(
+      (dir) =>
+        isAbsolute(dir) && !inside(dir) && !/[\\/](node_modules|node-gyp-bin)([\\/]|$)/.test(dir),
+    )
+    .join(delimiter);
+}
+
+/** Applies hostPath to this process: the first call of every tool that runs outside the sandbox. */
+export function useHostPath() {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  process.env.PATH = hostPath(process.env.PATH ?? '', root);
+}
 /** Files kept away from the size and language rules: the lock file is written by npm. */
 const EXEMPT = ['package-lock.json'];
 
@@ -220,15 +248,17 @@ export function trackedFiles(root) {
  * @returns {string[]}
  */
 export function filesUnderRules(root) {
-  return git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root)
+  const paths = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root)
     .split('\0')
-    .filter((path) => path !== '' && existsSync(join(root, path)) && !EXEMPT.includes(path))
-    .filter((path, index, all) => all.indexOf(path) === index);
+    .filter((path) => path !== '' && existsSync(join(root, path)) && !EXEMPT.includes(path));
+  return [...new Set(paths)];
 }
 
 /**
  * @typedef {{ authorName: string, authorEmail: string, committerName: string,
- *   committerEmail: string, message: string }} CommitInfo
+ *   committerEmail: string, message: string, headers: string }} CommitInfo
+ * headers: the commit object's other header lines (mergetag with an embedded tag and its tagger,
+ * encoding, signatures), which a push publishes as well
  */
 
 /**
@@ -240,5 +270,11 @@ export function commitInfo(root, commit) {
   const out = git(['show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', commit], root);
   const [authorName = '', authorEmail = '', committerName = '', committerEmail = '', message = ''] =
     out.split('\0');
-  return { authorName, authorEmail, committerName, committerEmail, message };
+  const raw = git(['cat-file', 'commit', commit], root);
+  const end = raw.indexOf('\n\n');
+  const headers = (end === -1 ? raw : raw.slice(0, end))
+    .split('\n')
+    .filter((line) => !/^(tree|parent|author|committer) /.test(line))
+    .join('\n');
+  return { authorName, authorEmail, committerName, committerEmail, message, headers };
 }

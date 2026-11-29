@@ -65,6 +65,19 @@ describe('dist-check', () => {
     expect(codes()).toEqual(['DIST002 dist/assets/index-a1.js']);
   });
 
+  it('refuses a home path, a key or an address in the built code', () => {
+    // built from parts so that this file itself holds no such string
+    const samples = [
+      ['', 'home', 'someone', 'x'].join('/'),
+      ['ghp', 'A'.repeat(36)].join('_'),
+      ['someone', 'mail.test'].join('@'),
+    ];
+    for (const sample of samples) {
+      put('assets/index-a1.js', `console.log(${JSON.stringify(sample)});`);
+      expect(codes(), sample).toEqual(['DIST007 dist/assets/index-a1.js']);
+    }
+  });
+
   it('refuses compressed code over the budget', () => {
     put('assets/index-a1.js', randomBytes(CODE_LIMIT + 1024).toString('base64'));
     expect(codes()).toEqual(['DIST005 dist/']);

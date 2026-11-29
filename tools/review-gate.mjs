@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { tryGit } from './lib/git.mjs';
+import { ZERO_REVISION, tryGit, useHostPath } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 
 /** Home from the user database, not from HOME: the reader cannot be swapped through the environment. */
@@ -142,7 +142,7 @@ export function judgeRecord(record, query) {
   if (typeof commit !== 'string' || !SHA.test(commit)) {
     return 'в записи нет полной ревизии commit_full.' + versionNote();
   }
-  const zero = /^0{40}$/.test(query.remoteSha);
+  const zero = query.remoteSha === ZERO_REVISION;
   const afterRemote =
     zero || (commit !== query.remoteSha && isAncestor(query.cwd, query.remoteSha, commit));
   if (!afterRemote || !isAncestor(query.cwd, commit, query.pushedSha)) {
@@ -195,9 +195,10 @@ export function checkReview(query) {
 }
 
 function main() {
+  useHostPath();
   const cwd = process.cwd();
   const remoteSha =
-    tryGit(['rev-parse', '--verify', '--quiet', 'origin/main'], cwd)?.trim() ?? '0'.repeat(40);
+    tryGit(['rev-parse', '--verify', '--quiet', 'origin/main'], cwd)?.trim() ?? ZERO_REVISION;
   const pushedSha = tryGit(['rev-parse', 'HEAD'], cwd)?.trim() ?? '';
   const problem = checkReview({ command: [REVIEW_READ], cwd, remoteSha, pushedSha });
   if (problem === null) {

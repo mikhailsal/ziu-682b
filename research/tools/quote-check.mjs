@@ -1,11 +1,12 @@
 // Excerpts from the book in the project's texts (plan, section 11, «Открытый репозиторий»; owner's
 // decision D2 of the second review: every *.md and src/data/, close copies too): for every given
 // commit, the texts it adds or changes are compared with the book's recognised text. A common
-// stretch longer than 300 characters, or the shortest window of words longer than that whose
-// three-word runs are mostly in the book (a copy through recognition errors), fails with REPO013. Without a usable recognised
+// stretch longer than 300 characters, or a window of words longer than that whose three-word runs
+// are mostly in the book (a copy through recognition errors), fails with REPO013. Without a usable recognised
 // text (anywhere but the owner's machine) the comparison is skipped and says so (owner's decision
 // D3 of the second review: the plan's behaviour, the hook does not stop).
 // Usage: node research/tools/quote-check.mjs <commit>... Node built-ins only.
+import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -89,10 +90,10 @@ function tripleAt(words, k) {
 }
 
 /**
- * A copy with recognition errors: from some word of the note, the shortest run of words longer than
- * LIMIT where at least SHARE of its three-word runs occur in the book (the window SHARE is
- * calibrated on). One wrong letter spoils only the three runs through its
- * word, so a copied paragraph keeps most of them; a retelling in other words keeps few.
+ * A copy with recognition errors: a run of words longer than LIMIT (and up to twice that) where at
+ * least SHARE of its three-word runs occur in the book; SHARE is calibrated on the shortest such
+ * windows. One wrong letter spoils only the three runs through its word, so a copied paragraph
+ * keeps most of them; a retelling in other words keeps few.
  * @param {ReturnType<typeof indexBook>} book
  * @param {string} text the note, already normalised
  * @returns {{ page: string, length: number, share: number, excerpt: string } | null}
@@ -114,8 +115,12 @@ export function findSimilar(book, text) {
     j = Math.max(j, i + 3);
     while (j <= words.length && span(i, j) <= LIMIT) j += 1;
     if (j > words.length) break;
-    const share = ((found[j - 2] ?? 0) - (found[i] ?? 0)) / (j - 2 - i);
-    if (share >= SHARE && (best === null || share > best.share)) best = { i, j, share };
+    // windows up to twice the shortest: a longer one is made of such windows and scores no more
+    // than the best of them, while a short one can miss the share by a single run
+    for (let end = j; end <= words.length && (end === j || span(i, end) <= 2 * LIMIT); end += 1) {
+      const share = ((found[end - 2] ?? 0) - (found[i] ?? 0)) / (end - 2 - i);
+      if (share >= SHARE && (best === null || share > best.share)) best = { i, j: end, share };
+    }
   }
   if (best === null) return null;
   let hit = best.i;
@@ -196,7 +201,19 @@ export function checkCommits(root, commits) {
   for (const commit of commits) {
     for (const entry of changedEntries(root, commit)) {
       if (!isProse(entry.path)) continue;
-      const text = normalize(readObject(root, entry.oid).toString('utf8'));
+      const bytes = readObject(root, entry.oid);
+      // another encoding (UTF-16) would be compared as unrelated text: such a text is refused
+      if (!isUtf8(bytes) || bytes.includes(0)) {
+        problems.push({
+          code: 'REPO013',
+          place: `${commit.slice(0, 12)} ${entry.path}`,
+          problem: 'текст не в UTF-8 (или с нулевыми байтами): сверить его с книгой нельзя.',
+          fix: 'сохраните текст в UTF-8 и соберите коммит заново, пока он не отправлен.',
+          repeat: `node research/tools/quote-check.mjs ${commit.slice(0, 12)}`,
+        });
+        continue;
+      }
+      const text = normalize(bytes.toString('utf8'));
       const exact = findQuote(book, text);
       const close = exact === null ? findSimilar(book, text) : null;
       if (exact === null && close === null) continue;

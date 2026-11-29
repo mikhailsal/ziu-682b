@@ -4,13 +4,17 @@
 # A repeated run checks the copy against research/manifest.json and redoes only what is missing.
 # A page whose recognised text is empty names its file, and the exit code is non-zero.
 set -euo pipefail
-# --page <tesseract dir> <image> <base>: one page, run in parallel by the main pass below
+# --page <tesseract dir> <image> <base>: one page, run in parallel by the main pass below. The text
+# is written apart (ocr-part/, a name of this process) and moved in whole: a second run at the same
+# time neither writes into it nor sees half of it
 if [[ "${1:-}" == --page && $# -eq 4 ]]; then
-  if "$2/usr/bin/tesseract" "$3" "$4.part" -l rus --psm 3 > /dev/null 2>&1 && [[ -s "$4.part.txt" ]]; then
-    mv "$4.part.txt" "$4.txt"
+  part="${4%/*}/../ocr-part/${4##*/}.$$"
+  mkdir -p "${part%/*}"
+  if "$2/usr/bin/tesseract" "$3" "${part}" -l rus --psm 3 > /dev/null 2>&1 && [[ -s "${part}.txt" ]]; then
+    mv "${part}.txt" "$4.txt"
     exit 0
   fi
-  rm -f "$4.part.txt"
+  rm -f "${part}.txt"
   echo "RES004 $3: распознанный текст пуст или tesseract упал" >&2
   exit 1
 fi

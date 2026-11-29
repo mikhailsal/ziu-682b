@@ -2,7 +2,7 @@
 # Runs dependency code in the checks sandbox (bubblewrap): tools/sandbox.sh [--net] [--required]
 # [--] <command> [args...]. --net: network on (npm ci, dev server, browser install); --required: no
 # run without bwrap (the hook passes it). Inside: an empty home except Node, the npm cache and the
-# browsers; .git, the hook and this script read-only; private paths at any depth and /run hidden.
+# browsers; .git read-only (empty with --net), the hook and this script too; private paths, /run hidden.
 set -euo pipefail
 : "${HOME:?ENV011 tools/sandbox.sh: HOME не задан}"
 
@@ -44,15 +44,15 @@ if [[ "${HOME}/" == "${node_prefix%/}/"* ]]; then
   exit 1
 fi
 git_common="$(git -C "${root}" rev-parse --path-format=absolute --git-common-dir)"
-mode=checks cache=--ro-bind
-if [[ "${net}" = 1 ]]; then mode=net cache=--bind; fi
+mode=checks cache=--ro-bind git_mount=(--ro-bind "${git_common}" "${git_common}")
+if [[ "${net}" = 1 ]]; then mode=net cache=--bind git_mount=(--tmpfs "${git_common}"); fi
 mkdir -p "${HOME}/.npm" "${HOME}/.cache/ms-playwright"
 
 args=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm --tmpfs /run
   --tmpfs "${HOME}" --ro-bind "${node_prefix}" "${node_prefix}"
   "${cache}" "${HOME}/.npm" "${HOME}/.npm"
   "${cache}" "${HOME}/.cache/ms-playwright" "${HOME}/.cache/ms-playwright"
-  --bind "${root}" "${root}" --ro-bind "${git_common}" "${git_common}"
+  --bind "${root}" "${root}" "${git_mount[@]}"
   --ro-bind-try "${root}/.githooks" "${root}/.githooks" --ro-bind "${root}/tools/sandbox.sh" "${root}/tools/sandbox.sh")
 # the private paths of .gitignore (tools/repo/rules.mjs): a directory becomes empty, a file /dev/null
 found="$(mktemp)"

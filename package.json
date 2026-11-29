@@ -9,7 +9,7 @@
     "npm": ">=11.6.0"
   },
   "scripts": {
-    "setup": "node tools/setup.mjs",
+    "setup": "\"$npm_node_execpath\" tools/setup.mjs",
     "dev": "vite",
     "build": "vite build",
     "build:test": "vite build --mode test",
@@ -29,9 +29,9 @@
     "test": "vitest run",
     "e2e": "vite build --mode test --logLevel warn && playwright test --project=e2e --project=e2e-webkit",
     "smoke:dist": "node tools/dist-check.mjs && playwright test --project=smoke",
-    "hooks:install": "git config core.hooksPath .githooks && echo \"Хук pre-push установлен (core.hooksPath=.githooks).\"",
-    "ci:status": "node tools/ci-status.mjs",
-    "review:status": "node tools/review-gate.mjs"
+    "hooks:install": "\"$npm_node_execpath\" tools/setup.mjs --hook-only",
+    "ci:status": "\"$npm_node_execpath\" tools/ci-status.mjs",
+    "review:status": "\"$npm_node_execpath\" tools/review-gate.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

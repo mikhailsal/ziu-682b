@@ -1,14 +1,23 @@
 // What may not enter the public repository (plan, section 11, «Открытый репозиторий»). The
 // forbidden list is written once, here; a test requires every line of it in .gitignore.
 
-/** Paths that stay on the owner's machine: a directory ends with a slash, `.env*` is a prefix. */
-export const FORBIDDEN = [
+/**
+ * Private paths: they stay on the owner's machine, and tools/sandbox.sh hides them from dependency
+ * code (tools/sandbox.test.ts takes its cases from this list). A directory ends with a slash,
+ * `.env*` is a prefix.
+ */
+export const PRIVATE = [
   'PLAN.md',
   'research/raw/',
   'research/vendor-tools/',
   'ref-photo/',
   '.gstack/',
   '.env*',
+];
+
+/** Paths that never enter the repository: the private ones and what the tools build. */
+export const FORBIDDEN = [
+  ...PRIVATE,
   'node_modules/',
   'dist/',
   'dist-test/',
@@ -31,18 +40,17 @@ export function forbiddenEntry(path) {
   });
 }
 
+const NAME = String.raw`[\p{L}\p{N}._-]+`;
+const BARE_END = `(?=$|[\\s"'\`)\\]>,;:])`;
 /**
- * Absolute paths of a home directory, also with doubled backslashes and after file://; a bare home
- * directory without a trailing slash counts too, unless it is part of a longer path such as a URL.
+ * Absolute paths of a home directory, also with doubled backslashes, forward slashes on Windows and
+ * after file://; the account name may be in any alphabet. A bare home directory (no slash after the
+ * name) counts unless it continues a longer path such as a URL.
  */
-const NAME = '[A-Za-z0-9._-]+';
-const BARE_END = String.raw`(?=$|[\s"'\`)\]>,;:])`;
 export const HOME_PATTERNS = [
-  new RegExp(`/home/${NAME}/`),
-  new RegExp(`/Users/${NAME}/`),
-  new RegExp(`[A-Za-z]:(\\\\{1,2})Users\\1${NAME}\\1`),
-  new RegExp(`(?<![\\w.-])/home/${NAME}${BARE_END}`, 'm'),
-  new RegExp(`(?<![\\w.-])/Users/${NAME}${BARE_END}`, 'm'),
+  new RegExp(`/(?:home|Users)/${NAME}/`, 'mu'),
+  new RegExp(`(?<![\\w.-])/(?:home|Users)/${NAME}${BARE_END}`, 'mu'),
+  new RegExp(String.raw`[A-Za-z]:(\\{1,2}|/)Users\1${NAME}(?:\1|${BARE_END})`, 'mu'),
 ];
 
 /** Strings shaped like access keys. */
@@ -68,6 +76,8 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 export function isProse(path) {
   return path.endsWith('.md') || path.startsWith('src/data/');
 }
+
+/** GitHub's hidden addresses, the only ones a commit may carry. */
 export const NOREPLY = /@users\.noreply\.github\.com$/;
 
 /**
@@ -81,7 +91,9 @@ export const CI_SKIP =
 export const EXECUTABLE = ['.githooks', 'tools/sandbox.sh'];
 
 // a whole address, checked after the bounded scan around one at sign
-const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+// the last label: letters, or an internationalised domain in its ASCII form (xn--p1ai)
+const EMAIL =
+  /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]+)$/;
 const LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
 const DOMAIN_CHAR = /[A-Za-z0-9.-]/;
 /**
@@ -129,11 +141,9 @@ export const MEDIA_ORIGINS = new Set(['создано в проекте', 'сн�
 export function findSensitive(text) {
   /** @type {{ code: string, text: string }[]} */
   const found = [];
-  for (const pattern of HOME_PATTERNS) {
-    const match = pattern.exec(text);
-    if (match)
-      found.push({ code: 'REPO002', text: `абсолютный путь домашнего каталога «${match[0]}»` });
-  }
+  const home = HOME_PATTERNS.map((pattern) => pattern.exec(text)).find((match) => match !== null);
+  if (home !== undefined)
+    found.push({ code: 'REPO002', text: `абсолютный путь домашнего каталога «${home[0]}»` });
   for (const { name, pattern } of KEY_PATTERNS) {
     if (pattern.test(text)) found.push({ code: 'REPO003', text: `строка вида «${name}»` });
   }

@@ -50,10 +50,11 @@ describe('ci:status outcomes', () => {
   it('reports red for a failed or timed-out run', async () => {
     expect((await status([run(SHA, 'failure')])).outcome).toBe('red');
     expect((await status([run(SHA, 'timed_out')])).outcome).toBe('red');
+    expect((await status([run(SHA, 'startup_failure')])).outcome).toBe('red');
   });
 
-  it('reports unknown with the rerun command for a cancelled or skipped run', async () => {
-    for (const conclusion of ['cancelled', 'skipped']) {
+  it('reports unknown with the rerun command for a run that did not finish its checks', async () => {
+    for (const conclusion of ['cancelled', 'skipped', 'action_required', 'stale', 'neutral']) {
       const result = await status([run(SHA, conclusion)]);
       expect(result.outcome).toBe('unknown');
       expect(result.detail).toContain('gh run rerun');
@@ -153,6 +154,23 @@ describe('the repository behind origin', () => {
     const repo = new TempRepo();
     try {
       repo.git('remote', 'add', 'origin', url);
+      expect(originRepo(repo.dir)).toBe(expected);
+    } finally {
+      repo.cleanup();
+    }
+  });
+});
+
+describe('an origin address rewritten by url.*.insteadOf', () => {
+  it.each([
+    ['https://github.com/other/fork.git', 'other/fork'],
+    ['https://gitlab.com/someone/ziu-682b.git', null],
+    ['/srv/git/mirror.git', 'someone/ziu-682b'],
+  ])('reads CI where the push goes: %s', (target, expected) => {
+    const repo = new TempRepo();
+    try {
+      repo.git('remote', 'add', 'origin', GITHUB);
+      repo.git('config', `url.${target}.insteadOf`, GITHUB);
       expect(originRepo(repo.dir)).toBe(expected);
     } finally {
       repo.cleanup();

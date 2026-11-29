@@ -3,12 +3,16 @@
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { tryGit } from './lib/git.mjs';
+import { tryGit, useHostPath } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 
 export const EXIT = { success: 0, red: 1, unknown: 2, behind: 3 };
-/** Conclusions of a run that stopped before its checks did: no result either way. */
-const NOT_RUN = new Set(['cancelled', 'skipped']);
+/**
+ * Conclusions that mean the checks failed. Any other one but success (cancelled, skipped,
+ * action_required, stale, neutral, a new one) checked nothing to the end: unknown until a rerun
+ * (owner's decision D5 of the third review).
+ */
+const RED = new Set(['failure', 'timed_out', 'startup_failure']);
 const WORKFLOW = 'ci.yml';
 const GH_TIMEOUT_MS = 60_000;
 
@@ -19,18 +23,27 @@ const GITHUB_URL = [
   /^git@github\.com:([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
 ];
 
-/**
- * owner/name of the GitHub repository origin names, or null for another kind of address (then the
- * outcome is unknown: gh is never left to pick a repository on its own).
- * @param {string} cwd
- */
-export function originRepo(cwd) {
-  const url = tryGit(['config', '--get', 'remote.origin.url'], cwd)?.trim() ?? '';
+/** @param {string} url @returns {string | null} owner/name of a GitHub address */
+function githubRepo(url) {
   for (const pattern of GITHUB_URL) {
     const found = pattern.exec(url)?.[1];
     if (found !== undefined) return found;
   }
   return null;
+}
+
+/**
+ * owner/name of the GitHub repository a push to origin reaches, or null for another kind of address
+ * (then the outcome is unknown: gh is never left to pick a repository on its own). The push goes to
+ * the address after url.*.insteadOf, so CI is read there; a rewrite to a local path (a mirror, the
+ * hook tests' bare repository) reaches no public repository and keeps the configured one.
+ * @param {string} cwd
+ */
+export function originRepo(cwd) {
+  const configured = tryGit(['config', '--get', 'remote.origin.url'], cwd)?.trim() ?? '';
+  const effective = tryGit(['remote', 'get-url', '--push', 'origin'], cwd)?.trim() ?? '';
+  const local = effective.startsWith('/') || effective.startsWith('file://');
+  return local ? githubRepo(configured) : githubRepo(effective);
 }
 
 /**
@@ -115,9 +128,7 @@ export async function ciStatus(options) {
       const { conclusion, databaseId } = found.run;
       const detail = `прогон ${String(databaseId)}, попытка ${String(found.run.attempt)}: ${conclusion}`;
       if (conclusion === 'success') return { outcome: 'success', detail, run: found.run };
-      // a cancelled or skipped run checked nothing: its result is unknown until a rerun (owner's
-      // decision D5 of the third review)
-      if (NOT_RUN.has(conclusion)) {
+      if (!RED.has(conclusion)) {
         return {
           outcome: 'unknown',
           detail: `${detail}, проверки не прошли до конца; перезапуск: gh run rerun ${String(databaseId)}`,
@@ -161,6 +172,7 @@ function report(outcome, detail) {
 }
 
 async function main() {
+  useHostPath();
   const cwd = process.cwd();
   let revision = process.argv[2];
   if (revision === undefined) {

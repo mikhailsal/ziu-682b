@@ -48,6 +48,8 @@ function isShell(path) {
 export function inScope(path) {
   if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return true;
   if (path.startsWith('.githooks/')) return true;
+  // everything in tests/ is a test file (CLAUDE.md), its text fixtures too
+  if (path.startsWith('tests/') && COVERED_EXTENSIONS.has(extname(path))) return true;
   // a source file anywhere in the repository: a new directory does not slip past the limits
   return SOURCE_EXTENSIONS.has(extname(path));
 }
@@ -278,11 +280,11 @@ async function main() {
   for (const commit of commits) {
     const where = `коммит ${commit.slice(0, 12)}`;
     // against every parent: a merge may not bring back a larger number from a side branch
-    const list = allowlistAt(root, commit);
+    const committed = allowlistAt(root, commit);
     const before = parents(root, commit);
     // a root commit is compared with an empty list, so its entries are new ones
     for (const parent of before.length === 0 ? [null] : before)
-      problems.push(...compareAllowlists(list, allowlistAt(root, parent), where));
+      problems.push(...compareAllowlists(committed, allowlistAt(root, parent), where));
   }
   const head = tryGit(['rev-parse', '--verify', '--quiet', 'HEAD'], root) === null ? null : 'HEAD';
   problems.push(...compareAllowlists(list, allowlistAt(root, head), 'рабочий каталог'));

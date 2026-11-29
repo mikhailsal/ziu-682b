@@ -86,6 +86,7 @@ describe('npm run check', () => {
 describe('npm run setup', () => {
   it('passes on a branch named main and prints the rename command', () => {
     copyFileSync(join(PROJECT, '.nvmrc'), join(repo.dir, '.nvmrc'));
+    copyFileSync(join(PROJECT, 'package.json'), join(repo.dir, 'package.json'));
     repo.git('branch', '-m', 'work', 'main');
     const result = repo.run(['tools/setup.mjs', '--no-browser']);
     expect(result.status, result.output).toBe(0);

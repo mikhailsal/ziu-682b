@@ -42,6 +42,7 @@ out="$5"; echo L > "$(echo "$out" | sed 's/%d/0/')"; echo R > "$(echo "$out" | s
 };
 const TESSERACT = `#!/bin/sh
 case "$1" in *"\${FAKE_OCR_EMPTY:-none}"*) : > "$2.txt" ;; *) echo "текст $(basename "$1")" > "$2.txt" ;; esac
+if [ -n "\${FAKE_OCR_LOG:-}" ]; then echo "$2" >> "\${FAKE_OCR_LOG}"; fi
 `;
 
 let dir: string;
@@ -204,6 +205,15 @@ describe('book_ocr.sh', () => {
     writeFileSync(join(out(), 'ocr', 's009-A.txt'), 'текст страницы, которой нет\n');
     expect(run().status).toBe(1);
     expect(readFileSync(join(out(), 'book-ocr.txt'), 'utf8')).toBe(complete);
+  });
+
+  it('writes each page text under a name of its own process, outside ocr/', () => {
+    const log = join(dir, 'ocr-bases.log');
+    expect(run({ FAKE_OCR_LOG: log }).status).toBe(0);
+    const bases = readFileSync(log, 'utf8').trim().split('\n');
+    expect(bases.length).toBeGreaterThan(1);
+    for (const base of bases) expect(base).toMatch(/\/ocr-part\/s\d{3}-[ALR]\.\d+$/);
+    expect(new Set(bases.map((base) => base.split('.').pop())).size).toBe(bases.length);
   });
 
   it('refuses a call without its arguments', () => {
