@@ -1,0 +1,18 @@
+# Stays on the owner's machine only (never in the public history)
+PLAN.md
+research/raw/
+research/vendor-tools/
+ref-photo/
+.gstack/
+.env*
+
+# Build and test output
+node_modules/
+dist/
+dist-test/
+test-results/
+shots/
+releases/
+
+# Temporary: the research notes enter the repository by their own push (task 0.10)
+docs/research/
