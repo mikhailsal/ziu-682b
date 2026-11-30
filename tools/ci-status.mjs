@@ -68,9 +68,15 @@ export function findRun(gh, sha, cwd) {
     };
   }
   const args = ['run', 'list', '--workflow', WORKFLOW, '--event', 'push', '--branch', 'main'];
-  args.push('--repo', repo);
+  // the host named in full and GH_HOST and GH_REPO dropped: either would send gh to another server
+  // or repository, whose green run for the same commit would then count
+  args.push('--repo', `github.com/${repo}`);
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => name !== 'GH_HOST' && name !== 'GH_REPO'),
+  );
   const result = spawnSync(gh, [...args, '--commit', sha, '--json', fields, '--limit', '20'], {
     cwd,
+    env,
     encoding: 'utf8',
     timeout: GH_TIMEOUT_MS,
   });

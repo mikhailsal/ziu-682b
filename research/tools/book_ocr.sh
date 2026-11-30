@@ -29,7 +29,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 export LD_LIBRARY_PATH="${tess}/usr/lib/x86_64-linux-gnu"
 export TESSDATA_PREFIX="${tess}/usr/share/tesseract-ocr/4.00/tessdata"
 export OMP_THREAD_LIMIT=1
+# the images and texts are those of this PDF: another file in the same directory starts it all again
+sum="$(sha256sum "${pdf}")"
+if [[ "$(cat "${out}/source.sha256" 2> /dev/null || true)" != "${sum%% *}" ]]; then
+  rm -rf "${out}/spreads" "${out}/pages" "${out}/ocr" "${out}/book-ocr.txt"
+fi
 mkdir -p "${out}/spreads" "${out}/pages" "${out}/ocr"
+printf '%s\n' "${sum%% *}" > "${out}/source.sha256"
 failed=0
 
 if ! node "${here}/inventory.mjs" spreads "${out}"; then
@@ -66,7 +72,7 @@ while IFS= read -r -d '' text; do
   cat "${text}" >> "${part}"
 done < <(find "${out}/ocr" -name '*.txt' -print0 | sort -z || true)
 node "${here}/inventory.mjs" book-check "${out}" || failed=1
-# the comparison with docs/ trusts book-ocr.txt: only a complete text with a mark for every page
+# the comparison of *.md and src/data/ trusts book-ocr.txt: a complete text, a mark for every page
 pages="$(find "${out}/pages" -name '*.jpg' | wc -l)"
 if [[ "$(grep -c '^===== ' "${part}" || true)" -ne "${pages}" ]]; then failed=1; fi
 if [[ "${failed}" -eq 0 ]]; then mv "${part}" "${out}/book-ocr.txt"; else rm -f "${part}"; fi

@@ -30,6 +30,7 @@ export const SHARE = 0.5;
 /** Latin letters that look like Cyrillic ones (after lower case), and recognition mixes up too. */
 const LATIN = 'abcehkmoptxy';
 const CYRILLIC = 'авсенкмортху';
+const LOOKALIKE = new RegExp(`[${LATIN}]`, 'g');
 
 /**
  * Letters and digits in lower case, every other run as one space; words broken at a line end are
@@ -45,7 +46,7 @@ export function normalize(text) {
     .replace(/-\s*\n\s*/g, '')
     .toLowerCase()
     .replace(/ё/g, 'е')
-    .replace(/[abcehkmoptxy]/g, (letter) => CYRILLIC[LATIN.indexOf(letter)] ?? letter)
+    .replace(LOOKALIKE, (letter) => CYRILLIC[LATIN.indexOf(letter)] ?? letter)
     .replace(/[^\p{L}\p{N}]+/gu, ' ');
 }
 

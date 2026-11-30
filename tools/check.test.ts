@@ -1,10 +1,10 @@
 // npm run check, npm run check:fast and npm run setup in a temporary repository, with npm
 // replaced by a stand-in (plan, sections 11.1 and 11.3).
-import { copyFileSync, realpathSync, symlinkSync } from 'node:fs';
+import { copyFileSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { STAGES } from './check.mjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STAGES, runStage } from './check.mjs';
 import { atLeast } from './setup.mjs';
 import { FakeBin } from './testing/fake-bin';
 import { PROJECT, TempRepo } from './testing/temp-repo';
@@ -70,6 +70,13 @@ describe('npm run check', () => {
     expect(check().stderr).not.toContain('CHECK001');
   });
 
+  it('fails when the checks change only what is staged', () => {
+    repo.write('a.txt', '2\n');
+    repo.git('add', 'a.txt');
+    repo.write('a.txt', '3\n');
+    expect(check([], { FAKE_NPM: 'restage' }).stderr).toContain('CHECK001');
+  });
+
   it('fails when git cannot read the state of the working tree', () => {
     const result = check([], { GIT_DIR: join(repo.dir, 'no-such-git-dir') });
     expect(result.status).toBe(1);
@@ -83,6 +90,53 @@ describe('npm run check', () => {
     expect(check().stderr).not.toContain('npm run hooks:install');
   });
 });
+
+describe('a stage that hangs or is stopped', () => {
+  /** Runs one stage with the stand-in npm first in PATH and collects what it writes to stderr. */
+  async function stage(mode: string, limitMs: number) {
+    const pidFile = join(repo.dir, 'child.pid');
+    const saved = { ...process.env };
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    Object.assign(process.env, { PATH: fake.path(), FAKE_NPM: mode, FAKE_NPM_PID: pidFile });
+    try {
+      const result = await runStage('lint', limitMs);
+      return { result, stderr: written.join(''), pidFile };
+    } finally {
+      spy.mockRestore();
+      process.env = saved;
+    }
+  }
+
+  it('stops the whole process group at the limit and says so (CHECK002)', async () => {
+    const { result, stderr, pidFile } = await stage('hang', 500);
+    expect(result.code).toBe(1);
+    expect(stderr).toContain('CHECK002');
+    expect(stderr).toContain('прошёл предел');
+    // the child that held the output open is gone too
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+  });
+
+  it('names the signal, not the limit, for a stage stopped from outside', async () => {
+    const { result, stderr } = await stage('signal', 60_000);
+    expect(result.code).toBe(1);
+    expect(stderr).toContain('CHECK002 этап lint остановлен сигналом SIGTERM');
+    expect(stderr).not.toContain('предел');
+  });
+});
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 describe('an unexpected failure of a tool', () => {
   it('prints INTERNAL with the stack and ends with code 70', () => {

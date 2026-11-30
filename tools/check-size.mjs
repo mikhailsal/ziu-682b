@@ -236,7 +236,8 @@ function entrySizeProblem(path, lines, recorded, limit) {
  * @param {string} file
  */
 function isPlainText(file) {
-  if (!existsSync(file)) return false;
+  // a link or a pipe is no licence text, and reading a pipe would wait for a writer
+  if (!existsSync(file) || !lstatSync(file).isFile()) return false;
   const content = readFileSync(file);
   return !content.includes(0) && isUtf8(content);
 }

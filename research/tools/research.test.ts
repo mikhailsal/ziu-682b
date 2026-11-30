@@ -64,6 +64,8 @@ beforeEach(() => {
     book: { pdf: 'book.pdf', spreads: 2, pages: 3 },
   };
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
+  // the stand-in pdfimages ignores the PDF, but book_ocr.sh reads its sum
+  writeFileSync(join(dir, 'book.pdf'), 'книга\n');
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -225,6 +227,15 @@ describe('book_ocr.sh', () => {
     expect(bases.length).toBeGreaterThan(1);
     for (const base of bases) expect(base).toMatch(/\/ocr-part\/s\d{3}-[ALR]\.\d+$/);
     expect(new Set(bases.map((base) => base.split('.').pop())).size).toBe(bases.length);
+  });
+
+  it('starts again from the images when the PDF is another file', () => {
+    expect(run().status).toBe(0);
+    writeFileSync(join(out(), 'ocr', 's000-L.txt'), 'текст прежней книги\n');
+    writeFileSync(join(dir, 'book.pdf'), 'другой файл\n');
+    const again = run();
+    expect(again.status, again.output).toBe(0);
+    expect(readFileSync(join(out(), 'book-ocr.txt'), 'utf8')).not.toContain('прежней книги');
   });
 
   it('refuses a call without its arguments', () => {

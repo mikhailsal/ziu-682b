@@ -1,31 +1,46 @@
 // Git helpers shared by the size check, the repository check and the hook. Node built-ins only.
 import { isUtf8 } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CheckError } from './report.mjs';
 
 export const ZERO_REVISION = '0'.repeat(40);
 
+/** @param {string} dir @returns {string | null} the directory with every link resolved, or null */
+function realDir(dir) {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * PATH without the directories npm run puts in front (node_modules/.bin, node-gyp-bin) and without
- * any directory of the repository or relative entry. Dependency code in the sandbox can write there, so a tool that
- * runs on the host must not start a git, gh or npm it finds there (CLAUDE.md, «Песочница»).
+ * any directory of the repository or relative entry. Dependency code in the sandbox can write there,
+ * so a tool that runs on the host must not start a git, gh or npm it finds there (CLAUDE.md,
+ * «Песочница»). Each entry is also taken with its links resolved: a directory outside that links into
+ * the repository is dropped, and so is one that does not resolve, since it may later.
  * @param {string} path
  * @param {string} root
  */
 export function hostPath(path, root) {
-  const inside = (/** @type {string} */ dir) => {
-    const rel = relative(root, resolve(dir));
-    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-  };
+  const roots = [resolve(root), realDir(root) ?? resolve(root)];
+  const banned = (/** @type {string} */ dir) =>
+    /[\\/](node_modules|node-gyp-bin)([\\/]|$)/.test(dir) ||
+    roots.some((top) => {
+      const rel = relative(top, resolve(dir));
+      return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+    });
   return path
     .split(delimiter)
-    .filter(
-      (dir) =>
-        isAbsolute(dir) && !inside(dir) && !/[\\/](node_modules|node-gyp-bin)([\\/]|$)/.test(dir),
-    )
+    .filter((dir) => {
+      if (!isAbsolute(dir) || banned(dir)) return false;
+      const real = realDir(dir);
+      return real !== null && !banned(real);
+    })
     .join(delimiter);
 }
 

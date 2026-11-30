@@ -13,7 +13,9 @@ exec "$@"
 `,
   // FAKE_NPM=fail fails, FAKE_NPM=dirty changes a tracked file, FAKE_NPM=untracked leaves a new file,
   // FAKE_NPM=move commits, so HEAD is no longer the pushed revision, FAKE_NPM=hide marks a.txt
-  // assume-unchanged and changes it, FAKE_NPM=excluded leaves a file hidden by .git/info/exclude
+  // assume-unchanged and changes it, FAKE_NPM=excluded leaves a file hidden by .git/info/exclude,
+  // FAKE_NPM=hang starts a child that holds the output open (its pid in FAKE_NPM_PID) and waits,
+  // FAKE_NPM=signal stops itself with SIGTERM, FAKE_NPM=restage changes only the staged a.txt
   npm: `#!/bin/sh
 echo "fake npm: $*"
 case "\${FAKE_NPM:-}" in
@@ -23,6 +25,9 @@ case "\${FAKE_NPM:-}" in
   untracked) echo new > left-behind.txt ;;
   hide) git update-index --assume-unchanged a.txt && echo hidden >> a.txt ;;
   excluded) echo hidden.txt >> .git/info/exclude && echo new > hidden.txt ;;
+  hang) sleep 60 & echo "$!" > "$FAKE_NPM_PID"; sleep 60 ;;
+  signal) kill -TERM "$$" ;;
+  restage) cp a.txt kept && echo 4 > a.txt && git add a.txt && mv kept a.txt ;;
   empty) echo "lint:x: ${EMPTY_MARKER}" ;;
 esac
 if [ -n "\${FAKE_NPM_LOG:-}" ]; then echo "$* CHECK_BASE=\${CHECK_BASE:-}" >> "$FAKE_NPM_LOG"; fi
@@ -32,6 +37,7 @@ exit 0
   // FAKE_GH_LOG gets the arguments; FAKE_GH_SEQUENCE names a file of run files, one per call
   gh: `#!/bin/sh
 if [ -n "\${FAKE_GH_LOG:-}" ]; then echo "$*" >> "$FAKE_GH_LOG"; fi
+if [ -n "\${FAKE_GH_ENV_LOG:-}" ]; then echo "GH_HOST=\${GH_HOST:-} GH_REPO=\${GH_REPO:-}" >> "$FAKE_GH_ENV_LOG"; fi
 if [ -n "\${FAKE_GH_EXIT:-}" ]; then echo "fake gh: not logged in" >&2; exit "$FAKE_GH_EXIT"; fi
 if [ -n "\${FAKE_GH_SEQUENCE:-}" ]; then
   next=$(head -n 1 "$FAKE_GH_SEQUENCE"); rest=$(tail -n +2 "$FAKE_GH_SEQUENCE")

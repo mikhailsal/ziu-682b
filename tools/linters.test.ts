@@ -107,6 +107,12 @@ describe('the other linters fail samples with violations', () => {
     made.remove('docs/page.html');
   });
 
+  it('lint:html: an invalid page named like an option', () => {
+    made.write('docs/--help.html', '<!doctype html>\n<html><body><div><p>x</div></body></html>\n');
+    expectFailure(made.run(['tools/lint-html.mjs']), '--help.html');
+    made.remove('docs/--help.html');
+  });
+
   it('markdownlint: a Markdown violation', () => {
     made.write('docs/a.md', '# A\n\n### Skipped level\n');
     expectFailure(made.run([join(BIN, 'markdownlint-cli2'), 'docs/a.md']), 'docs/a.md', 'MD001');
@@ -115,6 +121,12 @@ describe('the other linters fail samples with violations', () => {
   it('shellcheck: a shell script violation', () => {
     made.write('tools/bad.sh', '#!/usr/bin/env bash\necho $1\n');
     expectFailure(made.run(['tools/lint-sh.mjs']), 'tools/bad.sh', 'SC2086');
+  });
+
+  it('shellcheck: a script named like an option is still checked', () => {
+    made.write('tools/--severity=error.sh', '#!/usr/bin/env bash\necho $1\n');
+    expectFailure(made.run(['tools/lint-sh.mjs']), '--severity=error.sh', 'SC2086');
+    made.remove('tools/--severity=error.sh');
   });
 });
 

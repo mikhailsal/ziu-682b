@@ -8,8 +8,10 @@ root="$(cd "${0%/*}/.." && pwd -P)"
 clean=""
 IFS=: read -r -a dirs <<< "${PATH}"
 for dir in "${dirs[@]}"; do
-  case "${dir}/" in
-    */node_modules/* | */node-gyp-bin/* | */../* | */./* | "${root}"/*) ;;
+  # a directory that does not resolve, or resolves into the repository through a link, is dropped
+  real="$(cd -- "${dir}" 2> /dev/null && pwd -P)" || continue
+  case "${dir}/:${real}/" in
+    */node_modules/* | */node-gyp-bin/* | */../* | */./* | "${root}"/* | *:"${root}"/*) ;;
     /*) clean="${clean:+${clean}:}${dir}" ;;
     *) ;;
   esac

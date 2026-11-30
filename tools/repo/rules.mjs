@@ -42,11 +42,13 @@ export function forbiddenEntry(path) {
 
 const NAME = String.raw`[\p{L}\p{N}._-]+`;
 const BARE_END = `(?=$|[\\s"'\`)\\]>,;:])`;
-// a web address up to the next space: its path (https://site/home/page/) is the site's, not a home
-// directory. Only http and https: file:, sftp: and ssh: name real paths, also with a host. The colon
-// is matched first and the lookbehind is short, so the scan stays linear (a lookbehind over \S* in
-// the home pattern was quadratic on a long line).
-const WEB_ADDRESS = /(?<=\bhttps?):\/\/[^\s/]\S*/giu;
+// a web address: its path (https://site/home/page/) is the site's, not a home directory. Only http
+// and https: file:, sftp: and ssh: name real paths, also with a host. The address ends at a space or
+// at a character that closes it in JSON, Markdown, HTML or CSS, so a path in the next field of a
+// one-line file is still read. The colon is matched first and the lookbehind is short, so the scan
+// stays linear (a lookbehind over \S* in the home pattern was quadratic on a long line).
+const URL_END = String.raw`\s"'<>()[\]{}\x60,;`;
+const WEB_ADDRESS = new RegExp(String.raw`(?<=\bhttps?):\/\/[^${URL_END}/][^${URL_END}]*`, 'giu');
 /**
  * Absolute paths of a home directory, also with doubled backslashes, forward slashes on Windows and
  * after file://; the account name may be in any alphabet. A bare home directory (no slash after the

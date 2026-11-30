@@ -298,4 +298,14 @@ describe('exemptions that cannot be added by the back door', () => {
     made.commit('a picture named as a licence');
     expectFailure(made.run([TOOL]), 'SIZE007', 'fonts/LICENSE-photo.txt');
   });
+
+  it('does not wait on a tracked licence replaced by a pipe', () => {
+    const made = repo().write('fonts/OFL.txt', 'SIL Open Font License\n');
+    made.commit('licence');
+    made.remove('fonts/OFL.txt');
+    execFileSync('mkfifo', [join(made.dir, 'fonts', 'OFL.txt')]);
+    const result = made.run([TOOL]);
+    // a pipe is no licence text: the file counts as one without checks instead of hanging the run
+    expectFailure(result, 'SIZE007', 'fonts/OFL.txt');
+  });
 });

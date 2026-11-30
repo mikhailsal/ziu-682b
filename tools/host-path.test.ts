@@ -1,4 +1,14 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hostPath } from './lib/git.mjs';
@@ -12,23 +22,34 @@ afterEach(() => {
 
 describe('the tools that run on the host and PATH', () => {
   it('drops node_modules/.bin, node-gyp-bin and every directory of the repository', () => {
-    const root = '/work/ziu';
-    const path = [
-      '/work/ziu/node_modules/.bin',
-      '/work/node_modules/.bin',
-      '/opt/npm/lib/node_modules/npm/node_modules/@npmcli/run-script/lib/node-gyp-bin',
-      '/work/ziu/tools',
-      '/work/ziu',
-      '.',
-      '/usr/local/bin',
-      '/usr/bin',
-      '/work/ziu-other/bin',
-    ].join(delimiter);
-    expect(hostPath(path, root).split(delimiter)).toEqual([
-      '/usr/local/bin',
-      '/usr/bin',
-      '/work/ziu-other/bin',
-    ]);
+    const base = mkdtempSync(join(tmpdir(), 'ziu-path-'));
+    try {
+      const root = join(base, 'ziu');
+      const dir = (path: string) => {
+        mkdirSync(join(base, path), { recursive: true });
+        return join(base, path);
+      };
+      const kept = [dir('usr/bin'), dir('ziu-other/bin')];
+      // a directory outside the repository that is a link into it, and links that do not resolve
+      symlinkSync(dir('ziu/tools'), join(base, 'alias'));
+      symlinkSync(join(root, 'later'), join(base, 'dangling'));
+      const path = [
+        dir('ziu/node_modules/.bin'),
+        dir('node_modules/.bin'),
+        dir('npm/node_modules/@npmcli/run-script/lib/node-gyp-bin'),
+        join(root, 'tools'),
+        root,
+        '.',
+        kept[0],
+        join(base, 'alias'),
+        join(base, 'dangling'),
+        join(base, 'missing'),
+        kept[1],
+      ].join(delimiter);
+      expect(hostPath(path, root).split(delimiter)).toEqual(kept);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it('does not start a git planted in node_modules/.bin', () => {
@@ -45,22 +66,32 @@ describe('the tools that run on the host and PATH', () => {
     }
   });
 
-  it('starts no git, node or bash planted in node_modules/.bin from the hook', () => {
-    repo = new TempRepo();
-    const bin = join(repo.dir, 'node_modules', '.bin');
-    const marker = join(repo.dir, 'planted-ran');
-    mkdirSync(bin, { recursive: true });
-    for (const name of ['git', 'node', 'bash', 'grep']) {
-      writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> '${marker}'\nexit 0\n`);
-      chmodSync(join(bin, name), 0o755);
-    }
-    repo.write('.githooks/pre-push', readFileSync(join(PROJECT, '.githooks', 'pre-push')));
-    chmodSync(join(repo.dir, '.githooks', 'pre-push'), 0o755);
-    repo.run([join(repo.dir, '.githooks', 'pre-push'), 'origin', 'x'], {
-      PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
-    });
-    expect(existsSync(marker) ? readFileSync(marker, 'utf8') : '').toBe('');
-  });
+  it.each([false, true])(
+    'starts no git, node or bash planted in the repository from the hook (through a link: %s)',
+    (throughLink) => {
+      repo = new TempRepo();
+      const planted = join(repo.dir, throughLink ? 'bin' : join('node_modules', '.bin'));
+      const outside = mkdtempSync(join(tmpdir(), 'ziu-alias-'));
+      const bin = throughLink ? join(outside, 'alias') : planted;
+      if (throughLink) {
+        mkdirSync(planted, { recursive: true });
+        symlinkSync(planted, bin);
+      }
+      const marker = join(repo.dir, 'planted-ran');
+      mkdirSync(planted, { recursive: true });
+      for (const name of ['git', 'node', 'bash', 'grep']) {
+        writeFileSync(join(planted, name), `#!/bin/sh\necho ${name} >> '${marker}'\nexit 0\n`);
+        chmodSync(join(planted, name), 0o755);
+      }
+      repo.write('.githooks/pre-push', readFileSync(join(PROJECT, '.githooks', 'pre-push')));
+      chmodSync(join(repo.dir, '.githooks', 'pre-push'), 0o755);
+      repo.run([join(repo.dir, '.githooks', 'pre-push'), 'origin', 'x'], {
+        PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+      });
+      rmSync(outside, { recursive: true, force: true });
+      expect(existsSync(marker) ? readFileSync(marker, 'utf8') : '').toBe('');
+    },
+  );
 });
 
 describe('what the host-side tools load and start', () => {

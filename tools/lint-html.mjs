@@ -11,7 +11,9 @@ function main() {
     process.stdout.write(`lint:html: ${EMPTY_MARKER}\n`);
     return [];
   }
-  const result = spawnSync('html-validate', files, { cwd: root, stdio: 'inherit' });
+  // ./ in front: a file named like an option (--help.html) would otherwise change the check
+  const paths = files.map((path) => `./${path}`);
+  const result = spawnSync('html-validate', paths, { cwd: root, stdio: 'inherit' });
   // html-validate prints its own messages; the check wrapper adds the stage name
   if (result.status !== 0) throw new ToolFailed();
   return [];

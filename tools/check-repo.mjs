@@ -175,7 +175,9 @@ export function checkFile(path, content, media, where) {
 function sensitiveContent(content) {
   const texts = [content.toString(isUtf8(content) ? 'utf8' : 'latin1')];
   if (content.includes(0)) {
-    texts.push(content.toString('utf16le'), content.subarray(1).toString('utf16le'));
+    // big-endian by swapping the bytes of each pair: a shift by one byte reads only ASCII right
+    const even = content.subarray(0, content.length - (content.length % 2));
+    texts.push(content.toString('utf16le'), Buffer.from(even).swap16().toString('utf16le'));
   }
   const found = texts.flatMap((text) => findSensitive(text));
   return found.filter(

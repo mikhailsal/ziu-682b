@@ -121,7 +121,25 @@ describe('ci:status waiting for a run', () => {
     expect(args).toContain('--branch main');
     expect(args).toContain('--event push');
     expect(args).toContain(`--commit ${SHA}`);
-    expect(args).toContain('--repo someone/ziu-682b');
+    expect(args).toContain('--repo github.com/someone/ziu-682b');
+  });
+
+  it('asks github.com even when GH_HOST or GH_REPO names another server or repository', async () => {
+    const log = join(fake.dir, 'gh-env.log');
+    process.env.FAKE_GH_LOG = log;
+    process.env.FAKE_GH_ENV_LOG = log;
+    process.env.GH_HOST = 'mirror.example.org';
+    process.env.GH_REPO = 'other/repo';
+    try {
+      await status([run(SHA, 'success')]);
+    } finally {
+      delete process.env.GH_HOST;
+      delete process.env.GH_REPO;
+      delete process.env.FAKE_GH_ENV_LOG;
+    }
+    const text = readFileSync(log, 'utf8');
+    expect(text).toContain('--repo github.com/someone/ziu-682b');
+    expect(text).toContain('GH_HOST= GH_REPO=');
   });
 
   it('reports unknown when gh fails or is missing', async () => {

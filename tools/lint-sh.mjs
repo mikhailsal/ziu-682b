@@ -27,7 +27,9 @@ function main() {
     process.stdout.write(`lint:sh: ${EMPTY_MARKER}\n`);
     return [];
   }
-  const result = spawnSync('shellcheck', ['--enable=all', '--external-sources', ...files], {
+  // ./ in front: a file named like an option (--severity=error.sh) would otherwise change the check
+  const paths = files.map((path) => `./${path}`);
+  const result = spawnSync('shellcheck', ['--enable=all', '--external-sources', ...paths], {
     cwd: root,
     stdio: 'inherit',
   });

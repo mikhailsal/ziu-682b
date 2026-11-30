@@ -23,6 +23,29 @@ function problem(code, place, problem, fix) {
 }
 
 /**
+ * A line of .npmrc as npm's ini reader takes it: the key and the value without their quotes, a line
+ * without = set to true. The key is folded to lower case with - for _, so every spelling npm might
+ * read as ignore-scripts is held to the same rule.
+ * @param {string} line a trimmed line
+ * @returns {{ key: string, value: string } | null} null for a comment, a section or an empty line
+ */
+function npmrcEntry(line) {
+  if (line === '' || line.startsWith(';') || line.startsWith('#') || line.startsWith('['))
+    return null;
+  const unquote = (/** @type {string} */ text) =>
+    text
+      .trim()
+      .replace(/^(["'])(.*)\1$/, '$2')
+      .trim();
+  const at = line.indexOf('=');
+  const key = unquote(at === -1 ? line : line.slice(0, at))
+    .toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/\[\]$/, '');
+  return { key, value: at === -1 ? 'true' : unquote(line.slice(at + 1)) };
+}
+
+/**
  * The npm settings and the lock file: install scripts off, every package from the registry with a
  * sha512 sum, so npm ci (with the network on) fetches only what the lock file names.
  * @param {string} root
@@ -37,13 +60,13 @@ export function checkNpm(root) {
   // only the lines before the first [section] are the top-level settings npm applies
   const section = allLines.findIndex((line) => line.startsWith('['));
   const topLines = section === -1 ? allLines : allLines.slice(0, section);
-  const isScripts = (/** @type {string} */ line) => /^ignore-scripts\s*=/i.test(line);
+  const isScripts = (/** @type {string} */ line) => npmrcEntry(line)?.key === 'ignore-scripts';
   const scriptLines = allLines.filter(isScripts);
   const topScripts = topLines.filter(isScripts);
   if (
     topScripts.length === 0 ||
     topScripts.length !== scriptLines.length ||
-    scriptLines.some((line) => !/=\s*true$/i.test(line))
+    scriptLines.some((line) => npmrcEntry(line)?.value.toLowerCase() !== 'true')
   ) {
     problems.push(
       problem(
@@ -117,6 +140,10 @@ function checkLock(root) {
   const problems = [];
   for (const [name, entry] of Object.entries(lock.packages ?? {})) {
     if (name === '') continue;
+    if (!isObject(entry)) {
+      problems.push(fail(name, 'запись пакета не словарь: пересоздайте файл (npm install).'));
+      continue;
+    }
     const { resolved, integrity, link } = entry;
     if (link !== undefined)
       problems.push(fail(name, 'пакет ссылается на каталог, а не на реестр.'));

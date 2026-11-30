@@ -2,7 +2,7 @@
 // failure and a summary (plan, section 11.1).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { tryGit, useHostPath } from './lib/git.mjs';
 import { EMPTY_MARKER as EMPTY } from './lib/report.mjs';
@@ -28,16 +28,43 @@ export const STAGES = [
 const STAGE_TIMEOUT_MS = 30 * 60_000;
 
 /**
- * Runs one stage, passing its output through and noting whether it had nothing to check.
+ * Stops the stage's whole process group: a test runner or a server it started would otherwise
+ * keep the output pipes open, and the stage would never close.
+ * @param {import('node:child_process').ChildProcess} child
+ * @param {NodeJS.Signals} signal
+ */
+function stopGroup(child, signal) {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
+  } catch {
+    // the group is already gone
+  }
+}
+
+/**
+ * Runs one stage in its own process group, passing its output through and noting whether it had
+ * nothing to check. At the limit the whole group is stopped; Ctrl-C stops it too.
  * @param {string} name
+ * @param {number} limitMs
  * @returns {Promise<{ code: number, empty: boolean }>}
  */
-function runStage(name) {
+export function runStage(name, limitMs = STAGE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn('npm', ['run', '-s', name], {
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: STAGE_TIMEOUT_MS,
+      detached: true,
     });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stopGroup(child, 'SIGKILL');
+    }, limitMs);
+    const interrupt = () => {
+      stopGroup(child, 'SIGTERM');
+      process.exit(130);
+    };
+    process.once('SIGINT', interrupt);
+    process.once('SIGTERM', interrupt);
     let empty = false;
     for (const [stream, target] of /** @type {const} */ ([
       [child.stdout, process.stdout],
@@ -53,9 +80,15 @@ function runStage(name) {
       });
     }
     child.on('close', (code, signal) => {
-      if (signal !== null)
-        process.stderr.write(`CHECK002 этап ${name} остановлен (${signal}): предел 30 минут.\n`);
-      resolve({ code: code ?? 1, empty });
+      clearTimeout(timer);
+      process.off('SIGINT', interrupt);
+      process.off('SIGTERM', interrupt);
+      const limit = `${String(Math.round(limitMs / 60_000))} мин`;
+      if (timedOut)
+        process.stderr.write(`CHECK002 этап ${name} остановлен: прошёл предел ${limit}.\n`);
+      else if (signal !== null)
+        process.stderr.write(`CHECK002 этап ${name} остановлен сигналом ${signal}.\n`);
+      resolve({ code: timedOut || signal !== null ? 1 : (code ?? 1), empty });
     });
   });
 }
@@ -75,19 +108,34 @@ function treeState() {
   // a failed git is no state at all: two failures would otherwise look like an unchanged tree
   const status = tryGit(['status', '--porcelain', '--untracked-files=all']);
   const diff = tryGit(['diff', 'HEAD', '--binary']);
-  if (status === null || diff === null) return null;
+  // the index on its own: a stage that changes only what is staged keeps the other two the same
+  const staged = tryGit(['diff', '--cached', '--binary']);
+  if (status === null || diff === null || staged === null) return null;
   hash.update(status);
   hash.update(diff);
+  hash.update(staged);
   const untracked = tryGit(['ls-files', '--others', '--exclude-standard', '-z']) ?? '';
   for (const path of untracked.split('\0').filter((entry) => entry !== '')) {
     hash.update(`\0${path}\0`);
-    try {
-      hash.update(readFileSync(path));
-    } catch {
-      hash.update('не читается');
-    }
+    hash.update(untrackedContent(path));
   }
   return hash.digest('hex');
+}
+
+/**
+ * What an untracked file holds, read without following it: a link by the name it holds, a file by
+ * its bytes, a pipe or a device by its kind (reading one would wait or never end).
+ * @param {string} path
+ * @returns {Buffer | string}
+ */
+function untrackedContent(path) {
+  try {
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) return `ссылка ${readlinkSync(path)}`;
+    return stat.isFile() ? readFileSync(path) : `не файл ${String(stat.mode)}`;
+  } catch {
+    return 'не читается';
+  }
 }
 
 /** @param {string} text */

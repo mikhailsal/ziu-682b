@@ -170,9 +170,9 @@ describe('home paths in web addresses, and key shapes', () => {
   });
 
   it('scans a long line of web-address paths in linear time', () => {
-    // gstack-timing-ok: a quadratic scan of this line takes about a minute, the bound is a wide margin
     const started = Date.now();
     expect(findSensitive(`https://h${'/home/'.repeat(150_000)}\n`)).toEqual([]);
+    // gstack-timing-ok: a quadratic scan of this line takes about a minute, the bound is a wide margin
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
@@ -181,7 +181,14 @@ describe('home paths in web addresses, and key shapes', () => {
     expect(findSensitive(`file://${home}\n`).map((found) => found.code)).toEqual(['REPO002']);
     const both = `https://example.org/ ${home}\n`;
     expect(findSensitive(both).map((found) => found.code)).toEqual(['REPO002']);
-    for (const address of [`sftp://me@host${home}`, `file://C:${home.replace('/home', '/Users')}`])
+    for (const address of [
+      `sftp://me@host${home}`,
+      `file://C:${home.replace('/home', '/Users')}`,
+      `{"href":"https://example.org/asset","source":"${home}"}`,
+      `[a](https://example.org/x)${home}`,
+      `<a href="http://example.org/x">${home}</a>`,
+      `url(https://example.org/x),url(${home})`,
+    ])
       expect(
         findSensitive(`${address}\n`).map((found) => found.code),
         address,
@@ -228,9 +235,9 @@ describe('e-mail addresses', () => {
   });
 
   it('scans a long text full of @ in linear time', () => {
-    // gstack-timing-ok: a quadratic scan of this text takes minutes, the bound is a hundredfold margin
     const started = Date.now();
     expect(findEmail('a@'.repeat(500_000) + 'x'.repeat(1_000_000))).toBeNull();
+    // gstack-timing-ok: a quadratic scan of this text takes minutes, the bound is a hundredfold margin
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
@@ -308,10 +315,25 @@ describe('commit addresses and settings', () => {
   it.each([
     ['without ignore-scripts=true', 'engine-strict=true\n'],
     ['with a later line that turns it off', 'ignore-scripts=true\nignore-scripts = false\n'],
+    ['with a quoted key that turns it off', 'ignore-scripts=true\n"ignore-scripts"=false\n'],
+    ['with another spelling of the key', 'ignore-scripts=true\nIGNORE_SCRIPTS=false\n'],
+    ['with a quoted value other than true', 'ignore-scripts="false"\n'],
   ])('fails .npmrc %s', (_label, text) => {
     const made = repo();
     made.write('.npmrc', text).commit('npmrc');
     expectFailure(made.run([TOOL]), 'REPO007', '.npmrc');
+  });
+
+  it('fails a lock file entry that is not an object with REPO016, not an internal error', () => {
+    const made = repo();
+    made.write(
+      'package-lock.json',
+      JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/a': null } }),
+    );
+    made.commit('lock');
+    const result = made.run([TOOL]);
+    expectFailure(result, 'REPO016', 'node_modules/a');
+    expect(result.output).not.toContain('INTERNAL');
   });
 
   it('fails a second lock file and a lock file in the old format', () => {
@@ -401,10 +423,8 @@ const CI_CASES: [string, (text: string) => string][] = [
   ],
   [
     'an action outside the actions organisation',
-    (t) =>
-      t
-        .replace(`actions/cache`, 'someone/cache')
-        .replace(`actions/setup-node@`, 'someone/setup-node@'),
+    // the valid file has no cache step: setup-node stands for every action outside the list
+    (t) => t.replace(`actions/setup-node@`, 'someone/setup-node@'),
   ],
   ['an extra event', (t) => t.replace('on:\n', 'on:\n  pull_request:\n')],
   ['wider permissions', (t) => t.replace('contents: read', 'contents: write')],
@@ -617,18 +637,21 @@ describe('names and encodings', () => {
     expectFailure(result, 'REPO015', commit.slice(0, 12));
   });
 
-  it('fails a home path in UTF-16 text of either byte order', () => {
-    const little = Buffer.concat([
-      Buffer.from([0xff, 0xfe]),
-      Buffer.from(`${HOME_PATH}/a`, 'utf16le'),
-    ]);
-    const big = Buffer.from(little).swap16();
-    for (const content of [little, big]) {
-      const made = repo();
-      made.write('docs/utf16.md', content).commit('utf16');
-      expectFailure(made.run([TOOL]), 'REPO002', 'docs/utf16.md');
-    }
-  });
+  it.each([HOME_PATH, ['', 'home', 'пример', 'notes'].join('/')])(
+    'fails a home path in UTF-16 text of either byte order: %s',
+    (path) => {
+      const little = Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from(`${path}/a`, 'utf16le'),
+      ]);
+      const big = Buffer.from(little).swap16();
+      for (const content of [little, big, Buffer.concat([big, Buffer.from([0x0a])])]) {
+        const made = repo();
+        made.write('docs/utf16.md', content).commit('utf16');
+        expectFailure(made.run([TOOL]), 'REPO002', 'docs/utf16.md');
+      }
+    },
+  );
 });
 
 describe('the npm files', () => {
