@@ -54,11 +54,45 @@ const WEB_ADDRESS = new RegExp(String.raw`(?<=\bhttps?):\/\/[^${URL_END}/][^${UR
  * after file://; the account name may be in any alphabet. A bare home directory (no slash after the
  * name) counts unless it continues a longer path such as a URL.
  */
-export const HOME_PATTERNS = [
-  new RegExp(`/(?:home|Users)/${NAME}/`, 'mu'),
-  new RegExp(`(?<![\\w.-])/(?:home|Users)/${NAME}${BARE_END}`, 'mu'),
-  new RegExp(String.raw`[A-Za-z]:(\\{1,2}|/)Users\1${NAME}(?:\1|${BARE_END})`, 'mu'),
+const HOME_PATTERNS = [
+  { slash: true, pattern: new RegExp(`/(?:home|Users)/${NAME}/`, 'gmu') },
+  { slash: true, pattern: new RegExp(`(?<![\\w.-])/(?:home|Users)/${NAME}${BARE_END}`, 'gmu') },
+  {
+    slash: false,
+    pattern: new RegExp(String.raw`[A-Za-z]:(\\{1,2}|/)Users\1${NAME}(?:\1|${BARE_END})`, 'gmu'),
+  },
 ];
+const PATH_CHAR = /[\p{L}\p{N}._/-]/u;
+/** What may stand before a relative path: the start, a space, a quote, a bracket, = , ; */
+const PATH_START = /^$|[\s"'`([{<=,;]/u;
+
+/**
+ * Whether the /home/ or /Users/ at this place continues a relative path (../ui/home/Hero,
+ * src/home/x): the path it belongs to starts at a word boundary and not with /. A path after a host
+ * (sftp://me@host/home/...), a drive letter with a colon or file:// is an absolute one. A path longer than
+ * the walk counts as absolute, so a long line costs linear time and errs on the side of a finding.
+ * @param {string} text
+ * @param {number} at the index of the slash before home or Users
+ */
+function continuesRelativePath(text, at) {
+  let start = at;
+  while (start > 0 && at - start < 256 && PATH_CHAR.test(text[start - 1] ?? '')) start -= 1;
+  if (start === at || at - start >= 256 || text[start] === '/') return false;
+  return PATH_START.test(text[start - 1] ?? '');
+}
+
+/**
+ * The first absolute home directory path in the text, or null.
+ * @param {string} text
+ */
+function findHome(text) {
+  for (const { slash, pattern } of HOME_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      if (!slash || !continuesRelativePath(text, match.index)) return match[0];
+    }
+  }
+  return null;
+}
 
 /** Strings shaped like access keys. */
 export const KEY_PATTERNS = [
@@ -108,6 +142,11 @@ const EMAIL =
 const LOCAL_CHAR = /[\p{L}\p{N}._%+-]/u;
 const DOMAIN_CHAR = /[\p{L}\p{N}.-]/u;
 /**
+ * Endings of a file name, not of a domain: three@0.187.0.tgz in a lock file or a note is a package
+ * and its version. Real top-level domains (.md, .sh, .zip) are left out of the list.
+ */
+const FILE_END = /\.(?:tgz|tar|gz|js|mjs|cjs|jsx|ts|tsx|json|css|html|map|lock|yml|yaml|txt)$/i;
+/**
  * Addresses that may appear: GitHub's hidden addresses, the co-author line of the commits, the
  * reserved example domains of the tests and GitHub's SSH user.
  */
@@ -134,7 +173,7 @@ export function findEmail(text) {
     let end = at + 1;
     while (end < text.length && end - at < 256 && DOMAIN_CHAR.test(text[end] ?? '')) end += 1;
     const address = text.slice(start, end).replace(/[.-]+$/, '');
-    if (!EMAIL.test(address)) continue;
+    if (!EMAIL.test(address) || FILE_END.test(address)) continue;
     if (!ALLOWED_EMAIL.some((pattern) => pattern.test(address))) return address;
   }
   return null;
@@ -156,9 +195,9 @@ export function findSensitive(text) {
   /** @type {{ code: string, text: string }[]} */
   const found = [];
   const local = text.replace(WEB_ADDRESS, ' ');
-  const home = HOME_PATTERNS.map((pattern) => pattern.exec(local)).find((match) => match !== null);
-  if (home !== undefined)
-    found.push({ code: 'REPO002', text: `абсолютный путь домашнего каталога «${home[0]}»` });
+  const home = findHome(local);
+  if (home !== null)
+    found.push({ code: 'REPO002', text: `абсолютный путь домашнего каталога «${home}»` });
   for (const { name, pattern } of KEY_PATTERNS) {
     if (pattern.test(text)) found.push({ code: 'REPO003', text: `строка вида «${name}»` });
   }

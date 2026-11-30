@@ -156,6 +156,36 @@ describe('what files and commits contain', () => {
   });
 });
 
+describe('relative paths that hold home or Users', () => {
+  it.each([
+    "import { Hero } from '../ui/home/Hero/index';",
+    'src/home/page/index.ts',
+    './Users/list/a.json',
+    'see (docs/home/notes/a.md)',
+  ])('lets a relative path through: %s', (text) => {
+    expect(findSensitive(`${text}\n`)).toEqual([]);
+  });
+
+  it('still finds a home path next to a relative one, and an absolute one under /mnt', () => {
+    const home = ['', 'home', 'someone', 'x'].join('/');
+    for (const text of [`src/home/a ${home}`, `/mnt/c${home.replace('/home', '/Users')}`])
+      expect(
+        findSensitive(`${text}\n`).map((found) => found.code),
+        text,
+      ).toEqual(['REPO002']);
+  });
+
+  it('treats a relative path longer than the walk as absolute, in linear time', () => {
+    const started = Date.now();
+    const found = findSensitive(`src${['', 'home', 'a'].join('/').repeat(150_000)}\n`).map(
+      (item) => item.code,
+    );
+    expect(found).toEqual(['REPO002']);
+    // gstack-timing-ok: each match walks back at most 256 characters, the bound is a wide margin
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
 describe('home paths in web addresses, and key shapes', () => {
   it('lets a bare /Users/ directory in a URL through', () => {
     expect(findSensitive('https://example.org/Users/list\n')).toEqual([]);
@@ -232,6 +262,18 @@ describe('e-mail addresses', () => {
     ['a quoted local part', ['"first last"', 'mail.test'].join('@')],
   ])('finds %s', (_label, address) => {
     expect(findEmail(`write to ${address} please`)).toBe(address);
+  });
+
+  it.each(['three@0.187.0.tgz', 'pkg@1.2.3.json', 'vite@6.0.0.js'])(
+    'lets a package name with its version through: %s',
+    (text) => {
+      expect(findEmail(`npm pack gives ${text}`)).toBeNull();
+    },
+  );
+
+  it('still finds an address under a top-level domain that looks like a file ending', () => {
+    for (const address of [['someone', 'mail.md'].join('@'), ['someone', 'mail.sh'].join('@')])
+      expect(findEmail(`write to ${address}`)).toBe(address);
   });
 
   it('scans a long text full of @ in linear time', () => {
