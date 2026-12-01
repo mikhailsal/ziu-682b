@@ -1,0 +1,92 @@
+@font-face {
+  font-family: 'Sofia Sans Condensed';
+  src: url('./fonts/SofiaSansCondensed-SemiBold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Ziu Text Sans';
+  src: url('./fonts/ZiuTextSans-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Ziu Instrument Mono';
+  src: url('./fonts/ZiuInstrumentMono-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  --color-app: #121518;
+  --color-panel: #1a1e22;
+  --color-raised: #242a30;
+  --color-scene-horizon: #3b4148;
+  --color-scene-top: #2a2f35;
+  --color-text: #e8ebee;
+  --color-text-secondary: #aeb6be;
+  --color-text-tertiary: #8a949e;
+  --color-divider: #363e46;
+  --color-control-border: #6b7682;
+  --color-high-voltage: #ff8a3d;
+  --color-low-voltage: #f2d04a;
+  --color-pneumatic: #56c2f5;
+  --color-hydraulic: #5fd38d;
+  --color-mechanical: #b9c3cd;
+  --color-error: #ff4d4d;
+  --color-link: #cfe3ff;
+  --color-link-visited: #d9c8f0;
+  --color-focus: #fff;
+  --color-focus-edge: var(--color-app);
+  --color-shadow: rgb(0 0 0 / 45%);
+  --font-heading: 'Sofia Sans Condensed', 'Arial Narrow', sans-serif;
+  --font-text: 'Ziu Text Sans', system-ui, sans-serif;
+  --font-instrument: 'Ziu Instrument Mono', monospace;
+  --font-size-caption: 12px;
+  --font-size-dense: 14px;
+  --font-size-text: 16px;
+  --font-size-lesson: 17px;
+  --font-size-instrument: 18px;
+  --font-size-heading: 20px;
+  --line-height-dense: 20px;
+  --line-height-text: 24px;
+  --line-height-lesson: 26px;
+  --line-length-lesson: 68ch;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-control: 2px;
+  --panel-divider-width: 1px;
+  --focus-width: 2px;
+  --focus-halo-width: 4px;
+  --shadow-overlay: 0 8px 24px var(--color-shadow);
+  --motion-control: 120ms;
+  --motion-panel: 200ms;
+  --motion-camera: 600ms;
+  --motion-camera-easing: ease-out;
+  --line-high-voltage-width: 2.5px;
+  --line-low-voltage-width: 1.25px;
+  --line-high-voltage-style: solid;
+  --line-low-voltage-style: solid;
+  --line-pneumatic-style: double;
+  --line-hydraulic-style: double;
+  --line-mechanical-dash: 6 3 1 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-control: 0ms;
+    --motion-panel: 0ms;
+    --motion-camera: 0ms;
+  }
+}

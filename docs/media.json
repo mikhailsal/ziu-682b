@@ -1,1 +1,22 @@
-{ "files": [] }
+{
+  "files": [
+    {
+      "path": "src/ui/fonts/SofiaSansCondensed-SemiBold.woff2",
+      "origin": "шрифт",
+      "license": "SIL OFL 1.1 (src/ui/fonts/OFL-SofiaSansCondensed.txt)",
+      "sha256": "7d55ca65bdf8d002dee15ac927bb6c7c8ac39c81daffe6d5252de59b67233b0b"
+    },
+    {
+      "path": "src/ui/fonts/ZiuInstrumentMono-Regular.woff2",
+      "origin": "шрифт",
+      "license": "SIL OFL 1.1 (src/ui/fonts/OFL-IBM-Plex.txt)",
+      "sha256": "d722aeff3790c92dd372cec15a9cd7e918d7254b3154bffa59523c5d2e86b1ba"
+    },
+    {
+      "path": "src/ui/fonts/ZiuTextSans-Regular.woff2",
+      "origin": "шрифт",
+      "license": "SIL OFL 1.1 (src/ui/fonts/OFL-IBM-Plex.txt)",
+      "sha256": "c717389771541a818abb4a0583e6a966a43ec09621b7ba8aefd443fb6dd698cd"
+    }
+  ]
+}

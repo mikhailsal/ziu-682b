@@ -1,3 +1,31 @@
 {
-  "extends": ["stylelint-config-standard"]
+  "extends": ["stylelint-config-standard"],
+  "rules": {
+    "color-named": "never",
+    "color-no-hex": true,
+    "function-disallowed-list": [
+      "color",
+      "color-mix",
+      "device-cmyk",
+      "hsl",
+      "hsla",
+      "hwb",
+      "lab",
+      "lch",
+      "oklab",
+      "oklch",
+      "rgb",
+      "rgba"
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/ui/tokens.css"],
+      "rules": {
+        "color-named": null,
+        "color-no-hex": null,
+        "function-disallowed-list": null
+      }
+    }
+  ]
 }

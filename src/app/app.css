@@ -1,13 +1,29 @@
+@import url('../ui/tokens.css');
+
+body {
+  background-color: var(--color-app);
+  color: var(--color-text);
+}
+
 .app {
   max-width: 48rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  padding: var(--space-8) var(--space-4);
+  font-family: var(--font-text);
+  font-size: var(--font-size-text);
+  line-height: var(--line-height-text);
+}
+
+.app h1 {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-heading);
+  font-weight: 600;
 }
 
 .app-version {
-  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  font-family: var(--font-instrument);
+  font-size: var(--font-size-dense);
 }
 
 .app-scene {
