@@ -16,6 +16,3 @@ releases/
 
 # Working files of Claude Code (locks, checkpoints); project settings are not kept here yet
 .claude/
-
-# Temporary: the research notes enter the repository by their own push (task 0.10)
-docs/research/
