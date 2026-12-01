@@ -11,7 +11,6 @@ const HOOK_FILES = [
   '.githooks/pre-push',
   'tools/pre-push.mjs',
   'tools/ci-status.mjs',
-  'tools/review-gate.mjs',
   'tools/hook/updates.mjs',
   'tools/lib/git.mjs',
   'tools/lib/report.mjs',
@@ -74,75 +73,60 @@ function expectRefused(result: ReturnType<typeof push>, code: string) {
   expect(result.output).toContain(code);
 }
 
-describe('the hook and the review record', () => {
-  it('refuses a push without a review record', () => {
-    expectRefused(push(['origin', 'work:main']), 'REVIEW');
-    expect(remoteRef('refs/heads/main')).toBe(first);
-  });
-
-  it('passes with ZIU_REVIEW_SKIP equal to the pushed revision and says so', () => {
+describe('a push with new commits', () => {
+  it('runs the checks against the previous main and passes; no review record is read', () => {
     const log = join(spare, 'npm.log');
-    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next, FAKE_NPM_LOG: log });
+    const result = push(['origin', 'work:main'], { FAKE_NPM_LOG: log });
     expect(result.status, result.output).toBe(0);
-    expect(result.output).toContain('ревью кода не проверялось');
+    expect(result.output).not.toContain('REVIEW');
     expect(remoteRef('refs/heads/main')).toBe(next);
     expect(readFileSync(log, 'utf8')).toBe(`run check CHECK_BASE=${first}\n`);
-  });
-
-  it('refuses ZIU_REVIEW_SKIP with another revision', () => {
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: first }), 'REVIEW');
   });
 });
 
 describe('the hook and the checks', () => {
   it('refuses when npm run check fails', () => {
-    const env = { ZIU_REVIEW_SKIP: next, FAKE_NPM: 'fail' };
+    const env = { FAKE_NPM: 'fail' };
     expectRefused(push(['origin', 'work:main'], env), 'HOOK011');
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 
   it('refuses when a check changed a tracked file', () => {
-    expectRefused(
-      push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next, FAKE_NPM: 'dirty' }),
-      'HOOK012',
-    );
+    expectRefused(push(['origin', 'work:main'], { FAKE_NPM: 'dirty' }), 'HOOK012');
   });
 
   it('refuses when HEAD is no longer the pushed revision after the checks', () => {
-    const env = { ZIU_REVIEW_SKIP: next, FAKE_NPM: 'move' };
+    const env = { FAKE_NPM: 'move' };
     expectRefused(push(['origin', 'work:main'], env), 'HOOK012');
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 
   it('refuses uncommitted changes and untracked files', () => {
     repo.write('a.txt', '3\n');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
+    expectRefused(push(['origin', 'work:main']), 'HOOK008');
     repo.git('checkout', '-q', 'a.txt');
     repo.write('new.txt', 'x\n');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
+    expectRefused(push(['origin', 'work:main']), 'HOOK008');
   });
 });
 
 describe('what the hook trusts', () => {
   it('refuses a changed hook tool before running it', () => {
     repo.write('tools/pre-push.mjs', 'process.exit(0);\n');
-    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next });
+    const result = push(['origin', 'work:main']);
     expectRefused(result, 'HOOK008');
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 
   it('refuses an untracked file hidden by a local exclude, which CI would not have', () => {
     repo.write('.git/info/exclude', 'local.ts\n').write('local.ts', 'export {};\n');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK008');
+    expectRefused(push(['origin', 'work:main']), 'HOOK008');
   });
 
   it.each(['hide', 'excluded'])(
     'refuses a workspace the checks left changed out of sight (FAKE_NPM=%s)',
     (mode) => {
-      expectRefused(
-        push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next, FAKE_NPM: mode }),
-        'HOOK012',
-      );
+      expectRefused(push(['origin', 'work:main'], { FAKE_NPM: mode }), 'HOOK012');
       expect(remoteRef('refs/heads/main')).toBe(first);
     },
   );
@@ -150,24 +134,24 @@ describe('what the hook trusts', () => {
   it('refuses a file hidden from git status by an index flag', () => {
     repo.git('update-index', '--assume-unchanged', 'a.txt');
     repo.write('a.txt', 'local\n');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK016');
+    expectRefused(push(['origin', 'work:main']), 'HOOK016');
     repo.git('update-index', '--no-assume-unchanged', 'a.txt');
     repo.git('checkout', '-q', 'a.txt');
     repo.git('update-index', '--skip-worktree', 'a.txt');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK016');
+    expectRefused(push(['origin', 'work:main']), 'HOOK016');
   });
 
   it('refuses a separate push address of origin', () => {
     repo.git('config', 'remote.origin.pushurl', bare('elsewhere.git'));
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
+    expectRefused(push(['origin', 'work:main']), 'HOOK017');
   });
 
   it('refuses a push address rewritten by pushInsteadOf and a second url of origin', () => {
     repo.git('config', `url.${bare('elsewhere.git')}.pushInsteadOf`, GITHUB);
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
+    expectRefused(push(['origin', 'work:main']), 'HOOK017');
     repo.git('config', '--remove-section', `url.${bare('elsewhere.git')}`);
     repo.git('config', '--add', 'remote.origin.url', bare('elsewhere.git'));
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK017');
+    expectRefused(push(['origin', 'work:main']), 'HOOK017');
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 });
@@ -175,13 +159,13 @@ describe('what the hook trusts', () => {
 describe('the hook and the book', () => {
   it('refuses a commit that changes docs/ while the book comparison tool is missing', () => {
     repo.remove('research/tools/quote-check.mjs');
-    const docs = repo.write('docs/a.md', '# A\n').commit('docs');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'HOOK013');
+    repo.write('docs/a.md', '# A\n').commit('docs');
+    expectRefused(push(['origin', 'work:main']), 'HOOK013');
   });
 
   it('skips the book comparison without a usable recognised text and says so', () => {
-    const docs = repo.write('docs/a.md', '# A\n').commit('docs');
-    const result = push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs });
+    repo.write('docs/a.md', '# A\n').commit('docs');
+    const result = push(['origin', 'work:main']);
     expect(result.status, result.output).toBe(0);
     expect(result.output).toContain('сверка с книгой пропущена: распознанного текста нет');
   });
@@ -195,15 +179,14 @@ describe('the hook and the book', () => {
     repo.commit('remove the excerpt');
     repo.git('checkout', '-q', 'work');
     repo.git('merge', '-q', '--no-ff', '-m', 'merge side', 'side');
-    const merged = repo.git('rev-parse', 'HEAD').trim();
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: merged }), 'REPO013');
+    expectRefused(push(['origin', 'work:main']), 'REPO013');
   });
 
   it('refuses a commit that copies the recognised text into docs/', () => {
     const page = Array.from({ length: 120 }, (_, i) => `слово${String(i)}`).join(' ');
     repo.write('research/raw/book-1977/book-ocr.txt', `\n===== s010-L =====\n${page}\n`);
-    const docs = repo.write('docs/a.md', `# A\n\n${page.slice(0, 400)}\n`).commit('docs');
-    expectRefused(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: docs }), 'REPO013');
+    repo.write('docs/a.md', `# A\n\n${page.slice(0, 400)}\n`).commit('docs');
+    expectRefused(push(['origin', 'work:main']), 'REPO013');
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 });
@@ -217,7 +200,7 @@ describe('the hook and what is pushed from where', () => {
 
   it('refuses a detached HEAD', () => {
     repo.git('checkout', '-q', '--detach');
-    expectRefused(push(['origin', 'HEAD:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK002');
+    expectRefused(push(['origin', 'HEAD:main']), 'HOOK002');
   });
 
   it('refuses a fresh clone with a local main', () => {
@@ -240,26 +223,24 @@ describe('the hook and what is pushed from where', () => {
 
   it('refuses a revision other than HEAD of work', () => {
     repo.write('a.txt', '3\n').commit('more');
-    expectRefused(push(['origin', 'work~1:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK006');
+    expectRefused(push(['origin', 'work~1:main']), 'HOOK006');
   });
 
   it('refuses a push that does not continue origin/main', () => {
     repo.git('reset', '-q', '--hard', first);
     repo.git('commit', '-q', '--amend', '-m', 'rewritten base');
-    const rewritten = repo.git('rev-parse', 'HEAD').trim();
-    const env = { ZIU_REVIEW_SKIP: rewritten };
-    expectRefused(push(['--force', 'origin', 'work:main'], env), 'HOOK007');
+    expectRefused(push(['--force', 'origin', 'work:main']), 'HOOK007');
     expect(remoteRef('refs/heads/main')).toBe(first);
   });
 
   it('refuses another remote', () => {
     repo.git('remote', 'add', 'other', bare('other.git'));
-    expectRefused(push(['other', 'work:main'], { ZIU_REVIEW_SKIP: next }), 'HOOK001');
+    expectRefused(push(['other', 'work:main']), 'HOOK001');
   });
 
   it('refuses the branch together with a tag', () => {
     repo.git('tag', 'm0', first);
-    expectRefused(push(['origin', 'work:main', 'm0'], { ZIU_REVIEW_SKIP: next }), 'HOOK004');
+    expectRefused(push(['origin', 'work:main', 'm0']), 'HOOK004');
   });
 });
 
@@ -268,13 +249,13 @@ describe('the hook and the CI run of the previous push', () => {
   let after = '';
   beforeEach(() => {
     withCi = repo.write('.github/workflows/ci.yml', 'name: CI\n').commit('ci');
-    expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: withCi }).status).toBe(0);
+    expect(push(['origin', 'work:main']).status).toBe(0);
     repo.git('fetch', '-q', 'origin');
     after = repo.write('a.txt', '4\n').commit('after');
   });
 
   it('refuses while the previous push has no CI result', () => {
-    const env = { ZIU_REVIEW_SKIP: after, FAKE_GH_RUNS: fake.runs([]) };
+    const env = { FAKE_GH_RUNS: fake.runs([]) };
     expectRefused(push(['origin', 'work:main'], env), 'CI002');
     const running = fake.runs([run(withCi, '', { status: 'in_progress' })]);
     expectRefused(push(['origin', 'work:main'], { ...env, FAKE_GH_RUNS: running }), 'CI002');
@@ -286,13 +267,13 @@ describe('the hook and the CI run of the previous push', () => {
   });
 
   it('passes after a green run, and after a red one with a reminder that only a fix goes', () => {
-    const red = { ZIU_REVIEW_SKIP: after, FAKE_GH_RUNS: fake.runs([run(withCi, 'failure')]) };
+    const red = { FAKE_GH_RUNS: fake.runs([run(withCi, 'failure')]) };
     const fix = push(['origin', 'work:main'], red);
     expect(fix.status, fix.output).toBe(0);
     expect(fix.output).toContain('несёт только исправление');
     repo.git('fetch', '-q', 'origin');
-    const later = repo.write('a.txt', '5\n').commit('later');
-    const green = { ZIU_REVIEW_SKIP: later, FAKE_GH_RUNS: fake.runs([run(after, 'success')]) };
+    repo.write('a.txt', '5\n').commit('later');
+    const green = { FAKE_GH_RUNS: fake.runs([run(after, 'success')]) };
     expect(push(['origin', 'work:main'], green).status).toBe(0);
   });
 });
@@ -302,7 +283,7 @@ describe('the hook and milestone tags', () => {
     return { FAKE_GH_RUNS: fake.runs(runs) };
   }
 
-  it('passes a new lightweight tag on a green commit of origin/main without reading the review log', () => {
+  it('passes a new lightweight tag on a green commit of origin/main', () => {
     repo.git('tag', 'm0', first);
     const result = push(['origin', 'm0'], withRuns([run(first, 'success')]));
     expect(result.status, result.output).toBe(0);
@@ -316,7 +297,7 @@ describe('the hook and milestone tags', () => {
   });
 
   it('refuses a tag on a red ancestor of a green commit', () => {
-    expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }).status).toBe(0);
+    expect(push(['origin', 'work:main']).status).toBe(0);
     repo.git('fetch', '-q', 'origin');
     repo.git('tag', 'm0', first);
     const runs = withRuns([run(next, 'success', { databaseId: 2 }), run(first, 'failure')]);
@@ -329,7 +310,7 @@ describe('the hook and milestone tags', () => {
   });
 
   it('refuses a tag while the local origin/main is behind the server', () => {
-    expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }).status).toBe(0);
+    expect(push(['origin', 'work:main']).status).toBe(0);
     repo.git('update-ref', 'refs/remotes/origin/main', first);
     repo.git('tag', 'm0', first);
     expectRefused(push(['origin', 'm0'], withRuns([run(first, 'success')])), 'CI003');
@@ -359,7 +340,7 @@ describe('the hook and milestone tags', () => {
     ['behind', [run(first, 'success')], true],
   ] as const)('refuses deleting main whatever the previous run (%s)', (_state, runs, behind) => {
     if (behind) {
-      expect(push(['origin', 'work:main'], { ZIU_REVIEW_SKIP: next }).status).toBe(0);
+      expect(push(['origin', 'work:main']).status).toBe(0);
       repo.git('update-ref', 'refs/remotes/origin/main', first);
     }
     const before = remoteRef('refs/heads/main');

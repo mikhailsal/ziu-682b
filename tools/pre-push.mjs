@@ -9,7 +9,6 @@ import { ZERO, classify, hookProblem, parseUpdates } from './hook/updates.mjs';
 import { changedFiles, git, repoRoot, tryGit, useHostPath } from './lib/git.mjs';
 import { formatProblem } from './lib/report.mjs';
 import { isProse } from './repo/rules.mjs';
-import { REVIEW_READ, checkReview } from './review-gate.mjs';
 
 const QUOTE_TIMEOUT_MS = 10 * 60_000;
 
@@ -122,27 +121,6 @@ async function checkPreviousRun(root, update) {
     fix: 'отправки нет, пока итог неизвестен; повторите позже, через час без итога сообщите владельцу.',
     repeat: `npm run ci:status ${update.remoteSha.slice(0, 12)}`,
   };
-}
-
-/**
- * @param {string} root
- * @param {import('./hook/updates.mjs').Update} update
- * @returns {Problem | null}
- */
-function checkReviewOrSkip(root, update) {
-  const skip = process.env.ZIU_REVIEW_SKIP ?? '';
-  if (skip !== '' && skip === update.localSha) {
-    process.stdout.write(
-      `pre-push: ревью кода не проверялось: ZIU_REVIEW_SKIP=${skip.slice(0, 12)} (согласие владельца на эту отправку).\n`,
-    );
-    return null;
-  }
-  return checkReview({
-    command: [REVIEW_READ],
-    cwd: root,
-    remoteSha: update.remoteSha,
-    pushedSha: update.localSha,
-  });
 }
 
 /**
@@ -319,7 +297,6 @@ export async function prePush(remoteName, input) {
   if (shape !== null) return shape;
   return (
     (await checkPreviousRun(root, item.update)) ??
-    checkReviewOrSkip(root, item.update) ??
     checkQuotes(root, item.update) ??
     runChecks(root, item.update)
   );

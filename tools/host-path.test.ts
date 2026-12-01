@@ -60,7 +60,7 @@ describe('the tools that run on the host and PATH', () => {
     writeFileSync(join(bin, 'git'), `#!/bin/sh\necho ran > '${marker}'\nexit 1\n`);
     chmodSync(join(bin, 'git'), 0o755);
     const path = `${bin}${delimiter}${process.env.PATH ?? ''}`;
-    for (const tool of ['tools/ci-status.mjs', 'tools/review-gate.mjs', 'tools/check.mjs']) {
+    for (const tool of ['tools/ci-status.mjs', 'tools/check.mjs']) {
       repo.run([tool], { PATH: path });
       expect(existsSync(marker), tool).toBe(false);
     }
@@ -97,10 +97,8 @@ describe('the tools that run on the host and PATH', () => {
 describe('what the host-side tools load and start', () => {
   it('reaches only host-side files, which import node: built-ins, from the host-side tools', () => {
     const host =
-      /^(tools\/(pre-push|review-gate|ci-status|setup|check)\.mjs|tools\/(hook|lib)\/[^/]+\.mjs|tools\/repo\/rules\.mjs|research\/tools\/[^/]+\.mjs)$/;
-    const queue = ['pre-push', 'review-gate', 'ci-status', 'setup', 'check'].map(
-      (name) => `tools/${name}.mjs`,
-    );
+      /^(tools\/(pre-push|ci-status|setup|check)\.mjs|tools\/(hook|lib)\/[^/]+\.mjs|tools\/repo\/rules\.mjs|research\/tools\/[^/]+\.mjs)$/;
+    const queue = ['pre-push', 'ci-status', 'setup', 'check'].map((name) => `tools/${name}.mjs`);
     queue.push('research/tools/quote-check.mjs', 'research/tools/inventory.mjs');
     const seen = new Set<string>();
     for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
@@ -124,14 +122,7 @@ describe('what the host-side tools load and start', () => {
         scripts: Record<string, string>;
       }
     ).scripts;
-    for (const name of [
-      'setup',
-      'ci:status',
-      'review:status',
-      'hooks:install',
-      'check',
-      'check:fast',
-    ]) {
+    for (const name of ['setup', 'ci:status', 'hooks:install', 'check', 'check:fast']) {
       expect(scripts[name], name).toMatch(/^"\$npm_node_execpath" tools\//);
     }
   });

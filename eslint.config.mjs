@@ -133,10 +133,9 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
-    // Commands that run outside the sandbox (git, gh, the review log) use Node built-ins only.
+    // Commands that run outside the sandbox (git, gh) use Node built-ins only.
     files: [
       'tools/pre-push.mjs',
-      'tools/review-gate.mjs',
       'tools/ci-status.mjs',
       'tools/setup.mjs',
       'tools/check.mjs',
