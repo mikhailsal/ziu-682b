@@ -1,6 +1,7 @@
 // The WebGL smoke test of task 0.4: the test build draws its test object in Chromium.
 import { expect, test } from '@playwright/test';
-import { BACKGROUND_RGB, TEST_OBJECT_RGB } from '../../src/view/index';
+// the test scene module directly: the layer's index also loads the data, whose JSON Playwright cannot import
+import { BACKGROUND_RGB, TEST_OBJECT_RGB } from '../../src/view/testScene';
 
 test('WebGL2 with a stencil buffer is available', async ({ page }) => {
   await page.goto('/test/');
