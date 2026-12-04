@@ -1,4 +1,5 @@
-// Open questions found while the body curves were read from drawing [Ч] (task К.3, part one).
+// Open questions found while the body curves were read from drawing [Ч] and the roof edge from the
+// photographs (task К.3, part one).
 import type { OpenQuestion } from './openQuestion';
 
 const source = '01-kuzov-komponovka-dveri.md';
@@ -43,5 +44,15 @@ export const formOpenQuestions: readonly OpenQuestion[] = [
     status: 'uncertain',
     question:
       'На виде сбоку чертежа [Ч] лоб выше стекла закрыт коробкой маршрутного указателя. Две оцифровки прочли его по-разному: по задней кромке коробки (лоб отступает на 16 мм от линии стекла) и по продолжению наклона стекла. Оболочка идёт прямой между ними, до каждого прочтения не дальше 12 мм. Есть ли на машине уступ между стеклом и лбом?',
+  },
+  {
+    id: 'form-roof-edge-radius',
+    source: '04-web-photos-and-modifications.md',
+    sourceRef: 'снимки 568177, 837876, 631787, 882936, 884032, 874727; чертёж [Ч], вид справа',
+    node: 'форма кузова',
+    parameters: ['радиус кромки крыши у переднего и заднего торцов'],
+    status: 'uncertain',
+    question:
+      'Чертёж [Ч] рисует кромку крыши у торцов одной линией, её профиль закрыт коробкой маршрутного указателя и козырьком. По снимкам радиус мал: спереди 15–40 мм (568177, 837876, 631787, 882936), сзади 30–50 мм (884032); в оболочке принято 30 мм у обоих торцов. Кадр 874727 показывает сзади переход шире, до 110 мм, но он размыт на шесть пикселей и остаётся одним образцом. Каков радиус кромки и одинаков ли он спереди и сзади?',
   },
 ];

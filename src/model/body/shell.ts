@@ -7,6 +7,7 @@ import type { BuiltPart, PartBuilder, PartGeometry } from '../core/builtPart';
 import { nth } from '../core/curve';
 import { MeshBuilder, type Vec3 } from '../core/meshBuilder';
 import {
+  roofEdgePoint,
   roofPoint,
   shellGrid,
   wallPoint,
@@ -55,6 +56,18 @@ function addWalls(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
   }
 }
 
+/** The rounded edge of the roof on the two caps: rows of faces from the top of the wall to the roof. */
+function addCrowns(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
+  for (let i = 0; i < grid.stations.length - 1; i += 1) {
+    const from = nth(grid.stations, i).crown;
+    const to = nth(grid.stations, i + 1).crown;
+    const mesh = surfaces[wallSurface(grid, i, side)];
+    for (let k = 0; k < Math.min(from.length, to.length) - 1; k += 1) {
+      quad(mesh, side, [nth(from, k), nth(to, k), nth(to, k + 1), nth(from, k + 1)]);
+    }
+  }
+}
+
 /**
  * Triangles between two rows of roof vertices that both run from the ridge to the gutter: the
  * cross line at a cap seam and the edge of the cap. The next vertex is taken from the row that
@@ -84,7 +97,7 @@ function zip(
 /**
  * The roof. Between the seams of the caps its cross lines carry the same shares of the width, so
  * every face lies along the straight lines of the arch. Over a cap the roof is cut by the curved
- * edge of the cap; there the faces fan from the seam line to the vertices of that edge.
+ * edge of the cap; there the faces fan from the seam line to the inner end of its rounding.
  */
 function addRoof(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
   const last = grid.stations.length - 1;
@@ -104,7 +117,7 @@ function addRoof(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
   }
   const seamLine = (i: number): Vec3[] =>
     grid.across.map((share) => roofPoint(nth(grid.stations, i), share));
-  const top = (i: number): Vec3 => wallPoint(nth(grid.stations, i), 1);
+  const top = (i: number): Vec3 => roofEdgePoint(nth(grid.stations, i));
   const rearEdge = Array.from({ length: grid.rearSeam + 1 }, (_, m) => top(m));
   const frontEdge = Array.from({ length: last - grid.frontSeam + 1 }, (_, m) => top(last - m));
   zip(surfaces.roof, side, seamLine(grid.rearSeam), rearEdge, false);
@@ -146,6 +159,7 @@ function build(density: ShellDensity): BuiltPart {
   const surfaces = Object.fromEntries(ids.map((id) => [id, new MeshBuilder()])) as Surfaces;
   for (const side of [1, -1] as const) {
     addWalls(grid, side, surfaces);
+    addCrowns(grid, side, surfaces);
     addRoof(grid, side, surfaces);
     addBottom(grid, side, surfaces);
   }

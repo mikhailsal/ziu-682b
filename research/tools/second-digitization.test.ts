@@ -4,7 +4,7 @@
 // of one digitization is held against the polyline of the other.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { drawingViews, formCurves, viewAxisToMm } from '../../src/data/index';
+import { drawingViews, formCurves, shellForm, viewAxisToMm } from '../../src/data/index';
 import type { FormCurveId, FormPoint } from '../../src/data/index';
 import { buildBodyShell, partTriangles, pointsToOutline } from '../../src/model/index';
 
@@ -132,6 +132,24 @@ const NOT_SHELL: readonly { at: FormPoint; why: string }[] = [
   { at: [8306.3, 313.5], why: 'the towing bracket under the front bumper' },
 ];
 
+/**
+ * Where the line of the roof meets the line of an end in the side view. The drawing gives the edge
+ * of the roof as lines that meet in a corner; the shell rounds that edge by the photographs
+ * (`shellForm.roofEdge`). So a digitized point of the side view agrees with the shell when it lies
+ * within the tolerance of that corner as it is before the rounding, or of the rounded outline.
+ */
+const ROOF_CORNERS: readonly FormPoint[] = (['rear', 'front'] as const).map((end) => {
+  const { slope, fromHeightMm } = shellForm.lean[end];
+  const apex = shellForm.roof.apexHeightMm;
+  return [shellForm[end].xMm + slope * (apex - fromHeightMm), apex];
+});
+
+function atRoofCorner(p: FormPoint, toleranceMm: number): boolean {
+  return ROOF_CORNERS.some(
+    (corner) => Math.hypot(corner[0] - p[0], corner[1] - p[1]) <= toleranceMm,
+  );
+}
+
 const stats = compare();
 const fmt = (v: number) => v.toFixed(1);
 
@@ -209,7 +227,9 @@ describe('the shell against the second digitization', () => {
       const tris = partTriangles(buildBodyShell(quality));
       for (const curve of formCurves) {
         const mine = toMm(curve.id, curve.view).filter(
-          (p) => !NOT_SHELL.some((k) => Math.hypot(k.at[0] - p[0], k.at[1] - p[1]) < 1),
+          (p) =>
+            !NOT_SHELL.some((k) => Math.hypot(k.at[0] - p[0], k.at[1] - p[1]) < 1) &&
+            !(curve.view === 'side-right' && atRoofCorner(p, curve.toleranceMm)),
         );
         // a view drawn in halves is symmetric: the other half is the mirror image of the points
         const mirrored = mine.map(([h, v]): FormPoint =>

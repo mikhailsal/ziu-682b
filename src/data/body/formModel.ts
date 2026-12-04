@@ -16,7 +16,10 @@ export const SHELL_SURFACES = {
 } as const;
 export type ShellSurfaceId = keyof typeof SHELL_SURFACES;
 
-/** The only lines where the shell may have a crease: the seams between its named surfaces. */
+/**
+ * The only lines where the shell may have a crease: seams between its named surfaces. The roof
+ * meets the two end caps without one: that edge is rounded (`shellForm.roofEdge`).
+ */
 export const SHELL_CREASES: readonly {
   readonly id: string;
   readonly title: string;
@@ -32,8 +35,6 @@ export const SHELL_CREASES: readonly {
     title: 'Жёлоб: стык крыши с левой боковиной',
     between: ['roof', 'side-left'],
   },
-  { id: 'roof-front', title: 'Кромка крыши над лобовой частью', between: ['roof', 'front'] },
-  { id: 'roof-rear', title: 'Кромка крыши над задней частью', between: ['roof', 'rear'] },
   {
     id: 'front-right',
     title: 'Стык лобовой части с правой боковиной',
@@ -101,6 +102,18 @@ export const shellForm = {
   cornerBlendMm: 30,
   /** The seam of the end cap with the side, measured from the end (drawing, side view). */
   capSeamMm: 240,
+  /**
+   * The edge where the roof meets an end cap. The drawing gives it as one line and hides its
+   * profile behind the route indicator and the rear visor, so the radius is read from the
+   * photographs (docs/acceptance.md, «Замечания к облику»): seen from above the edge of the front
+   * is a line no wider than 40 mm (568177, 837876), seen from the road the front is evenly lit up
+   * to its outline (631787, 882936), and the rear has a lit band of 20–30 mm at its top (884032).
+   * That is 15–40 mm at the front and 30–50 mm at the rear; one radius is taken for both. It is
+   * less than the tolerance of the digitization, so the outline still agrees with the drawing.
+   * Along the side the roof keeps its crease at the gutter, so the radius fades to nothing over
+   * `fadeMm` of the plan contour before the seam of the cap.
+   */
+  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120 },
   /**
    * Above the belt both ends lean towards the middle of the body: the shift along the body is
    * slope·(y − fromHeight). Straight-line fits of the two profiles of the side view: 3 mm of

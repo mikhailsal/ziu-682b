@@ -58,6 +58,29 @@ const drawnBend = {
   },
 };
 
+/**
+ * How far the roof edge of an end stands from the arc of the data: the cut of the cap along the
+ * axis of the body, above the place where the arc leaves the wall. The centre of the arc comes
+ * from the lean of the end and the height of the roof, not from the code that builds the shell.
+ */
+function roofEdgeMiss(tris: readonly Tri[], end: 'rear' | 'front'): number {
+  const { radiusMm } = shellForm.roofEdge;
+  const apex = shellForm.roof.apexHeightMm;
+  const { slope, fromHeightMm } = shellForm.lean[end];
+  const corner = shellForm[end].xMm + slope * (apex - fromHeightMm);
+  const turn = Math.acos(Math.abs(slope) / Math.hypot(slope, 1));
+  const reach = radiusMm * Math.tan(turn / 2);
+  const centre: Pt = [corner + (end === 'rear' ? reach : -reach), apex - radiusMm];
+  const leavesWall = apex - reach / Math.hypot(slope, 1);
+  const arc = sectionCurve(tris, end, { axis: 'z', at: 1 }, 'x', 'y').filter(
+    ([, y]) => y >= leavesWall,
+  );
+  if (arc.length < 3 || Math.max(...arc.map(([, y]) => y)) < apex - 0.1) return Infinity;
+  return Math.max(
+    ...arc.map(([x, y]) => Math.abs(Math.hypot(x - centre[0], y - centre[1]) - radiusMm)),
+  );
+}
+
 function spanOf(tris: readonly Tri[], axis: 0 | 1 | 2): readonly [number, number] {
   const values = tris.flatMap((tri) => tri.points.map((point) => point[axis]));
   return [values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))];
@@ -112,6 +135,12 @@ describe.each(QUALITY_LEVELS)('оболочка кузова, уровень к�
     }
   });
 
+  it('кромка крыши у торцов скруглена радиусом из данных', () => {
+    for (const end of ['rear', 'front'] as const) {
+      expect(roofEdgeMiss(tris, end), end).toBeLessThanOrEqual(0.5);
+    }
+  });
+
   it('тест опорной поверхности: вершины лежат на опорной оболочке', () => {
     const far = Math.max(
       ...tris.flatMap((tri) => tri.points.map((point) => reference.distanceMm(point))),
@@ -162,6 +191,18 @@ describe('тесты формы замечают нарушение', () => {
     const chord = SAGITTA_SECTIONS.endChordHalfWidthMm;
     const curve = sectionCurve(boxed, 'rear', { axis: 'y', at: 1400 }, 'z', 'x');
     expect(bend(curve, -chord, chord)).toBeLessThan(drawnBend.end('rear') - tolerance);
+  });
+
+  it('острая кромка крыши у торца не сходит за скруглённую', () => {
+    const apex = shellForm.roof.apexHeightMm;
+    const { slope, fromHeightMm } = shellForm.lean.rear;
+    const corner = shellForm.rear.xMm + slope * (apex - fromHeightMm);
+    const sharp = moved(([x, y, z]) => [
+      y > apex - shellForm.roofEdge.radiusMm ? Math.min(x, corner) : x,
+      y,
+      z,
+    ]);
+    expect(roofEdgeMiss(sharp, 'rear')).toBeGreaterThan(5);
   });
 
   it('кузов уже на 40 мм роняет тест очертаний на плане и на виде спереди', () => {

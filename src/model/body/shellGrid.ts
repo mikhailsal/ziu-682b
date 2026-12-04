@@ -5,6 +5,7 @@ import { shellForm } from '../../data/index';
 import type { QualityLevel } from '../core/builtPart';
 import { nth, resample, splitLong, type Pt } from '../core/curve';
 import type { Vec3 } from '../core/meshBuilder';
+import { edgeAlong, roofEdge, type EdgePlace } from './shellEdge';
 import {
   endLean,
   planPieces,
@@ -23,16 +24,22 @@ interface Sampling {
   readonly acrossMm: number;
   /** Rows of faces up the wall; even, so that the belt of the sides falls on a row line. */
   readonly levels: number;
+  /**
+   * Rows of faces round the edge of the roof on a cap. Two rows meet at the quarter turn divided
+   * by their number plus the turn of the plan contour between two stations, and the sum stays
+   * below the limit of the smoothness test.
+   */
+  readonly edgeFaces: number;
 }
 
 /** The reference surface is finer than any level shown: its own faces stay within half a millimetre of the shape. */
 export type ShellDensity = QualityLevel | 'reference';
 
 const SAMPLING: Readonly<Record<ShellDensity, Sampling>> = {
-  high: { turnDeg: 4.5, lengthMm: 500, acrossMm: 300, levels: 8 },
-  medium: { turnDeg: 8, lengthMm: 1000, acrossMm: 450, levels: 6 },
-  mobile: { turnDeg: 12, lengthMm: 2500, acrossMm: 650, levels: 4 },
-  reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, levels: 16 },
+  high: { turnDeg: 4.5, lengthMm: 500, acrossMm: 300, levels: 8, edgeFaces: 20 },
+  medium: { turnDeg: 8, lengthMm: 1000, acrossMm: 450, levels: 6, edgeFaces: 12 },
+  mobile: { turnDeg: 12, lengthMm: 2500, acrossMm: 650, levels: 4, edgeFaces: 7 },
+  reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, levels: 16, edgeFaces: 24 },
 };
 
 /** A place on the plan contour of the door side with the wall that stands on it. */
@@ -45,6 +52,10 @@ export interface Station {
   readonly topZ: number;
   /** The lower edge of the wall. */
   readonly bottomY: number;
+  /** Where the wall ends: at the roof on a side, below it by the rounding of the roof edge on a cap. */
+  readonly wallTopY: number;
+  /** The rounded edge of the roof on a cap, from the wall up to the roof; empty on a side. */
+  readonly crown: readonly Vec3[];
 }
 
 export interface ShellGrid {
@@ -61,20 +72,30 @@ export interface ShellGrid {
   readonly frontSeam: number;
 }
 
-function station(xp: number, zp: number): Station {
+/** A place of a cap with the rounding of its roof edge; `rounding` gives the place and the rows. */
+interface Rounding {
+  readonly place: EdgePlace;
+  readonly faces: number;
+}
+
+function station(xp: number, zp: number, rounding?: Rounding): Station {
   const topY = roofMeetsWall(zp);
-  return { xp, zp, topY, topZ: zp * wallScale(topY), bottomY: skirtHeight(xp) };
+  const base = { xp, zp, topY, topZ: zp * wallScale(topY), bottomY: skirtHeight(xp) };
+  if (rounding === undefined) return { ...base, wallTopY: topY, crown: [] };
+  return { ...base, ...roofEdge([xp, zp], topY, rounding.place, rounding.faces) };
 }
 
 /**
  * Stations of the flat middle of an end. Their tops stand at the same shares of the width as
  * the roof vertices of the last cross line, so the cap and the roof share every vertex of the edge.
  */
-function flatStations(edge: Station, across: readonly number[]): Station[] {
+function flatStations(edge: Station, across: readonly number[], rounding: Rounding): Station[] {
   return across.slice(0, -1).map((share) => {
     const topZ = share * edge.topZ;
     const topY = roofHeight(topZ);
-    return { xp: edge.xp, zp: topZ / wallScale(topY), topY, topZ, bottomY: edge.bottomY };
+    const zp = topZ / wallScale(topY);
+    const rounded = roofEdge([edge.xp, zp], topY, rounding.place, rounding.faces);
+    return { xp: edge.xp, zp, topY, topZ, bottomY: edge.bottomY, ...rounded };
   });
 }
 
@@ -93,9 +114,29 @@ export function shellGrid(density: ShellDensity): ShellGrid {
   const rear = resample(pieces.rear, maxTurn, sampling.lengthMm);
   const side = splitLong(pieces.side, sampling.lengthMm);
   const front = resample(pieces.front, maxTurn, sampling.lengthMm);
-  const contour = [...rear, ...side.slice(1), ...front.slice(1)].map(([x, z]) => station(x, z));
-  const rearFlat = flatStations(nth(contour, 0), across);
-  const frontFlat = flatStations(nth(contour, contour.length - 1), across).reverse();
+  const faces = sampling.edgeFaces;
+  const cap = (
+    points: readonly Pt[],
+    dense: readonly Pt[],
+    seamAt: 'first' | 'last',
+  ): Station[] => {
+    const place = edgeAlong(dense, seamAt);
+    return points.map((point) => station(point[0], point[1], { place: place(point), faces }));
+  };
+  const contour = [
+    ...cap(rear, pieces.rear, 'last'),
+    ...side.slice(1, -1).map(([x, z]) => station(x, z)),
+    ...cap(front, pieces.front, 'first'),
+  ];
+  const full = shellForm.roofEdge.radiusMm;
+  const rearFlat = flatStations(nth(contour, 0), across, {
+    place: { inward: [1, 0], radiusMm: full },
+    faces,
+  });
+  const frontFlat = flatStations(nth(contour, contour.length - 1), across, {
+    place: { inward: [-1, 0], radiusMm: full },
+    faces,
+  }).reverse();
   const levels = Array.from({ length: sampling.levels + 1 }, (_, j) => j / sampling.levels);
   const flat = rearFlat.length;
   return {
@@ -110,9 +151,13 @@ export function shellGrid(density: ShellDensity): ShellGrid {
 
 /** A vertex of the wall above a station at a share of the wall height, on the door side. */
 export function wallPoint(at: Station, level: number): Vec3 {
-  if (level >= 1) return [at.xp + endLean(at.xp, at.topY), at.topY, at.topZ];
-  const y = at.bottomY + level * (at.topY - at.bottomY);
+  const y = level >= 1 ? at.wallTopY : at.bottomY + level * (at.wallTopY - at.bottomY);
   return [at.xp + endLean(at.xp, y), y, at.zp * wallScale(y)];
+}
+
+/** Where the roof begins above a station: the end of the rounding on a cap, the top of the wall on a side. */
+export function roofEdgePoint(at: Station): Vec3 {
+  return at.crown.length > 0 ? nth(at.crown, at.crown.length - 1) : wallPoint(at, 1);
 }
 
 /** A vertex of the roof on the cross line of a station at a share of its half-width. */
