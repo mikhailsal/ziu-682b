@@ -12,9 +12,16 @@ export const bodyStructure = [
     layer: 'reference',
     purpose:
       'Гладкая внешняя поверхность кузова без проёмов и деталей, построенная по кривым чертежа. Служит мерилом формы, с ней сравнивают видимый кузов.',
-    specs: ['body.length', 'body.width', 'body.height-poles-down', 'body.wheelbase'],
+    specs: [
+      'body.rear-overhang',
+      'body.wheelbase',
+      'body.front-overhang',
+      'body.width',
+      'body.height-front',
+    ],
     fidelity: 'drawing',
-    fidelityNote: 'Кривые сняты с чертежа опорными точками; точность равна точности оцифровки.',
+    fidelityNote:
+      'Кривые сняты с чертежа опорными точками; точность равна допуску оцифровки 15 мм. Скругление стыка угла с бортом (30 мм) и прямой наклон торцов выше пояса приняты как упрощения.',
     sources: [book(6, '1'), drawing()],
   }),
   part({
