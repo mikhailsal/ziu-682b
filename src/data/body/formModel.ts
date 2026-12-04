@@ -108,8 +108,9 @@ export const shellForm = {
    * photographs (docs/acceptance.md, «Замечания к облику»): seen from above the edge of the front
    * is a line no wider than 40 mm (568177, 837876), seen from the road the front is evenly lit up
    * to its outline (631787, 882936), and the rear has a lit band of 20–30 mm at its top (884032).
-   * That is 15–40 mm at the front and 30–50 mm at the rear; one radius is taken for both. It is
-   * less than the tolerance of the digitization, so the outline still agrees with the drawing.
+   * That is 15–40 mm at the front and 30–50 mm at the rear; one radius is taken for both. It
+   * takes 12 mm off the drawn corner, less than the tolerance of the digitization, so the outline
+   * still agrees with the drawing.
    * Along the side the roof keeps its crease at the gutter, so the radius fades to nothing over
    * `fadeMm` of the plan contour before the seam of the cap.
    */

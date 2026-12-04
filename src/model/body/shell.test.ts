@@ -25,6 +25,8 @@ import { QUALITY_LEVELS } from '../core/builtPart';
 import type { Pt } from '../core/curve';
 import type { Vec3 } from '../core/meshBuilder';
 import { buildBodyShell, buildReferenceShell } from './shell';
+import { endLean, roofHeight } from './shellForm';
+import { roofEdgePoint, shellGrid } from './shellGrid';
 
 const reference = new ReferenceSurface(buildReferenceShell());
 
@@ -159,6 +161,42 @@ describe.each(QUALITY_LEVELS)('оболочка кузова, уровень к�
     );
     expect(right - left).toBeCloseTo(param('body.width').value, 0);
     expect(top).toBeCloseTo(param('body.height-front').value, 0);
+  });
+});
+
+// The cut along the axis shows the arc itself. Away from the axis and round the corners of a cap
+// the rounding is held to what must be true of it at every place of the plan contour: it ends on
+// the roof, goes into the body across the contour and no farther than its radius, is whole on the
+// flat middle of the end and gone at the seam of the cap, and a side has none.
+describe.each(QUALITY_LEVELS)('кромка крыши вокруг колпаков, уровень качества %s', (quality) => {
+  const { stations, flat, rearSeam, frontSeam } = shellGrid(quality);
+  const { radiusMm } = shellForm.roofEdge;
+  const plan = (i: number): Pt => {
+    const at = stations[Math.min(Math.max(i, 0), stations.length - 1)];
+    return at === undefined ? [0, 0] : [at.xp, at.zp];
+  };
+
+  it('скругление кончается на крыше, уходит внутрь кузова поперёк контура и сходит на нет у шва', () => {
+    stations.forEach((at, i) => {
+      const place = String(i);
+      if (i > rearSeam && i < frontSeam) {
+        expect(at.crown, place).toHaveLength(0);
+        return;
+      }
+      const [x, y, z] = roofEdgePoint(at);
+      const inward: Pt = [x - (at.xp + endLean(at.xp, at.topY)), z - at.topZ];
+      const size = Math.hypot(...inward);
+      const along: Pt = [plan(i + 1)[0] - plan(i - 1)[0], plan(i + 1)[1] - plan(i - 1)[1]];
+      const skew = (inward[0] * along[0] + inward[1] * along[1]) / (size * Math.hypot(...along));
+      expect(Math.abs(y - roofHeight(z)), place).toBeLessThan(0.01);
+      expect(inward[0] * (i <= rearSeam ? 1 : -1), place).toBeGreaterThan(-0.01);
+      expect(inward[1], place).toBeLessThan(0.01);
+      expect(size, place).toBeLessThanOrEqual(radiusMm);
+      if (size > 1) expect(Math.abs(skew), place).toBeLessThan(0.25);
+      if (i < flat || i >= stations.length - flat)
+        expect(size, place).toBeGreaterThan(0.9 * radiusMm);
+      if (i === rearSeam || i === frontSeam) expect(size, place).toBeLessThan(0.01);
+    });
   });
 });
 
