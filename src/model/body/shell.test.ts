@@ -1,0 +1,189 @@
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { describe, expect, it } from 'vitest';
+import {
+  DRAWING_VIEW_IDS,
+  formCurve,
+  param,
+  REFERENCE_TOLERANCE_MM,
+  SAGITTA_SECTIONS,
+  shellForm,
+  SMOOTHNESS_LIMIT_DEG,
+} from '../../data/index';
+import {
+  bend,
+  drawnOutline,
+  maxFaceAngle,
+  openEdges,
+  outlineDeviation,
+  partTriangles,
+  sectionCurve,
+  type Tri,
+} from '../checks/form';
+import { ReferenceSurface } from '../checks/reference';
+import { QUALITY_LEVELS } from '../core/builtPart';
+import type { Pt } from '../core/curve';
+import type { Vec3 } from '../core/meshBuilder';
+import { buildBodyShell, buildReferenceShell } from './shell';
+
+const reference = new ReferenceSurface(buildReferenceShell());
+
+/** The named sections of the data and the sections half-way between them. */
+function withMidpoints(values: readonly number[]): number[] {
+  return values.flatMap((value, i) => {
+    const next = values[i + 1];
+    return next === undefined ? [value] : [value, (value + next) / 2];
+  });
+}
+
+const cross = formCurve('cross-contour');
+const gutter = cross.marks?.gutter ?? 0;
+const tolerance = cross.toleranceMm;
+const roofHalf = cross.points.slice(0, gutter + 1);
+/** Bends of the digitized curves: what the surfaces of the model must not fall short of. */
+const drawnBend = {
+  roof: bend([...roofHalf.map(([z, y]): Pt => [-z, y]), ...roofHalf]),
+  side: bend(cross.points.slice(gutter).map(([z, y]): Pt => [y, z])),
+  end(which: 'rear' | 'front'): number {
+    const seam = shellForm.capSeamMm;
+    const inCap = ([x]: Pt): boolean =>
+      which === 'rear' ? x < shellForm.rear.xMm + seam : x > shellForm.front.xMm - seam;
+    const half = formCurve('plan-contour').points.filter(inCap);
+    const chord = SAGITTA_SECTIONS.endChordHalfWidthMm;
+    return bend(
+      [...half.map(([x, z]): Pt => [-z, x]), ...half.map(([x, z]): Pt => [z, x])],
+      -chord,
+      chord,
+    );
+  },
+};
+
+function spanOf(tris: readonly Tri[], axis: 0 | 1 | 2): readonly [number, number] {
+  const values = tris.flatMap((tri) => tri.points.map((point) => point[axis]));
+  return [values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))];
+}
+
+describe.each(QUALITY_LEVELS)('оболочка кузова, уровень качества %s', (quality) => {
+  const part = buildBodyShell(quality);
+  const tris = partTriangles(part);
+
+  it('замыкает одно тело: у каждого ребра две грани', () => {
+    expect(openEdges(tris)).toBe(0);
+  });
+
+  it.each(DRAWING_VIEW_IDS)('тест очертаний: вид %s сходится с кривыми чертежа', (view) => {
+    const deviation = outlineDeviation(tris, view);
+    expect(deviation.curveToModel.maxMm).toBeLessThanOrEqual(tolerance);
+    expect(deviation.modelToCurve === undefined).toBe(!drawnOutline(view).closed);
+    expect(deviation.modelToCurve?.maxMm ?? 0).toBeLessThanOrEqual(tolerance);
+  });
+
+  it('тест гладкости: внутри названной поверхности нет изломов', () => {
+    for (const piece of part.fixed.filter((item) => item.surface !== 'bottom')) {
+      const angle = maxFaceAngle(piece.geometry);
+      expect(
+        angle.deg,
+        `${piece.surface ?? ''} у точки ${angle.at.join(', ')}`,
+      ).toBeLessThanOrEqual(SMOOTHNESS_LIMIT_DEG[quality]);
+    }
+  });
+
+  it('тест стрелы: крыша и боковины изогнуты не меньше, чем на чертеже', () => {
+    for (const at of withMidpoints(SAGITTA_SECTIONS.stationsMm)) {
+      const cut = { axis: 'x', at } as const;
+      expect(bend(sectionCurve(tris, 'roof', cut, 'z', 'y'))).toBeGreaterThanOrEqual(
+        drawnBend.roof - tolerance,
+      );
+      for (const side of ['side-right', 'side-left'] as const) {
+        expect(bend(sectionCurve(tris, side, cut, 'y', 'z'))).toBeGreaterThanOrEqual(
+          drawnBend.side - tolerance,
+        );
+      }
+    }
+  });
+
+  it('тест стрелы: лобовая и задняя части изогнуты в плане не меньше, чем на чертеже', () => {
+    const chord = SAGITTA_SECTIONS.endChordHalfWidthMm;
+    for (const at of withMidpoints(SAGITTA_SECTIONS.heightsMm)) {
+      for (const end of ['rear', 'front'] as const) {
+        const curve = sectionCurve(tris, end, { axis: 'y', at }, 'z', 'x');
+        expect(bend(curve, -chord, chord)).toBeGreaterThanOrEqual(drawnBend.end(end) - tolerance);
+      }
+    }
+  });
+
+  it('тест опорной поверхности: вершины лежат на опорной оболочке', () => {
+    const far = Math.max(
+      ...tris.flatMap((tri) => tri.points.map((point) => reference.distanceMm(point))),
+    );
+    expect(far).toBeLessThanOrEqual(REFERENCE_TOLERANCE_MM[quality]);
+  });
+
+  it('размеры сходятся с данными до миллиметра', () => {
+    const [rear, front] = spanOf(tris, 0);
+    const [, top] = spanOf(tris, 1);
+    const [left, right] = spanOf(tris, 2);
+    expect(-rear).toBeCloseTo(param('body.rear-overhang').value, 0);
+    expect(front - param('body.wheelbase').value).toBeCloseTo(
+      param('body.front-overhang').value,
+      0,
+    );
+    expect(right - left).toBeCloseTo(param('body.width').value, 0);
+    expect(top).toBeCloseTo(param('body.height-front').value, 0);
+  });
+});
+
+describe('тесты формы замечают нарушение', () => {
+  const tris = partTriangles(buildBodyShell('medium'));
+  const moved = (change: (point: Vec3, tri: Tri) => Vec3): Tri[] =>
+    tris.map((tri) => {
+      const [a, b, c] = tri.points;
+      return { ...tri, points: [change(a, tri), change(b, tri), change(c, tri)] };
+    });
+
+  it('плоская крыша роняет тест стрелы и тест очертаний', () => {
+    const roofHeights = tris
+      .filter((tri) => tri.surface === 'roof')
+      .flatMap((tri) => tri.points.map((point) => point[1]));
+    const eaves = Math.min(...roofHeights);
+    const flat = moved(([x, y, z]) => [x, Math.min(y, eaves), z]);
+    expect(bend(sectionCurve(flat, 'roof', { axis: 'x', at: 2400 }, 'z', 'y'))).toBeLessThan(
+      drawnBend.roof - tolerance,
+    );
+    expect(outlineDeviation(flat, 'front').curveToModel.maxMm).toBeGreaterThan(tolerance);
+  });
+
+  it('плоский торец со срезанными углами роняет тест стрелы', () => {
+    const boxed = moved(([x, y, z]) => [
+      Math.max(x, shellForm.rear.xMm + shellForm.capSeamMm),
+      y,
+      z,
+    ]);
+    const chord = SAGITTA_SECTIONS.endChordHalfWidthMm;
+    const curve = sectionCurve(boxed, 'rear', { axis: 'y', at: 1400 }, 'z', 'x');
+    expect(bend(curve, -chord, chord)).toBeLessThan(drawnBend.end('rear') - tolerance);
+  });
+
+  it('кузов уже на 40 мм роняет тест очертаний на плане и на виде спереди', () => {
+    const narrow = moved(([x, y, z]) => [x, y, z * 0.984]);
+    expect(outlineDeviation(narrow, 'plan').modelToCurve?.maxMm).toBeGreaterThan(tolerance);
+    expect(outlineDeviation(narrow, 'front').curveToModel.maxMm).toBeGreaterThan(tolerance);
+  });
+
+  it('вынутая грань делает тело незамкнутым', () => {
+    expect(openEdges(tris.slice(1))).toBeGreaterThan(0);
+  });
+
+  it('излом внутри поверхности виден тесту гладкости', () => {
+    const folded = new BufferGeometry();
+    folded.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0.5, 1], 3),
+    );
+    folded.setIndex([0, 2, 1, 1, 2, 3]);
+    expect(maxFaceAngle(folded).deg).toBeGreaterThan(SMOOTHNESS_LIMIT_DEG.mobile);
+  });
+
+  it('точка в 40 мм от оболочки отстоит от опорной поверхности на 40 мм', () => {
+    expect(reference.distanceMm([2000, 1000, shellForm.wall.halfWidthMm + 40])).toBeCloseTo(40, 0);
+  });
+});

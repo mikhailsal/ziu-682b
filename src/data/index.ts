@@ -1,3 +1,28 @@
+export {
+  DRAWING_VIEW_IDS,
+  drawingScaleChecks,
+  drawingViews,
+  viewAxisToMm,
+  viewAxisToPx,
+} from './body/drawingViews';
+export type {
+  DrawingScaleCheck,
+  DrawingView,
+  DrawingViewId,
+  FrameAxis,
+  ViewAxis,
+} from './body/drawingViews';
+export { DIGITIZING_TOLERANCE_MM, formCurve, formCurves, viewOutlines } from './body/formCurves';
+export type { FormCurve, FormCurveId, FormPoint, ViewOutline } from './body/formCurves';
+export {
+  REFERENCE_TOLERANCE_MM,
+  SAGITTA_SECTIONS,
+  SHELL_CREASES,
+  SHELL_SURFACES,
+  shellForm,
+  SMOOTHNESS_LIMIT_DEG,
+} from './body/formModel';
+export type { FormQuality, ShellEnd, ShellSurfaceId } from './body/formModel';
 export { closedMilestone, milestoneIndex, milestoneNotAfter, milestones } from './core/milestones';
 export type { Milestone, MilestoneId } from './core/milestones';
 export {
