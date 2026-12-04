@@ -15,6 +15,14 @@ export type {
 export { DIGITIZING_TOLERANCE_MM, formCurve, formCurves, viewOutlines } from './body/formCurves';
 export type { FormCurve, FormCurveId, FormPoint, ViewOutline } from './body/formCurves';
 export {
+  FORM_SHEET_IDS,
+  formSheet,
+  formSheets,
+  ONE_SAMPLE_NOTE,
+  REBUILT_4409_NOTE,
+} from './body/formSamples';
+export type { FormSample, FormSheet, FormSheetId } from './body/formSamples';
+export {
   REFERENCE_TOLERANCE_MM,
   SAGITTA_SECTIONS,
   SHELL_CREASES,
