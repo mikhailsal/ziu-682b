@@ -7,6 +7,7 @@ export {
   openEdges,
   outlineDeviation,
   partTriangles,
+  pointsToOutline,
   section,
   sectionCurve,
 } from './checks/form';

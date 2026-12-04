@@ -187,37 +187,63 @@ export interface OutlineDeviation {
   readonly curveToModel: Deviation;
 }
 
-/** The outline of the model in a view of the drawing against the digitized curves of that view. */
-export function outlineDeviation(tris: readonly Tri[], view: DrawingViewId): OutlineDeviation {
-  const drawn = drawnOutline(view);
+interface ModelOutline {
+  /** Points of the outline of the model, in the axes of the view. */
+  readonly samples: readonly Pt[];
+  readonly distanceTo: (point: Pt) => number;
+}
+
+/** The outline of the model as a view of the drawing shows it: a silhouette, or the cut of a plan. */
+function modelOutline(tris: readonly Tri[], view: DrawingViewId): ModelOutline {
   const frame = drawingViews[view];
   const u = frame.horizontal.axis;
   const v = frame.vertical.axis;
-  let model: Pt[];
-  let fromCurve: (point: Pt) => number;
-  const height = nth(drawn.curves, 0).section?.heightMm;
+  const height = nth(drawnOutline(view).curves, 0).section?.heightMm;
   if (height === undefined) {
     const samples = silhouette(tris, u, v);
-    model = samples;
     // A corner of the outline lies on the very edge of the scans, so the nearest sample counts too.
-    fromCurve = (point) =>
+    const distanceTo = (point: Pt): number =>
       Math.min(
         toSilhouette(tris, u, v, point),
         ...samples.map((sample) => distance(point, sample)),
       );
-  } else {
-    const cut = section(tris, 'y', height).map(([a, b]): readonly [Pt, Pt] => [
-      [a[AXIS_INDEX[u]], a[AXIS_INDEX[v]]],
-      [b[AXIS_INDEX[u]], b[AXIS_INDEX[v]]],
-    ]);
-    model = cut.flat();
-    fromCurve = (point) => Math.min(...cut.map((piece) => distanceToPolyline(point, piece)));
+    return { samples, distanceTo };
   }
-  const curveToModel = summarize(drawn.points.map((point) => [point, fromCurve(point)]));
+  const cut = section(tris, 'y', height).map(([a, b]): readonly [Pt, Pt] => [
+    [a[AXIS_INDEX[u]], a[AXIS_INDEX[v]]],
+    [b[AXIS_INDEX[u]], b[AXIS_INDEX[v]]],
+  ]);
+  return {
+    samples: cut.flat(),
+    distanceTo: (point) => Math.min(...cut.map((piece) => distanceToPolyline(point, piece))),
+  };
+}
+
+/** The outline of the model in a view of the drawing against the digitized curves of that view. */
+export function outlineDeviation(tris: readonly Tri[], view: DrawingViewId): OutlineDeviation {
+  const drawn = drawnOutline(view);
+  const model = modelOutline(tris, view);
+  const curveToModel = summarize(drawn.points.map((point) => [point, model.distanceTo(point)]));
   const modelToCurve = drawn.closed
-    ? summarize(model.map((point) => [point, distanceToPolyline(point, drawn.points, true)]))
+    ? summarize(
+        model.samples.map((point) => [point, distanceToPolyline(point, drawn.points, true)]),
+      )
     : undefined;
   return { modelToCurve, curveToModel };
+}
+
+/**
+ * How far points given in the axes of a view of the drawing stand from the outline of the model in
+ * that view. The points need not be the curves of the data: the second digitization is held to
+ * the model this way.
+ */
+export function pointsToOutline(
+  tris: readonly Tri[],
+  view: DrawingViewId,
+  points: readonly Pt[],
+): Deviation {
+  const model = modelOutline(tris, view);
+  return summarize(points.map((point) => [point, model.distanceTo(point)]));
 }
 
 /**

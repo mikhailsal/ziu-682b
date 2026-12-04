@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { drawingViews, formCurves, viewAxisToMm } from '../../src/data/index';
 import type { FormCurveId, FormPoint } from '../../src/data/index';
+import { buildBodyShell, partTriangles, pointsToOutline } from '../../src/model/index';
 
 interface Stretch {
   method: 'trace' | 'manual';
@@ -97,6 +98,10 @@ const KNOWN_DISAGREEMENTS: readonly {
 }[] = [
   // front-profile: the second digitization follows the line of the body through the roof of the
   // route-indicator box (x about 1939.5 to 1940.5 px at the top), the first one the left edge of the box.
+  // Settled for the first: the drawn edge of the roof over the corner ends on that left edge, at the
+  // height the roof has beside the box, so the edge is the body surface as the drawing shows it. What
+  // the surface does behind the box stays an open question (form-forehead-behind-indicator); the
+  // shell lies between the two readings, see the test of the shell below.
   { curve: 'front-profile', from: 'second', at: [8267.2, 2856.3], distMm: 16.2 },
   { curve: 'front-profile', from: 'second', at: [8269.2, 2768.7], distMm: 15.6 },
   { curve: 'front-profile', from: 'second', at: [8271.9, 2677.2], distMm: 15.5 },
@@ -104,12 +109,27 @@ const KNOWN_DISAGREEMENTS: readonly {
   { curve: 'front-profile', from: 'first', at: [8257, 2658], distMm: 15.4 },
   // skirt-line: the second digitization ends along the slanted line under the front bumper (down to
   // 304 mm at the end), the first one along the lower edge of the bumper (370 mm).
+  // Settled for the first: the slanted line ends in the ring of the towing eye, and the front view
+  // shows two brackets under the bumper there, not an edge of the body.
   { curve: 'skirt-line', from: 'second', at: [8111.5, 349.7], distMm: 17.7 },
   { curve: 'skirt-line', from: 'second', at: [8157.9, 338.5], distMm: 29.5 },
   { curve: 'skirt-line', from: 'second', at: [8204.3, 327.1], distMm: 41.5 },
   { curve: 'skirt-line', from: 'second', at: [8250.7, 315.8], distMm: 53.5 },
   { curve: 'skirt-line', from: 'second', at: [8297.1, 304.5], distMm: 65.4 },
   { curve: 'skirt-line', from: 'first', at: [8307, 370], distMm: 66 },
+];
+
+/** Points of the second digitization that lie on details the shell leaves out. */
+const NOT_SHELL: readonly { at: FormPoint; why: string }[] = [
+  ...KNOWN_DISAGREEMENTS.filter((k) => k.curve === 'skirt-line' && k.from === 'second').map(
+    (k) => ({
+      at: k.at,
+      why: 'the towing bracket under the front bumper',
+    }),
+  ),
+  { at: [-3414.5, 1565.9], why: 'the end of the belt moulding, 12 mm proud of the rear panel' },
+  // the front profile was carried down past the lower edge of the body to the same bracket
+  { at: [8306.3, 313.5], why: 'the towing bracket under the front bumper' },
 ];
 
 const stats = compare();
@@ -178,4 +198,34 @@ describe('second digitization against the first', () => {
       }
     });
   }
+});
+
+// The form tests hold the shell to the first digitization only. Here the shell meets points it was
+// not built from: all of the second digitization except the points that lie on details.
+describe('the shell against the second digitization', () => {
+  it.each(['high', 'medium', 'mobile'] as const)(
+    'the shell at the %s level lies within the tolerance of the second digitization',
+    (quality) => {
+      const tris = partTriangles(buildBodyShell(quality));
+      for (const curve of formCurves) {
+        const mine = toMm(curve.id, curve.view).filter(
+          (p) => !NOT_SHELL.some((k) => Math.hypot(k.at[0] - p[0], k.at[1] - p[1]) < 1),
+        );
+        // a view drawn in halves is symmetric: the other half is the mirror image of the points
+        const mirrored = mine.map(([h, v]): FormPoint =>
+          curve.view === 'plan' ? [h, -v] : [-h, v],
+        );
+        const both = curve.view === 'side-right' ? mine : [...mine, ...mirrored];
+        const deviation = pointsToOutline(tris, curve.view, both);
+        if (quality === 'high')
+          console.log(
+            `shell against second ${curve.id}: max ${fmt(deviation.maxMm)} mean ${fmt(deviation.meanMm)} ` +
+              `at ${deviation.worst.map(fmt).join(',')}`,
+          );
+        expect(deviation.maxMm, `${curve.id} at ${deviation.worst.join(',')}`).toBeLessThanOrEqual(
+          curve.toleranceMm,
+        );
+      }
+    },
+  );
 });
