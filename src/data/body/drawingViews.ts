@@ -183,4 +183,9 @@ export const drawingScaleChecks: readonly DrawingScaleCheck[] = [
   { view: 'side-right', what: 'от пола до низа окна', printedMm: 800, measuredMm: 784 },
   { view: 'side-right', what: 'высота с опущенными штангами', printedMm: 3347, measuredMm: 3462 },
   { view: 'plan', what: 'ширина по внутренним линиям бортов', printedMm: 2362, measuredMm: 2403 },
+  // the plan prints «~2550» between lines three pixels outside the walls (mouldings and arch lips):
+  // with the walls taken 2500 mm apart, as the book has it, that distance comes out right
+  { view: 'plan', what: 'ширина по выступающим деталям', printedMm: 2550, measuredMm: 2543 },
+  { view: 'plan', what: 'от оси кузова до оси рулевой колонки', printedMm: 694, measuredMm: 703 },
+  { view: 'plan', what: 'ширина проёма задней двери', printedMm: 1420, measuredMm: 1430 },
 ];
