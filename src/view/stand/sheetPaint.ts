@@ -47,6 +47,7 @@ export function paintModel(
 ): void {
   renderer.setPixelRatio(1);
   renderer.setSize(panel.width, panel.height, false);
+  stand.light(camera);
   renderer.render(stand.scene, camera);
   context2d(panel).drawImage(renderer.domElement, 0, 0);
 }

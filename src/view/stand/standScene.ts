@@ -1,4 +1,4 @@
-// The scene of the stand: one built part with matte materials, a soft key and fill light, the
+// The scene of the stand: one built part with matte materials, a raking key and a weak fill light, the
 // reference lines of the drawing (road, wheel axes) and, for the plan, the cut at the section height.
 import {
   AmbientLight,
@@ -17,6 +17,7 @@ import {
   Plane,
   Scene,
   Vector3,
+  type Camera,
   type Material,
 } from 'three';
 import { partTriangles, section, type BuiltPart, type MaterialId } from '../../model/index';
@@ -49,6 +50,8 @@ export interface StandScene {
   readonly scene: Scene;
   readonly bounds: Box3;
   readonly clippingPlanes: readonly Plane[];
+  /** Turns the lights to the camera; called before every frame. */
+  light(camera: Camera): void;
   dispose(): void;
 }
 
@@ -88,18 +91,24 @@ function cutOutline(part: BuiltPart, heightMm: number): LineSegments {
   return segments(points, 0xff8a3d, true);
 }
 
-function lights(scene: Scene): void {
-  scene.add(new HemisphereLight(0xe8eef4, 0x3b4148, 1.1));
-  scene.add(new AmbientLight(0xffffff, 0.25));
-  const key = new DirectionalLight(0xffffff, 2.1);
-  key.position.set(6, 9, 7);
-  scene.add(key);
-  const fill = new DirectionalLight(0xdfe8f2, 1.4);
-  fill.position.set(-7, 4, -6);
-  scene.add(fill);
-  const front = new DirectionalLight(0xffffff, 0.5);
-  front.position.set(10, 2, 0);
-  scene.add(front);
+/** Where the two lights stand in the axes of the camera: right, up, towards the viewer. */
+const KEY_FROM = [-0.9, 1, 0.55] as const;
+const FILL_FROM = [1, 0.15, 0.6] as const;
+
+/**
+ * The lights follow the camera: the key rakes the part from the upper left of every view and the
+ * fill is weak, so a bend of the surface reads by its shading from any side.
+ */
+function lights(scene: Scene): (camera: Camera) => void {
+  scene.add(new HemisphereLight(0xe8eef4, 0x3b4148, 0.55));
+  scene.add(new AmbientLight(0xffffff, 0.12));
+  const key = new DirectionalLight(0xffffff, 2.6);
+  const fill = new DirectionalLight(0xdfe8f2, 0.55);
+  scene.add(key, fill);
+  return (camera) => {
+    key.position.set(...KEY_FROM).applyQuaternion(camera.quaternion);
+    fill.position.set(...FILL_FROM).applyQuaternion(camera.quaternion);
+  };
 }
 
 export function buildStandScene(part: BuiltPart, options: StandSceneOptions): StandScene {
@@ -124,7 +133,7 @@ export function buildStandScene(part: BuiltPart, options: StandSceneOptions): St
   }
   scene.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(scene);
-  lights(scene);
+  const light = lights(scene);
   const extras: LineSegments[] = [];
   if (options.lines) extras.push(referenceLines(bounds));
   if (options.cutMm !== undefined) extras.push(cutOutline(part, options.cutMm));
@@ -133,6 +142,7 @@ export function buildStandScene(part: BuiltPart, options: StandSceneOptions): St
     scene,
     bounds,
     clippingPlanes,
+    light,
     dispose() {
       for (const material of materials) material.dispose();
       for (const extra of extras) {

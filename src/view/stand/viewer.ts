@@ -84,6 +84,7 @@ export function mountViewer(
     renderer.setSize(width, height, false);
     const ortho = preset?.ortho ?? false;
     const camera = cameraFor(stand, state, preset, { width, height }, options.mmPerPx);
+    stand.light(camera);
     renderer.render(stand.scene, camera);
     if (ortho && options.mmPerPx !== null) {
       canvas.dataset.mmPerPx = String(options.mmPerPx / state.zoom);
