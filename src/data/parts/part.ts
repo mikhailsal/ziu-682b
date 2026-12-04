@@ -93,6 +93,8 @@ export interface CatalogPart {
   readonly laterMods?: string;
   /** The milestone in which the outer form of the part appears. */
   readonly since: MilestoneId;
+  /** A movable part (door leaf, hatch lid, pole, pedal, lever, needle, key): it has joints. */
+  readonly movable?: boolean;
   readonly joints?: readonly Joint[];
   /** Several instances of one record (seats, stanchions) are selected as a whole. */
   readonly instances?: number;
