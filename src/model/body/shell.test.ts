@@ -16,6 +16,7 @@ import {
   openEdges,
   outlineDeviation,
   partTriangles,
+  pointsToOutline,
   sectionCurve,
   type Tri,
 } from '../checks/form';
@@ -167,6 +168,11 @@ describe('тесты формы замечают нарушение', () => {
     const narrow = moved(([x, y, z]) => [x, y, z * 0.984]);
     expect(outlineDeviation(narrow, 'plan').modelToCurve?.maxMm).toBeGreaterThan(tolerance);
     expect(outlineDeviation(narrow, 'front').curveToModel.maxMm).toBeGreaterThan(tolerance);
+  });
+
+  it('пустая модель и нечисловая точка не сходят за нулевое отклонение', () => {
+    expect(outlineDeviation([], 'plan').modelToCurve?.maxMm).toBe(Infinity);
+    expect(pointsToOutline(tris, 'plan', [[Number.NaN, 0]]).maxMm).toBe(Infinity);
   });
 
   it('вынутая грань делает тело незамкнутым', () => {

@@ -1,6 +1,6 @@
 // The numbers and the outline a comparison sheet carries for a view of the drawing (plan, section
 // 7.6): how far the outline of the model stands from the digitized curves, both ways, and where.
-import { drawingViews, formCurve, type DrawingViewId } from '../../data/index';
+import { drawingViews, formCurve, type DrawingViewId, type ViewAxis } from '../../data/index';
 import {
   extent,
   outlineDeviation,
@@ -26,6 +26,41 @@ export interface SheetNumbers {
 /** Millimetres as the sheet writes them: one decimal, a decimal comma. */
 export function formatMm(value: number): string {
   return `${value.toFixed(1).replace('.', ',')} мм`;
+}
+
+/** Millimetres along an axis of a view through its outer anchors: the one scale a render has. */
+export function linearMm(axis: ViewAxis, px: number): number {
+  const first = axis.anchors[0];
+  const last = axis.anchors[axis.anchors.length - 1];
+  if (first === undefined || last === undefined) throw new Error('a view axis without anchors');
+  return first[1] + ((px - first[0]) * (last[1] - first[1])) / (last[0] - first[0]);
+}
+
+export interface ScaleGap {
+  /** The level the drawing ties between its outer anchors, mm. */
+  readonly levelMm: number;
+  /** How far the render stands from the drawing at that level, mm and pixels of the drawing. */
+  readonly gapMm: number;
+  readonly gapPx: number;
+}
+
+/**
+ * Where a render and the drawing part along an axis: a render has one scale between the outer
+ * anchors, the drawing is tied at every anchor. Null when the two agree within a millimetre.
+ */
+export function scaleGap(axis: ViewAxis): ScaleGap | null {
+  const first = axis.anchors[0];
+  const last = axis.anchors[axis.anchors.length - 1];
+  if (first === undefined || last === undefined) return null;
+  const mmPerPx = Math.abs((last[1] - first[1]) / (last[0] - first[0]));
+  let found: ScaleGap | null = null;
+  for (const [px, mm] of axis.anchors.slice(1, -1)) {
+    const gapMm = Math.abs(linearMm(axis, px) - mm);
+    if (gapMm >= 1 && gapMm > (found?.gapMm ?? 0)) {
+      found = { levelMm: mm, gapMm, gapPx: gapMm / mmPerPx };
+    }
+  }
+  return found;
 }
 
 /** A point of a view as the sheet writes it: the axes of the view and whole millimetres. */

@@ -9,7 +9,6 @@ import {
   type DrawingViewId,
   type FormSheet,
   type FormSheetId,
-  type ViewAxis,
 } from '../../data/index';
 import {
   buildBodyShell,
@@ -31,7 +30,14 @@ import {
 import { element } from './dom';
 import type { StandOptions } from './options';
 import { loadSample, MISSING_SAMPLE, sampleLabel, type LoadedSample } from './samples';
-import { modelOutline, numberLines, sheetNumbers } from './sheetNumbers';
+import {
+  formatMm,
+  linearMm,
+  modelOutline,
+  numberLines,
+  scaleGap,
+  sheetNumbers,
+} from './sheetNumbers';
 import { paintOverlay } from './sheetOverlay';
 import { cropPanel, messagePanel, paintModel, photoPanel, scenePanel } from './sheetPaint';
 import { buildStandScene } from './standScene';
@@ -59,12 +65,19 @@ function figure({ canvas, caption }: Figure): HTMLElement {
   return node;
 }
 
-/** Millimetres along an axis of a view through its outer anchors: the linear scale of the render. */
-function linearMm(axis: ViewAxis, px: number): number {
-  const first = axis.anchors[0];
-  const last = axis.anchors[axis.anchors.length - 1];
-  if (first === undefined || last === undefined) throw new Error('a view axis without anchors');
-  return first[1] + ((px - first[0]) * (last[1] - first[1])) / (last[0] - first[0]);
+/**
+ * The caption lines that say where the render and the drawing part by height: the render keeps one
+ * scale from the road to the roof, the drawing does not (`form-drawing-height-scale`). The overlay
+ * and the numbers go through every anchor of the drawing, so they carry no such gap.
+ */
+function heightNote(view: DrawingViewId, k: number): string[] {
+  const gap = scaleGap(drawingViews[view].vertical);
+  if (gap === null) return [];
+  const px = (gap.gapPx * k).toFixed(1).replace('.', ',');
+  return [
+    'У модели масштаб по высоте один, чертёж у дороги растянут:',
+    `на уровне ${String(gap.levelMm)} мм панели расходятся на ${formatMm(gap.gapMm)} (${px} px); наложение пересчитано по чертежу`,
+  ];
 }
 
 /** The camera frame that shows exactly the crop of the view: the model at the drawing's scale. */
@@ -136,6 +149,7 @@ function drawingFigures(
           `${Math.abs(mmPerPx / k)
             .toFixed(2)
             .replace('.', ',')} мм на пиксель листа`,
+          ...heightNote(view, k),
         ],
       },
       {

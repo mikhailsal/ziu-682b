@@ -46,7 +46,9 @@ function positive(value: string | null): number | null {
 
 /** A relative address of the same site only: a sheet never reads samples from elsewhere. */
 function samplesBase(value: string | null): string {
-  if (value === null || !/^\.?\/?[\w./-]*$/u.test(value) || value.includes('..')) {
+  // two leading slashes name another host, however the rest reads
+  const elsewhere = value?.startsWith('//') === true || value?.includes('..') === true;
+  if (value === null || elsewhere || !/^\.?\/?[\w./-]*$/u.test(value)) {
     return DEFAULT_SAMPLES;
   }
   return value.endsWith('/') ? value : `${value}/`;

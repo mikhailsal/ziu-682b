@@ -127,15 +127,18 @@ export interface Deviation {
   readonly worst: Pt;
 }
 
+/** Nothing to measure and a distance that is not a number are a broken model, never a zero deviation. */
 function summarize(samples: readonly (readonly [Pt, number])[]): Deviation {
+  if (samples.length === 0) return { maxMm: Infinity, meanMm: Infinity, worst: [0, 0] };
   let worst: Pt = [0, 0];
   let maxMm = 0;
   let sum = 0;
   for (const [point, value] of samples) {
     sum += value;
-    if (value > maxMm) [maxMm, worst] = [value, point];
+    if (Number.isNaN(value)) [maxMm, worst] = [Infinity, point];
+    else if (value > maxMm) [maxMm, worst] = [value, point];
   }
-  return { maxMm, meanMm: samples.length === 0 ? 0 : sum / samples.length, worst };
+  return { maxMm, meanMm: sum / samples.length, worst };
 }
 
 const SCAN_STEP_MM = 25;
