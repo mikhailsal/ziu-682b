@@ -31,6 +31,12 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Service pages (plan, section 7.6): the parts stand and the render probe. They exist on the dev
+ * server and in the test build only; the usual build carries index.html alone (tools/dist-check.mjs).
+ */
+const SERVICE_PAGES: readonly string[] = [];
+
 // The usual build goes to dist/, the test build (vite build --mode test) to dist-test/.
 export default defineConfig(({ command, mode }) => ({
   base: './',
@@ -46,5 +52,6 @@ export default defineConfig(({ command, mode }) => ({
     // the real budget is checked by smoke:dist (1.5 MB of compressed code); three alone is 0.7 MB raw
     chunkSizeWarningLimit: 1500,
     modulePreload: { polyfill: false },
+    rolldownOptions: { input: mode === 'test' ? ['index.html', ...SERVICE_PAGES] : ['index.html'] },
   },
 }));
