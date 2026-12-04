@@ -137,3 +137,50 @@ describe('the host step', () => {
     }
   });
 });
+
+// Value: protects=--compare inside the sandbox and a failed capture are refused under their own
+// codes, and a failed capture leaves no copied photograph in the tree; fails_when=the sandbox guard
+// is dropped or the removal of the samples moves out of finally; why_new=the cases above stop at
+// SHOTS004; seam=none; no_claim=the real browser capture (a stand-in sandbox fails here)
+describe('the refusals of the host step', () => {
+  let repo: TempRepo;
+  let samples: string;
+  beforeEach(() => {
+    repo = new TempRepo();
+    samples = mkdtempSync(join(tmpdir(), 'ziu-samples-'));
+    repo
+      .write('.gitignore', readFileSync(join(PROJECT, '.gitignore')))
+      .write('src/data/body/formSamples.ts', "const a = { file: 'one.jpg' };\n")
+      .write('tools/sandbox.sh', '#!/bin/sh\nexit 3\n');
+    chmodSync(join(repo.dir, 'tools/sandbox.sh'), 0o755);
+    repo.commit('base');
+    mkdirSync(join(samples, PHOTO_DIR));
+    writeFileSync(join(samples, PHOTO_DIR, 'one.jpg'), 'synthetic photo');
+  });
+  afterEach(() => {
+    repo.cleanup();
+    rmSync(samples, { recursive: true, force: true });
+  });
+
+  it('refuses --compare inside the sandbox before it copies a sample', () => {
+    const result = repo.run(['tools/shots.mjs', '--compare'], {
+      ZIU_SAMPLES_ROOT: samples,
+      ZIU_SANDBOX: 'checks',
+      CI: '',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('SHOTS005');
+    expect(existsSync(join(repo.dir, 'shots'))).toBe(false);
+  });
+
+  it('names a failed capture and removes the samples it copied', () => {
+    const result = repo.run(['tools/shots.mjs', '--compare'], {
+      ZIU_SAMPLES_ROOT: samples,
+      ZIU_SANDBOX: '',
+      CI: '',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('SHOTS007');
+    expect(existsSync(join(repo.dir, SAMPLES_DIR))).toBe(false);
+  });
+});

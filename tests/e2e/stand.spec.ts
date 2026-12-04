@@ -49,6 +49,10 @@ test('an unknown part shows the list of parts', async ({ page }) => {
   await expect(link).toHaveAttribute('href', '?part=body.shell');
 });
 
+// Value: protects=a sample that is absent or does not decode gets «образец не найден» and the sheet
+// still completes; fails_when=the catch of loadSample goes and a broken file hangs or breaks the
+// sheet; why_new=the absent file alone took the early return, never the decoder; seam=none;
+// no_claim=how a real photograph decodes or hashes (the samples here are synthetic)
 test('a sheet without its sample says so and lists the checksum of the one it has', async ({
   page,
 }) => {
@@ -70,7 +74,10 @@ test('a sheet without its sample says so and lists the checksum of the one it ha
     'base64',
   );
   await page.route('**/__samples/*', async (route) => {
-    if (route.request().url().endsWith('/2125196.jpg')) await route.fulfill({ body: png });
+    const url = route.request().url();
+    if (url.endsWith('/2125196.jpg')) await route.fulfill({ body: png });
+    // a file that is there but is not an image: the decoder refuses it
+    else if (url.endsWith('/1236372.jpg')) await route.fulfill({ body: 'not an image' });
     else await route.fulfill({ status: 404, body: 'not found' });
   });
   await page.goto('/test/stand.html?sheet=left&commit=abc1234&quality=mobile');
