@@ -26,6 +26,9 @@ export default defineConfig({
     // Firefox from Playwright does not, it gets a page test without WebGL2 from milestone K
     { name: 'e2e-webkit', testDir: 'tests/e2e', use: { browserName: 'webkit' } },
     { name: 'smoke', testDir: 'tests/smoke', use: CHROMIUM },
+    // the full-size render probe of task K.1: prints the table and numbers, not part of npm run check
+    { name: 'probe', testDir: 'tests/probe', use: CHROMIUM },
+    { name: 'probe-webkit', testDir: 'tests/probe', use: { browserName: 'webkit' } },
   ],
   webServer: {
     command: `node tools/serve.mjs ${String(PORT)}`,
