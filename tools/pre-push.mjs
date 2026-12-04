@@ -69,18 +69,21 @@ function checkWorkspace(root) {
 /**
  * @param {string} root
  * @param {import('./hook/updates.mjs').Update} update
+ * @param {'main' | 'work'} target the branch in origin; work is the branch of a pull request
  * @returns {Problem | null}
  */
-function checkBranchShape(root, update) {
+function checkBranchShape(root, update, target) {
   const head = git(['rev-parse', 'HEAD'], root).trim();
   if (update.localRef !== 'refs/heads/work' || update.localSha !== head) {
     return hookProblem(
       'HOOK006',
-      `${update.localRef} → main`,
-      'в main отправляется не локальная ветка work на её HEAD.',
-      'отправляйте git push origin work:main из ветки work.',
+      `${update.localRef} → ${target}`,
+      `в ${target} отправляется не локальная ветка work на её HEAD.`,
+      'отправляйте git push origin work:main (для запроса на слияние git push origin work) из ветки work.',
     );
   }
+  // the first push of the pull request branch creates it: there is nothing to continue yet
+  if (target === 'work' && update.remoteSha === ZERO) return null;
   const continues =
     update.remoteSha !== ZERO &&
     tryGit(['merge-base', '--is-ancestor', update.remoteSha, update.localSha], root) !== null;
@@ -88,8 +91,8 @@ function checkBranchShape(root, update) {
     return hookProblem(
       'HOOK007',
       update.remoteSha.slice(0, 12),
-      'отправка не продолжает origin/main (удалённая ревизия не предок отправляемой).',
-      'получите origin (git fetch origin) и продолжите работу поверх origin/main; принудительная отправка требует согласия владельца.',
+      `отправка не продолжает origin/${target} (удалённая ревизия не предок отправляемой).`,
+      `получите origin (git fetch origin) и продолжите работу поверх origin/${target}; принудительная отправка требует согласия владельца.`,
     );
   }
   return null;
@@ -202,6 +205,31 @@ function runChecks(root, update) {
 }
 
 /**
+ * The branch of a pull request (origin/work) gets the checks of a push into main, counted from the
+ * newest revision origin already has: the branch itself, or the place where it left origin/main.
+ * CI does not run on it; it runs on main after the merge.
+ * @param {string} root
+ * @param {import('./hook/updates.mjs').Update} update
+ * @returns {Problem | null}
+ */
+function checkReview(root, update) {
+  const base =
+    update.remoteSha === ZERO
+      ? (tryGit(['merge-base', 'refs/remotes/origin/main', update.localSha], root)?.trim() ?? '')
+      : update.remoteSha;
+  if (base === '') {
+    return hookProblem(
+      'HOOK007',
+      'origin/main',
+      'ветка запроса на слияние не продолжает origin/main: общей ревизии нет.',
+      'получите origin (git fetch origin) и продолжите работу поверх origin/main.',
+    );
+  }
+  const since = { ...update, remoteSha: base };
+  return checkQuotes(root, since) ?? runChecks(root, since);
+}
+
+/**
  * @param {string} root
  * @param {string} name
  * @param {import('./hook/updates.mjs').Update} update
@@ -293,7 +321,11 @@ export async function prePush(remoteName, input) {
   const workspace = checkWorkspace(root);
   if (workspace !== null) return workspace;
   if (item.kind === 'tag') return checkTag(root, item.name, item.update);
-  const shape = checkBranchShape(root, item.update);
+  if (item.kind === 'review') {
+    const problem = checkBranchShape(root, item.update, 'work') ?? checkReview(root, item.update);
+    return problem === null ? null : { ...problem, repeat: 'git push origin work' };
+  }
+  const shape = checkBranchShape(root, item.update, 'main');
   if (shape !== null) return shape;
   return (
     (await checkPreviousRun(root, item.update)) ??

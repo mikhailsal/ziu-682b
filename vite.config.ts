@@ -35,7 +35,7 @@ function contentSecurityPolicy(): Plugin {
  * Service pages (plan, section 7.6): the parts stand and the render probe. They exist on the dev
  * server and in the test build only; the usual build carries index.html alone (tools/dist-check.mjs).
  */
-const SERVICE_PAGES: readonly string[] = ['stand.html'];
+const SERVICE_PAGES: readonly string[] = ['probe.html', 'stand.html'];
 
 // The usual build goes to dist/, the test build (vite build --mode test) to dist-test/.
 export default defineConfig(({ command, mode }) => ({

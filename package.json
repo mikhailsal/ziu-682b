@@ -28,6 +28,7 @@
     "lint:repo": "node tools/check-repo.mjs",
     "test": "vitest run",
     "e2e": "vite build --mode test --logLevel warn && playwright test --project=e2e --project=e2e-webkit",
+    "probe": "vite build --mode test --logLevel warn && playwright test --project=probe --project=probe-webkit",
     "smoke:dist": "node tools/dist-check.mjs && playwright test --project=smoke",
     "hooks:install": "\"$npm_node_execpath\" tools/setup.mjs --hook-only",
     "ci:status": "\"$npm_node_execpath\" tools/ci-status.mjs",
