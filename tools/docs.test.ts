@@ -41,7 +41,7 @@ test('the developer guide lists codes emitted by project tools', () => {
     });
     for (const name of files.filter((file) => /(?:\.(?:mjs|sh)|^pre-push)$/u.test(file))) {
       for (const code of read(`${directory}/${name}`).match(
-        /\b(?:(?:CHECK|CI|DIST|ENV|HOOK|RAW|REPO|SIZE)\d{3}|INTERNAL)\b/gu,
+        /\b(?:(?:CHECK|CI|DIST|ENV|HOOK|RAW|REPO|SHOTS|SIZE)\d{3}|INTERNAL)\b/gu,
       ) ?? []) {
         codes.add(code);
       }

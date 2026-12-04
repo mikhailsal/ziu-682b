@@ -139,6 +139,7 @@ export default defineConfig(
       'tools/ci-status.mjs',
       'tools/setup.mjs',
       'tools/check.mjs',
+      'tools/shots.mjs',
       'tools/hook/**',
       'tools/lib/**',
       'tools/repo/rules.mjs',
