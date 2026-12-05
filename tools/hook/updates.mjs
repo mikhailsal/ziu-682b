@@ -5,11 +5,13 @@ import { ZERO_REVISION as ZERO } from '../lib/git.mjs';
 
 export { ZERO };
 const MAIN = 'refs/heads/main';
+/** The branch of a pull request into main: the working branch under its own name. */
+const REVIEW = 'refs/heads/work';
 const TAG = /^refs\/tags\/(m[0-6]|mk)$/;
 
 /**
  * @typedef {{ localRef: string, localSha: string, remoteRef: string, remoteSha: string }} Update
- * @typedef {{ kind: 'branch', update: Update } | { kind: 'tag', name: string, update: Update }} Classified
+ * @typedef {{ kind: 'branch' | 'review', update: Update } | { kind: 'tag', name: string, update: Update }} Classified
  */
 
 /**
@@ -39,7 +41,8 @@ export function hookProblem(code, place, problem, fix) {
 }
 
 /**
- * Sorts the updates into the one allowed shape: main alone, or one milestone tag alone.
+ * Sorts the updates into the one allowed shape: main alone, the pull request branch alone, or one
+ * milestone tag alone.
  * @param {Update[]} updates
  * @returns {{ items: Classified[] } | { problem: import('../lib/report.mjs').Problem }}
  */
@@ -59,14 +62,15 @@ export function classify(updates) {
     }
     const tag = TAG.exec(update.remoteRef);
     if (update.remoteRef === MAIN) items.push({ kind: 'branch', update });
+    else if (update.remoteRef === REVIEW) items.push({ kind: 'review', update });
     else if (tag?.[1] !== undefined) items.push({ kind: 'tag', name: tag[1], update });
     else {
       return {
         problem: hookProblem(
           'HOOK003',
           update.remoteRef,
-          'в origin уходят только ветка main и метки вех m0–m6 и mk.',
-          'отправляйте работу как git push origin work:main, метку вехи отдельной командой.',
+          'в origin уходят только ветка main, ветка work для запроса на слияние и метки вех m0–m6 и mk.',
+          'отправляйте работу как git push origin work:main или, для запроса на слияние, git push origin work; метку вехи отдельной командой.',
         ),
       };
     }

@@ -84,6 +84,48 @@ describe('a push with new commits', () => {
   });
 });
 
+describe('the branch of a pull request', () => {
+  it('accepts work under its own name and checks it from where it left origin/main', () => {
+    const log = join(spare, 'npm.log');
+    const result = push(['origin', 'work'], { FAKE_NPM_LOG: log });
+    expect(result.status, result.output).toBe(0);
+    expect(remoteRef('refs/heads/work')).toBe(next);
+    expect(remoteRef('refs/heads/main')).toBe(first);
+    expect(readFileSync(log, 'utf8')).toBe(`run check CHECK_BASE=${first}\n`);
+  });
+
+  it('checks a later push from the revision the branch already has', () => {
+    const log = join(spare, 'npm.log');
+    expect(push(['origin', 'work']).status).toBe(0);
+    const more = repo.write('a.txt', '3\n').commit('review fix');
+    expect(push(['origin', 'work'], { FAKE_NPM_LOG: log }).status).toBe(0);
+    expect(remoteRef('refs/heads/work')).toBe(more);
+    expect(readFileSync(log, 'utf8')).toBe(`run check CHECK_BASE=${next}\n`);
+  });
+
+  it('refuses it when the checks fail, and names the command to repeat', () => {
+    const result = push(['origin', 'work'], { FAKE_NPM: 'fail' });
+    expectRefused(result, 'HOOK011');
+    expect(result.output).toContain('git push origin work');
+    expect(result.output).not.toContain('work:main');
+    expect(remoteRef('refs/heads/work')).toBe('');
+  });
+
+  it('refuses a revision other than HEAD of work and a rewritten branch', () => {
+    repo.write('a.txt', '3\n').commit('more');
+    expectRefused(push(['origin', 'work~1:refs/heads/work']), 'HOOK006');
+    expect(push(['origin', 'work']).status).toBe(0);
+    repo.git('commit', '-q', '--amend', '-m', 'rewritten');
+    expectRefused(push(['--force', 'origin', 'work']), 'HOOK007');
+  });
+
+  it('refuses uncommitted changes and a push together with main', () => {
+    expectRefused(push(['origin', 'work', 'work:main']), 'HOOK004');
+    repo.write('a.txt', '3\n');
+    expectRefused(push(['origin', 'work']), 'HOOK008');
+  });
+});
+
 describe('the hook and the checks', () => {
   it('refuses when npm run check fails', () => {
     const env = { FAKE_NPM: 'fail' };
