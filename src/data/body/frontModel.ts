@@ -1,0 +1,112 @@
+// What the front end is built from (task К.3, part two): the numbers of the six parts of the
+// stage «отделка лобовой части», millimetres. A size across the body is a half-width below the
+// belt; above it the body narrows and the openings narrow with it. The class says where a number
+// comes from: the drawing [Ч] (frontFeatures.ts), the book, a photograph or the executor's guess.
+import type { Fidelity } from '../core/quantity';
+
+type Box = { readonly z: readonly [number, number]; readonly y: readonly [number, number] };
+
+const drawing = 'drawing' satisfies Fidelity;
+const photo = 'photo' satisfies Fidelity;
+
+export const frontEnd = {
+  mask: {
+    fidelity: drawing,
+    /**
+     * The lower edge of the skin over the bumper: the lip line of the drawing. Behind the end of
+     * the bumper the skin goes down to the skirt.
+     */
+    bottomMm: 672,
+    sheetMm: 1,
+    /** The colour changes at the lower edge of the belt moulding (Moscow № 4004, 1408715). */
+    paintSplitMm: 1417,
+  },
+  windscreen: {
+    fidelity: drawing,
+    /** The outer line of the rubber seal of the door-side pane. */
+    seal: { z: [19, 1222], y: [1476, 2475] } satisfies Box,
+    /** Corner radii of the seal line, top and bottom; the photographs read 100–150 mm. */
+    cornerTopMm: 90,
+    cornerBottomMm: 100,
+    sealWidthMm: 20,
+    /** How far the seal stands out of the skin and how deep the glass sits: a guess. */
+    sealProudMm: 4,
+    glassInsetMm: 6,
+    /** Tempered glass «сталинит», book p. 8. */
+    glassMm: 5,
+  },
+  beltMoulding: { fidelity: drawing, y: [1417, 1467], proudMm: 15 },
+  emblem: {
+    /** The disc is 153 mm on the drawing and 115–145 mm on the photographs: the photograph rules. */
+    fidelity: photo,
+    centreY: 1255,
+    discMm: 130,
+    /** The streak across the disc, from the door side up to the other side, [z, y]. */
+    bar: [133, 1178, -153, 1261],
+    barWidthMm: 20,
+    thickMm: 5,
+  },
+  headlamp: {
+    fidelity: drawing,
+    centre: [778.5, 958],
+    recess: { z: [609, 948], y: [823, 1093] } satisfies Box,
+    recessCornerMm: 46,
+    floor: { z: [653, 905], y: [848, 1066] } satisfies Box,
+    floorCornerMm: 58,
+    /** The floor is a plane across the body, this far behind the skin at its shallow side: a guess. */
+    floorBehindMm: 8,
+    bezelMm: 215,
+    /** The lens of the ФГ-122 lamp is 170 mm by the book; the drawing gives 172. */
+    lensMm: 170,
+  },
+  route: {
+    fidelity: drawing,
+    housingHalfMm: 634,
+    housingBottomMm: 2501,
+    housingCornerMm: 30,
+    /** The face of the box along the body, side view. */
+    faceXMm: 8315,
+    frame: { z: [-618, 618], y: [2518, 2797] } satisfies Box,
+    frameCornerMm: 25,
+    window: { z: [-600, 600], y: [2537, 2779] } satisfies Box,
+    windowCornerMm: 15,
+  },
+  bumper: {
+    fidelity: drawing,
+    /** How far the crease of the face stands in front of the wall; the printed size is 67. */
+    reachMm: 64,
+    halfWidthMm: 1227,
+    /** Where the bumper ends on the side, along the body. */
+    endXMm: 8096,
+    topMm: 655,
+    creaseMm: 517,
+    bottomMm: 373,
+    /** The face leans back from the crease to its upper and lower edge. */
+    faceSetbackMm: 16,
+    cornerTopMm: 18,
+    cornerBottomMm: 26,
+    /** The lower flange of the open trough: a guess, the drawing shows the bottom line only. */
+    lowerFlangeMm: 60,
+    step: {
+      /** ±482 mm on the drawing, ±390 mm (340–424) on four photographs: the photograph rules. */
+      fidelity: photo,
+      centreZMm: 390,
+      widthMm: 150,
+      y: [655, 673],
+      overhangMm: 22,
+    },
+  },
+  mirror: {
+    /** The drawing has no mirrors; the book gives the width over them, the rest is photographs. */
+    fidelity: photo,
+    headMm: [160, 240],
+    headCornerMm: 28,
+    headThickMm: 28,
+    centreY: 2120,
+    /** The clamp on the corner post: height and half-width of the place on the wall below the belt. */
+    clampY: 2200,
+    clampZ: 1240,
+    tubeMm: 14,
+    dropMm: 80,
+  },
+} as const;
