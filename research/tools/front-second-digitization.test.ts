@@ -85,9 +85,11 @@ const ROUTE: readonly FrontOutlineId[] = ['route-housing', 'route-frame', 'route
 const ROUTE_TOP_BAND_MM = 2740;
 /** The top of the box in the first digitization is placed by the spacing, not read: not compared. */
 const INFERRED_ABOVE_MM = 2800;
-/** The outline whose side view the drawing gives 17–20 mm off its own front view (open question). */
+/**
+ * The outline whose rear edge the side view of the drawing puts where the photographs do not: the
+ * model follows the photographs, and only the front edge is compared (open question).
+ */
 const KNOWN_OFF: FrontOutlineId = 'side-windscreen';
-const KNOWN_OFF_LIMIT_MM = 24;
 
 const inTopBand = (id: FrontOutlineId, [, y]: FormPoint): boolean =>
   ROUTE.includes(id) && y >= ROUTE_TOP_BAND_MM;
@@ -130,7 +132,7 @@ describe('вторая оцифровка лобовой части', () => {
     },
   );
 
-  it('модель сходится со второй оцифровкой, кроме записанного расхождения видов', () => {
+  it('модель сходится со второй оцифровкой, кроме записанного расхождения со снимками', () => {
     const build = (id: string): BuiltPart => {
       const builder = partBuilders[id];
       if (builder === undefined) throw new Error(`no builder for ${id}`);
@@ -147,7 +149,7 @@ describe('вторая оцифровка лобовой части', () => {
     for (const check of checks) {
       const id = check.outline.id;
       const points = toMm(check.outline).filter(check.compared);
-      const limit = id === KNOWN_OFF ? KNOWN_OFF_LIMIT_MM : DIGITIZING_TOLERANCE_MM;
+      const limit = DIGITIZING_TOLERANCE_MM;
       expect(
         far(
           id,
@@ -160,10 +162,10 @@ describe('вторая оцифровка лобовой части', () => {
         expect(nearest, `${id} ${point.join(', ')}`).toBeLessThanOrEqual(limit);
       }
     }
-    // the disagreement of the two views is there in the second digitization as well
+    // the rear edge of the drawing is as far from the model in the second digitization as well
     const sideGlass = checks.find((item) => item.outline.id === KNOWN_OFF);
     expect(far(KNOWN_OFF, toMm(outlineOf(KNOWN_OFF)))).toBeGreaterThan(DIGITIZING_TOLERANCE_MM);
-    expect(sideGlass?.outline.note).toContain('front-windscreen-side-edge');
+    expect(sideGlass?.outline.note).toContain('front-windscreen-vee');
   });
 });
 

@@ -110,7 +110,7 @@ test('a stage on the stand draws in the finished look and counts its parts', asy
   const canvas = page.getByRole('img', { name: /Отделка лобовой части/u });
   await expect(canvas).toHaveAttribute('data-webgl', 'ready');
   await expect(page.getByText('стадия front, узлы на принятой оболочке')).toBeVisible();
-  await expect(page.locator('.stand-counts tr')).toHaveCount(8);
+  await expect(page.locator('.stand-counts tr')).toHaveCount(9);
   await expect(page.locator('.stand-counts')).toContainText('Ветровые стёкла');
   const triangles = Number(await canvas.getAttribute('data-triangles'));
   expect(triangles).toBeGreaterThan(5000);

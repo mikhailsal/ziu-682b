@@ -1,7 +1,7 @@
-// The six parts of the front end (task К.3, part two): every part of the stage is built at every
+// The seven parts of the front end (task К.3, part two): every part of the stage is built at every
 // level of quality as a closed body, the skin lies on the accepted shell, the glass sits at its
-// depth behind it, and the outlines agree with the lines read from the drawing. The last group
-// shows that each check notices a part that is out of place.
+// depth behind it and is bent as the data say, and the outlines agree with the lines read from
+// the drawing. The last group shows that each check notices a part that is out of place.
 import { Matrix4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,7 +15,14 @@ import {
   shellForm,
   SMOOTHNESS_LIMIT_DEG,
 } from '../../../data/index';
-import { maxFaceAngle, openEdges, partTriangles, type Tri } from '../../checks/form';
+import {
+  bend,
+  maxFaceAngle,
+  openEdges,
+  partTriangles,
+  sectionCurve,
+  type Tri,
+} from '../../checks/form';
 import { frontOutlineChecks, frontOutlineDeviation } from '../../checks/front';
 import { ReferenceSurface } from '../../checks/reference';
 import { QUALITY_LEVELS, type BuiltPart, type QualityLevel } from '../../core/builtPart';
@@ -26,9 +33,6 @@ import { FrontSurface } from './surface';
 const reference = new ReferenceSurface(buildReferenceShell());
 const stage = lookManifest.find((item) => item.stage === 'front');
 const STAGE_PARTS = stage?.parts ?? [];
-/** The outline whose side view the drawing gives 17–20 mm off its own front view (open question). */
-const KNOWN_OFF = 'side-windscreen';
-const KNOWN_OFF_LIMIT_MM = 22;
 
 function build(id: string, quality: QualityLevel): BuiltPart {
   const builder = partBuilders[id];
@@ -64,7 +68,7 @@ function worstAngle(part: BuiltPart, surface: string): number {
 }
 
 it('у каждого узла стадии «отделка лобовой части» есть модуль и запись каталога', () => {
-  expect(STAGE_PARTS).toHaveLength(6);
+  expect(STAGE_PARTS).toHaveLength(7);
   for (const id of STAGE_PARTS) {
     const record = catalogById.get(id);
     expect(partBuilders[id], id).toBeDefined();
@@ -85,7 +89,7 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
   });
 
   it('тест опорной поверхности: обшивка маски лежит на принятой оболочке', () => {
-    const skin = on(tris('body.front-mask'), 'skin-upper', 'skin-lower');
+    const skin = on(tris('body.front-mask'), 'skin-upper', 'skin-lower', 'skin-sill');
     expect(farthest(skin)).toBeLessThanOrEqual(REFERENCE_TOLERANCE_MM[quality]);
     const inner = on(tris('body.front-mask'), 'skin-inner');
     expect(farthest(inner)).toBeLessThanOrEqual(
@@ -103,6 +107,17 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
     expect(farthest(inner)).toBeLessThanOrEqual(glassInsetMm + glassMm + tolerance);
   });
 
+  it('стекло гнутое: поперёк проёма оно выгнуто на стрелу из данных', () => {
+    const { seal, sealWidthMm } = frontEnd.windscreen;
+    const { paneBendMm } = shellForm.frontCap;
+    const [from, to] = [seal.z[0] + sealWidthMm, seal.z[1] - sealWidthMm];
+    for (const at of [1700, 2000, 2300]) {
+      const glass = sectionCurve(tris('body.windscreen'), 'glass', { axis: 'y', at }, 'z', 'x');
+      expect(bend(glass, from, to), String(at)).toBeGreaterThan(paneBendMm - 2.5);
+      expect(bend(glass, from, to), String(at)).toBeLessThan(paneBendMm + 1);
+    }
+  });
+
   it('тест гладкости: обшивка и стекло без изломов сверх предела уровня', () => {
     const mask = built.get('body.front-mask') ?? build('body.front-mask', quality);
     const glass = built.get('body.windscreen') ?? build('body.windscreen', quality);
@@ -117,14 +132,63 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
     expect(checks).toHaveLength(11);
     for (const check of checks) {
       const { maxMm } = frontOutlineDeviation(check);
-      const limit = check.outline.id === KNOWN_OFF ? KNOWN_OFF_LIMIT_MM : DIGITIZING_TOLERANCE_MM;
       expect(check.points.length, check.outline.id).toBeGreaterThan(8);
-      expect(maxMm, check.outline.id).toBeLessThanOrEqual(limit);
+      expect(maxMm, check.outline.id).toBeLessThanOrEqual(DIGITIZING_TOLERANCE_MM);
     }
   });
 });
 
-describe.each(QUALITY_LEVELS)('места узлов лобовой части, уровень качества %s', (quality) => {
+describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, уровень качества %s', (quality) => {
+  const built = new Map(STAGE_PARTS.map((id) => [id, build(id, quality)]));
+  const tris = (id: string): Tri[] => partTriangles(built.get(id) ?? build(id, quality));
+
+  it('фонари стоят на своих местах: подфарники под фарами, габаритные у углов крыши, повторители на бортах', () => {
+    const { side, marker, repeater } = frontEnd.lamps;
+    const rims = on(tris('body.marker-lamps'), 'rim').filter((tri) =>
+      tri.points.every((point) => point[2] > 0),
+    );
+    const between = ([from, to]: readonly [number, number]): Tri[] =>
+      rims.filter((tri) => tri.points.every((point) => point[1] > from - 8 && point[1] < to + 8));
+    for (const box of [side, marker]) {
+      const lamp = between(box.y);
+      const [z0, z1] = span(lamp, 2);
+      const [y0, y1] = span(lamp, 1);
+      // the wall under a lamp is not square to the view, so its width is seen a little short
+      expect(Math.abs((z0 + z1) / 2 - (box.z[0] + box.z[1]) / 2)).toBeLessThanOrEqual(6);
+      expect(Math.abs(z1 - z0 - (box.z[1] - box.z[0]))).toBeLessThanOrEqual(6);
+      expect(Math.abs(y0 - box.y[0]) + Math.abs(y1 - box.y[1])).toBeLessThanOrEqual(6);
+    }
+    // the repeater lies on the side wall behind the cap, its lens out of the wall
+    const onSide = between(repeater.y);
+    const [x0, x1] = span(onSide, 0);
+    expect(x0).toBeCloseTo(repeater.x[0], 0);
+    expect(x1).toBeCloseTo(repeater.x[1], 0);
+    expect(x1).toBeLessThan(shellForm.front.xMm - shellForm.capSeamMm);
+    const halfWidth = shellForm.wall.halfWidthMm;
+    expect(span(onSide, 2)[1]).toBeGreaterThan(halfWidth + repeater.proudMm - 12);
+    expect(span(onSide, 2)[1]).toBeLessThan(halfWidth + repeater.proudMm + 1);
+    // every lens stands out of the shell, none is sunk into it
+    const lenses = on(tris('body.marker-lamps'), 'lens');
+    expect(lenses.length).toBeGreaterThan(0);
+    expect(nearest(lenses)).toBeGreaterThan(2);
+  });
+
+  it('буксирные крюки висят под бампером на своих местах', () => {
+    const { tow, bottomMm } = frontEnd.bumper;
+    const hooks = on(tris('body.bumper-front'), 'tow');
+    const [y0] = span(hooks, 1);
+    expect(y0).toBeCloseTo(tow.centre[1] - tow.eyeMm / 2, 0);
+    expect(y0).toBeLessThan(bottomMm - tow.eyeMm);
+    const [z0, z1] = span(hooks, 2);
+    expect(z1).toBeCloseTo(tow.zMm + tow.eyeMm / 2, 0);
+    expect(z0).toBeCloseTo(-z1, 3);
+    const [x0, x1] = span(hooks, 0);
+    expect(x1 - x0).toBeCloseTo(tow.thickMm, 3);
+    expect((x0 + x1) / 2).toBeCloseTo(tow.centre[0], 3);
+  });
+});
+
+describe.each(QUALITY_LEVELS)('фары, бампер и зеркала, уровень качества %s', (quality) => {
   const built = new Map(STAGE_PARTS.map((id) => [id, build(id, quality)]));
   const tris = (id: string): Tri[] => partTriangles(built.get(id) ?? build(id, quality));
 
@@ -199,7 +263,7 @@ describe('проверки лобовой части замечают наруш
 
   it('обшивка, сдвинутая на 5 мм, уходит с опорной поверхности', () => {
     const shifted = partTriangles(moved(build('body.front-mask', quality), 5));
-    const skin = on(shifted, 'skin-upper', 'skin-lower');
+    const skin = on(shifted, 'skin-upper', 'skin-lower', 'skin-sill');
     expect(farthest(skin)).toBeGreaterThan(REFERENCE_TOLERANCE_MM[quality]);
   });
 
@@ -217,7 +281,7 @@ describe('проверки лобовой части замечают наруш
     expect(side).toHaveLength(3);
     for (const check of side) {
       expect(frontOutlineDeviation(check).maxMm, check.outline.id).toBeGreaterThan(
-        KNOWN_OFF_LIMIT_MM,
+        DIGITIZING_TOLERANCE_MM,
       );
     }
   });

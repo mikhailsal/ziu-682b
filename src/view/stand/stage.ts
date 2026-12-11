@@ -15,7 +15,9 @@ import type { StandStage } from './options';
 import type { StandSubject } from './standScene';
 
 /** The surfaces of the shell that the parts of a stage stand in for. */
-const REPLACED: Readonly<Record<StandStage, readonly string[]>> = { front: ['front'] };
+const REPLACED: Readonly<Record<StandStage, readonly string[]>> = {
+  front: ['front', 'front-sill'],
+};
 
 export const STAGE_TITLES: Readonly<Record<StandStage, string>> = {
   front: 'Отделка лобовой части',

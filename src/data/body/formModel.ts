@@ -11,6 +11,7 @@ export const SHELL_SURFACES = {
   'side-right': 'Правая боковина',
   'side-left': 'Левая боковина',
   front: 'Лобовая часть с углами',
+  'front-sill': 'Подоконная полка лобовой части',
   rear: 'Задняя часть с углами',
   bottom: 'Низ: замыкание тела по кромке юбки',
 } as const;
@@ -54,6 +55,16 @@ export const SHELL_CREASES: readonly {
   { id: 'skirt-right', title: 'Нижняя кромка правой боковины', between: ['side-right', 'bottom'] },
   { id: 'skirt-left', title: 'Нижняя кромка левой боковины', between: ['side-left', 'bottom'] },
   { id: 'skirt-front', title: 'Нижняя кромка лобовой части', between: ['front', 'bottom'] },
+  {
+    id: 'sill-outer',
+    title: 'Наружная кромка подоконной полки: над поясным молдингом',
+    between: ['front', 'front-sill'],
+  },
+  {
+    id: 'sill-inner',
+    title: 'Внутренняя кромка подоконной полки: под стёклами',
+    between: ['front-sill', 'front'],
+  },
   { id: 'skirt-rear', title: 'Нижняя кромка задней части', between: ['rear', 'bottom'] },
 ];
 
@@ -94,6 +105,50 @@ export const shellForm = {
     flatHalfWidthMm: 690,
     depth: [7.431e-4, -6.1074e-7, 6.4248e-10],
   } satisfies ShellEnd,
+  /**
+   * The front cap as the photographs show it, where they differ from the drawn plan (owner's remark
+   * of 11 December 2026, docs/acceptance.md; open questions front-cap-bow, front-windscreen-vee,
+   * front-corner-flare). The drawn plan contour is the outline at the height of the bumper: seen
+   * from above (441163, 837876) the line over the bumper keeps it, while the belt moulding runs
+   * straight almost to the side, and the two panes stand each in its own plane, the middle pillar
+   * foremost. So the cap changes with the height:
+   * - the middle is bowed, not flat: `bowMm` at the edge of the drawn flat middle. The photographs
+   *   bound the bow (8 mm on one, 10-20 mm on the other); the owner states there is no flat part.
+   *   Over `bowFadeMm` past the middle the bow dies out into the corner of the drawn contour, and
+   *   levels out into a straight wall at the belt;
+   * - from `tighten[0]` (the lower edge of the mask) to `tighten[1]` (the belt moulding) the
+   *   corner draws in from the drawn curve. At the belt the wall is straight past the bow, turns
+   *   `beltSweepDeg` on its way to the corner and ends in a corner of `beltCornerRadiusMm`. The
+   *   photographs show only that this corner is much tighter than the one at the bumper (a pixel
+   *   of them is 22-30 mm of depth), so the sweep and the radius are estimates;
+   * - beside the panes the corner has `cornerRadiusMm`: the seal of a pane ends 28 mm from the
+   *   side on the front view;
+   * - at `sillMm`, the top of the belt moulding, the wall steps back onto the panes over a level
+   *   sill that widens to the corners. The chord of each pane is turned `veeDeg` about the
+   *   vertical (4,3° and 5,7° on the two photographs; the side view of the drawing gives 9,5°)
+   *   and the pane runs into the middle pillar over twice `pillarHalfMm`;
+   * - the panes are bent (book p. 8: «гнутые ветровые стёкла»), and the owner reads from the
+   *   photographs that they stand a little convex against the body. A pane is bent across only,
+   *   its middle `paneBendMm` out of the chord between its edges, and the wall round it follows
+   *   it. No photograph measures the bend: an estimate;
+   * - from `brow[0]` to `brow[1]`, above the panes, the corner opens to `roofCornerRadiusMm`: the
+   *   corner of the roof seen from above, an estimate.
+   */
+  frontCap: {
+    fidelity: 'photo' satisfies Fidelity,
+    bowMm: 8,
+    bowFadeMm: 300,
+    veeDeg: 5,
+    pillarHalfMm: 20,
+    paneBendMm: 15,
+    beltSweepDeg: 15,
+    beltCornerRadiusMm: 34,
+    cornerRadiusMm: 28,
+    roofCornerRadiusMm: 50,
+    tighten: [672, 1417],
+    sillMm: 1467,
+    brow: [2500, 2620],
+  },
   /**
    * Where a corner meets the side the drawing shows a crease of about 55°. The machine has a
    * small radius there, so the shell rounds the last millimetres of the corner; the rounded line

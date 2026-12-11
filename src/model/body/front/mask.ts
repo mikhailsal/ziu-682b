@@ -34,8 +34,7 @@ export function recessOpening(layout: FrontLayout, side: 1 | -1) {
 
 /** The run of the plan contour where the bumper ends: beyond it the skin goes down to the skirt. */
 function bumperEndRun(layout: FrontLayout): number {
-  const seamX = shellForm.front.xMm - shellForm.capSeamMm;
-  return layout.surface.halfSpan - (bumper.endXMm - seamX);
+  return layout.surface.runAtX(bumper.endXMm);
 }
 
 /** The grid of the skin: its lines across and up, and the openings cut out of it. */
@@ -47,6 +46,7 @@ export function skinGrid(layout: FrontLayout) {
   const end = bumperEndRun(layout);
   const wall = [
     LEVELS.bottom,
+    ...layout.capLevels(),
     shellForm.lean.front.fromHeightMm,
     mask.paintSplitMm,
     shellForm.wall.beltHeightMm,
@@ -81,11 +81,18 @@ export function skinFace(layout: FrontLayout, out = 0): (point: Pt) => Vec3 {
 function addSkin(layout: FrontLayout, meshes: PartMeshes): void {
   const upper = meshes.mesh('skin-upper', 'paint');
   const lower = meshes.mesh('skin-lower', 'paint-dark');
+  // the sill under the panes is a ledge: a surface apart, with a crease along each of its edges
+  const sill = meshes.mesh('skin-sill', 'paint');
+  const outer = ([a, b, c]: Tri2) => {
+    const level = (a[1] + b[1] + c[1]) / 3;
+    if (level < mask.paintSplitMm) return lower;
+    return level > LEVELS.sill && level < LEVELS.shelf ? sill : upper;
+  };
   addSheet(
     skinTriangles(layout),
     { outer: skinFace(layout), inner: skinFace(layout, -mask.sheetMm), outwardIsCcw: false },
     {
-      outer: ([a, b, c]) => ((a[1] + b[1] + c[1]) / 3 < mask.paintSplitMm ? lower : upper),
+      outer,
       inner: meshes.mesh('skin-inner', 'steel'),
       rim: meshes.mesh('skin-rim', 'steel'),
     },

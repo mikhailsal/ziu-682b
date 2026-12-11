@@ -1,23 +1,22 @@
-// The front cap of the accepted shell as a surface with two coordinates: the run `s` along its
-// plan contour from the axis of the body (positive to the door side) and the height. The skin of
-// the front, the glass and everything fitted to them take their points from here, so they stand
-// on the shell and not beside it (plan, section 12.4, the reference surface test).
+// The front cap of the accepted shell as a surface with two coordinates: the run `s` across it
+// from the axis of the body (positive to the door side) and the height. On the face of the cap
+// the run is the half-width, so an opening given in the front view keeps its shape; round the
+// corner it goes on as the length of the contour at the panes. The skin of the front, the glass
+// and everything fitted to them take their points from here, so they stand on the shell and not
+// beside it (plan, section 12.4, the reference surface test).
 import { shellForm } from '../../../data/index';
 import { distance, nth, type Pt } from '../../core/curve';
 import type { Vec3 } from '../../core/meshBuilder';
 import { cross, unit } from '../../core/sweep';
+import { capEdgeLine, capLine, capPlan, capStations, capTop } from '../frontCap';
 import { edgeAlong, roofEdgeCurve, type EdgePlace, type RoofEdgeCurve } from '../shellEdge';
-import { endLean, planPieces, roofMeetsWall, skirtHeight, wallScale } from '../shellForm';
-
-/** The plan contour of the front on the door side, from the axis round the corner to the seam. */
-function frontContour(): Pt[] {
-  const corner = [...planPieces().front].reverse();
-  return [[shellForm.front.xMm, 0], ...corner];
-}
+import { endLean, roofMeetsWall, skirtHeight, wallScale } from '../shellForm';
 
 interface Column {
   readonly xp: number;
   readonly zp: number;
+  /** The plan point of the top of the wall (frontCap). */
+  readonly top: Pt;
   readonly bottomY: number;
   readonly edge: RoofEdgeCurve;
 }
@@ -26,26 +25,48 @@ interface Column {
 const STEP = 0.5;
 
 export class FrontSurface {
-  private readonly contour = frontContour();
+  /** The drawn contour of the door side from the axis to the seam: the parameter of the cap. */
+  private readonly line = capLine().reverse();
   private readonly runs: number[] = [0];
   private readonly place: (point: Pt) => EdgePlace;
   private readonly columns = new Map<number, Column>();
   /** The run from the axis to the seam of the cap with a side. */
   readonly halfSpan: number;
-  /** The run where the flat middle ends and the corner begins. */
-  readonly flatHalf = shellForm.front.flatHalfWidthMm;
 
   constructor() {
-    for (let i = 1; i < this.contour.length; i += 1) {
-      this.runs.push(
-        nth(this.runs, i - 1) + distance(nth(this.contour, i - 1), nth(this.contour, i)),
-      );
+    // the contour at the panes: below the belt, so the lean of the sides has not begun
+    const y = shellForm.wall.beltHeightMm;
+    const panes = this.line.map(([x, z]) => capPlan(x, z, y));
+    const half = shellForm.wall.halfWidthMm;
+    // on the face the contour keeps the half-width of the drawn one; on the side both stand at `half`
+    const onFace = (i: number): boolean => {
+      const zp = nth(this.line, i)[1];
+      return zp < half - 1e-6 && Math.abs(nth(panes, i)[1] - zp) < 1e-6;
+    };
+    for (let i = 1; i < this.line.length; i += 1) {
+      const step =
+        onFace(i - 1) && onFace(i)
+          ? nth(this.line, i)[1] - nth(this.line, i - 1)[1]
+          : distance(nth(panes, i - 1), nth(panes, i));
+      this.runs.push(nth(this.runs, i - 1) + step);
     }
     this.halfSpan = nth(this.runs, this.runs.length - 1);
-    this.place = edgeAlong(planPieces().front, 'first');
+    this.place = edgeAlong(capEdgeLine(), 'first');
   }
 
-  /** The plan point at a run from the axis, on the door side: along the body and half-width. */
+  /** The run at which the bisected value `at(run)` passes from false to true. */
+  private where(at: (plan: Pt) => boolean): number {
+    let low = 0;
+    let high = this.halfSpan;
+    for (let i = 0; i < 50; i += 1) {
+      const middle = (low + high) / 2;
+      if (at(this.plan(middle))) high = middle;
+      else low = middle;
+    }
+    return (low + high) / 2;
+  }
+
+  /** The point of the drawn contour at a run from the axis, on the door side: [x, half-width]. */
   plan(run: number): Pt {
     const s = Math.min(Math.max(run, 0), this.halfSpan);
     let low = 0;
@@ -55,54 +76,30 @@ export class FrontSurface {
       if (nth(this.runs, middle) <= s) low = middle;
       else high = middle;
     }
-    const from = nth(this.contour, low);
-    const to = nth(this.contour, high);
+    const from = nth(this.line, low);
+    const to = nth(this.line, high);
     const span = nth(this.runs, high) - nth(this.runs, low);
     const t = span === 0 ? 0 : (s - nth(this.runs, low)) / span;
     return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
   }
 
   /**
-   * Runs of the door side from the axis to the seam, close enough for a level of quality: no
-   * piece of the contour between two of them turns more than `maxTurn` or is longer than `maxMm`.
+   * Runs of the door side from the axis to the seam, close enough for a level of quality: between
+   * two of them no contour of the cap turns more than `maxTurn` or is longer than `maxMm`.
    */
   runsFor(maxTurn: number, maxMm: number): number[] {
-    const result = [0];
-    const last = this.contour.length - 1;
-    let inside = 0;
-    for (let i = 1; i < last; i += 1) {
-      const turn = this.turnAt(i);
-      const tooLong = nth(this.runs, i + 1) - nth(result, result.length - 1) > maxMm;
-      if (inside + turn > maxTurn || tooLong) {
-        result.push(nth(this.runs, i));
-        inside = 0;
-      } else {
-        inside += turn;
-      }
-    }
-    return [...result, this.halfSpan];
+    return capStations(this.line, maxTurn, () => maxMm).map((i) => nth(this.runs, i));
   }
 
-  private turnAt(i: number): number {
-    const [ax, az] = nth(this.contour, i - 1);
-    const [bx, bz] = nth(this.contour, i);
-    const [cx, cz] = nth(this.contour, i + 1);
-    const before = Math.atan2(bz - az, bx - ax);
-    const after = Math.atan2(cz - bz, cx - bx);
-    return Math.abs(Math.atan2(Math.sin(after - before), Math.cos(after - before)));
-  }
-
-  /** The run at which the plan contour stands at the half-width `zp`; the sign is kept. */
+  /** The run at which the drawn contour stands at the half-width `zp`; the sign is kept. */
   runAt(zp: number): number {
     const target = Math.abs(zp);
-    let low = 0;
-    let high = this.halfSpan;
-    for (let i = 0; i < 50; i += 1) {
-      const middle = (low + high) / 2;
-      if (this.plan(middle)[1] < target) low = middle;
-      else high = middle;
-    }
-    return Math.sign(zp) * ((low + high) / 2);
+    return Math.sign(zp) * this.where(([, z]) => z >= target);
+  }
+
+  /** The run of the door side at which the drawn contour, round its corner, stands at `x`. */
+  runAtX(x: number): number {
+    return this.where(([at]) => at <= x);
   }
 
   private column(run: number): Column {
@@ -110,15 +107,13 @@ export class FrontSurface {
     const found = this.columns.get(s);
     if (found !== undefined) return found;
     const [xp, zp] = this.plan(s);
-    const flat = zp <= this.flatHalf;
-    const place: EdgePlace = flat
-      ? { inward: [-1, 0], radiusMm: shellForm.roofEdge.radiusMm }
-      : this.place([xp, zp]);
+    const top = capTop(xp, zp);
     const made: Column = {
       xp,
       zp,
+      top,
       bottomY: skirtHeight(xp),
-      edge: roofEdgeCurve([xp, zp], roofMeetsWall(zp), place),
+      edge: roofEdgeCurve(top, roofMeetsWall(top[1]), this.place(top)),
     };
     this.columns.set(s, made);
     return made;
@@ -134,12 +129,16 @@ export class FrontSurface {
     return this.column(run).edge.wallTopY;
   }
 
-  /** A point of the wall of the cap; the height is held between the skirt and the wall top. */
-  wall(run: number, y: number): Vec3 {
-    const { xp, zp, bottomY, edge } = this.column(run);
+  /**
+   * A point of the wall of the cap; the height is held between the skirt and the wall top. At the
+   * height of the sill it is the wall below the sill, or with `above` the wall that begins there.
+   */
+  wall(run: number, y: number, above = false): Vec3 {
+    const { xp, zp, top, bottomY, edge } = this.column(run);
     const height = Math.min(Math.max(y, bottomY), edge.wallTopY);
     const side = run < 0 ? -1 : 1;
-    return [xp + endLean(xp, height), height, side * zp * wallScale(height)];
+    const [x, z] = height >= edge.wallTopY ? top : capPlan(xp, zp, height, above);
+    return [x + endLean(x, height), height, side * z * wallScale(height)];
   }
 
   /** A point of the rounded roof edge at the share `t` from the wall top (0) to the roof (1). */

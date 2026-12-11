@@ -1,5 +1,7 @@
-// The windscreen (catalogue part body.windscreen): two bent panes that follow the shell, each in
-// a rubber seal round its opening. The middle pillar between them is the skin of the mask.
+// The windscreen (catalogue part body.windscreen): two bent panes, each in a rubber seal round its
+// opening. A pane follows the wall of the cap beside it (shellForm.frontCap): a plane turned about
+// the vertical and bent across, so the glass stands convex over the straight wall under it. The
+// middle pillar between the panes is the skin of the mask.
 import { frontEnd, shellForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';

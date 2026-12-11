@@ -46,6 +46,13 @@ function farthestBack(all: readonly Tri[]): number {
   return back;
 }
 
+/**
+ * Of the side view of the windscreen only the front edge and what of the upper and lower edges
+ * lies before this line is compared: the model has the rear edge of the pane where the
+ * photographs put it, not where the side view of the drawing does.
+ */
+const SIDE_VIEW_FRONT_MM = 8200;
+
 const RULES: Readonly<Record<FrontOutlineId, Rule>> = {
   'windscreen-seal': { surfaces: ['seal'], keepTri: doorSide },
   'windscreen-glass': { surfaces: [] },
@@ -65,7 +72,14 @@ const RULES: Readonly<Record<FrontOutlineId, Rule>> = {
     keepPoint: ([x]) => x > 8280,
     left: 'задняя линия короба на виде сбоку это стенка кузова, короб модели уходит под крышу',
   },
-  'side-windscreen': { surfaces: ['seal'], keepTri: doorSide },
+  'side-windscreen': {
+    surfaces: ['seal'],
+    keepTri: doorSide,
+    keepPoint: ([x]) => x >= SIDE_VIEW_FRONT_MM,
+    left:
+      'задняя кромка стекла на виде сбоку чертежа отвечает стёклам под 9,5° в плане, на снимках ' +
+      'они стоят под 5°: модель идёт по снимкам (вопрос front-windscreen-vee)',
+  },
 };
 
 /** The pairs of the stage; `build` gives a part of the model by its identifier. */

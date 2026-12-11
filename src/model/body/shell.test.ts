@@ -30,6 +30,19 @@ import { roofEdgePoint, shellGrid } from './shellGrid';
 
 const reference = new ReferenceSurface(buildReferenceShell());
 
+/**
+ * What the front must bend in plan across the chord of the test at a height. Up to the lower edge
+ * of the mask the cap follows the drawn contour. Beside the panes it is the V of their planes,
+ * read from the photographs. Between the two the corner draws in to the belt and the bend of the
+ * drawing is not kept (shellForm.frontCap): there the wall keeps the bow of its middle.
+ */
+function frontBend(y: number): number {
+  const { tighten, sillMm, veeDeg, bowMm } = shellForm.frontCap;
+  if (y <= tighten[0]) return drawnBend.end('front') - tolerance;
+  if (y <= sillMm) return bowMm;
+  return SAGITTA_SECTIONS.endChordHalfWidthMm * Math.tan((veeDeg * Math.PI) / 180) - tolerance;
+}
+
 /** The named sections of the data and the sections half-way between them. */
 function withMidpoints(values: readonly number[]): number[] {
   return values.flatMap((value, i) => {
@@ -113,30 +126,6 @@ describe.each(QUALITY_LEVELS)('оболочка кузова, уровень к�
     }
   });
 
-  it('тест стрелы: крыша и боковины изогнуты не меньше, чем на чертеже', () => {
-    for (const at of withMidpoints(SAGITTA_SECTIONS.stationsMm)) {
-      const cut = { axis: 'x', at } as const;
-      expect(bend(sectionCurve(tris, 'roof', cut, 'z', 'y'))).toBeGreaterThanOrEqual(
-        drawnBend.roof - tolerance,
-      );
-      for (const side of ['side-right', 'side-left'] as const) {
-        expect(bend(sectionCurve(tris, side, cut, 'y', 'z'))).toBeGreaterThanOrEqual(
-          drawnBend.side - tolerance,
-        );
-      }
-    }
-  });
-
-  it('тест стрелы: лобовая и задняя части изогнуты в плане не меньше, чем на чертеже', () => {
-    const chord = SAGITTA_SECTIONS.endChordHalfWidthMm;
-    for (const at of withMidpoints(SAGITTA_SECTIONS.heightsMm)) {
-      for (const end of ['rear', 'front'] as const) {
-        const curve = sectionCurve(tris, end, { axis: 'y', at }, 'z', 'x');
-        expect(bend(curve, -chord, chord)).toBeGreaterThanOrEqual(drawnBend.end(end) - tolerance);
-      }
-    }
-  });
-
   it('кромка крыши у торцов скруглена радиусом из данных', () => {
     for (const end of ['rear', 'front'] as const) {
       expect(roofEdgeMiss(tris, end), end).toBeLessThanOrEqual(0.5);
@@ -164,16 +153,58 @@ describe.each(QUALITY_LEVELS)('оболочка кузова, уровень к�
   });
 });
 
+describe.each(QUALITY_LEVELS)('изгиб оболочки кузова, уровень качества %s', (quality) => {
+  const tris = partTriangles(buildBodyShell(quality));
+
+  it('тест стрелы: крыша и боковины изогнуты не меньше, чем на чертеже', () => {
+    for (const at of withMidpoints(SAGITTA_SECTIONS.stationsMm)) {
+      const cut = { axis: 'x', at } as const;
+      expect(bend(sectionCurve(tris, 'roof', cut, 'z', 'y'))).toBeGreaterThanOrEqual(
+        drawnBend.roof - tolerance,
+      );
+      for (const side of ['side-right', 'side-left'] as const) {
+        expect(bend(sectionCurve(tris, side, cut, 'y', 'z'))).toBeGreaterThanOrEqual(
+          drawnBend.side - tolerance,
+        );
+      }
+    }
+  });
+
+  it('тест стрелы: задняя часть изогнута в плане не меньше, чем на чертеже, лобовая — чем на снимках', () => {
+    const chord = SAGITTA_SECTIONS.endChordHalfWidthMm;
+    for (const at of withMidpoints(SAGITTA_SECTIONS.heightsMm)) {
+      const bendOf = (end: 'rear' | 'front'): number =>
+        bend(sectionCurve(tris, end, { axis: 'y', at }, 'z', 'x'), -chord, chord);
+      expect(bendOf('rear'), `rear ${String(at)}`).toBeGreaterThanOrEqual(
+        drawnBend.end('rear') - tolerance,
+      );
+      expect(bendOf('front'), `front ${String(at)}`).toBeGreaterThanOrEqual(frontBend(at));
+    }
+  });
+
+  it('середина лобовой части нигде не плоская: стрела не меньше заданной выпуклости', () => {
+    const half = shellForm.front.flatHalfWidthMm;
+    const heights = [...withMidpoints(SAGITTA_SECTIONS.heightsMm), ...shellForm.frontCap.tighten];
+    for (const at of heights) {
+      const curve = sectionCurve(tris, 'front', { axis: 'y', at }, 'z', 'x');
+      expect(bend(curve, -half, half), String(at)).toBeGreaterThanOrEqual(
+        shellForm.frontCap.bowMm - 0.5,
+      );
+    }
+  });
+});
+
 // The cut along the axis shows the arc itself. Away from the axis and round the corners of a cap
 // the rounding is held to what must be true of it at every place of the plan contour: it ends on
 // the roof, goes into the body across the contour and no farther than its radius, is whole on the
-// flat middle of the end and gone at the seam of the cap, and a side has none.
+// middle of the end and gone at the seam of the cap, and a side has none. The contour is the one
+// the top of the wall stands on: on the front cap it is not the drawn one (frontCap).
 describe.each(QUALITY_LEVELS)('кромка крыши вокруг колпаков, уровень качества %s', (quality) => {
-  const { stations, flat, rearSeam, frontSeam } = shellGrid(quality);
+  const { stations, flat, frontFlat, rearSeam, frontSeam } = shellGrid(quality);
   const { radiusMm } = shellForm.roofEdge;
   const plan = (i: number): Pt => {
     const at = stations[Math.min(Math.max(i, 0), stations.length - 1)];
-    return at === undefined ? [0, 0] : [at.xp, at.zp];
+    return at === undefined ? [0, 0] : at.top;
   };
 
   it('скругление кончается на крыше, уходит внутрь кузова поперёк контура и сходит на нет у шва', () => {
@@ -184,7 +215,7 @@ describe.each(QUALITY_LEVELS)('кромка крыши вокруг колпак
         return;
       }
       const [x, y, z] = roofEdgePoint(at);
-      const inward: Pt = [x - (at.xp + endLean(at.xp, at.topY)), z - at.topZ];
+      const inward: Pt = [x - (at.top[0] + endLean(at.top[0], at.topY)), z - at.topZ];
       const size = Math.hypot(...inward);
       const along: Pt = [plan(i + 1)[0] - plan(i - 1)[0], plan(i + 1)[1] - plan(i - 1)[1]];
       const skew = (inward[0] * along[0] + inward[1] * along[1]) / (size * Math.hypot(...along));
@@ -193,7 +224,7 @@ describe.each(QUALITY_LEVELS)('кромка крыши вокруг колпак
       expect(inward[1], place).toBeLessThan(0.01);
       expect(size, place).toBeLessThanOrEqual(radiusMm);
       if (size > 1) expect(Math.abs(skew), place).toBeLessThan(0.25);
-      if (i < flat || i >= stations.length - flat)
+      if (i < flat || i >= stations.length - frontFlat)
         expect(size, place).toBeGreaterThan(0.9 * radiusMm);
       if (i === rearSeam || i === frontSeam) expect(size, place).toBeLessThan(0.01);
     });

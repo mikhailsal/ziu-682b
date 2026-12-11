@@ -86,7 +86,7 @@ export function distanceToPolyline(p: Pt, line: readonly Pt[], closed = false): 
 }
 
 /** The angle between two neighbouring pieces of a polyline at its vertex `i`, radians. */
-function turnAt(line: readonly Pt[], i: number): number {
+export function turnAt(line: readonly Pt[], i: number): number {
   const [ax, ay] = nth(line, i - 1);
   const [bx, by] = nth(line, i);
   const [cx, cy] = nth(line, i + 1);

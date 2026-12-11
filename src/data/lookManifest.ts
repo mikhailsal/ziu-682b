@@ -36,6 +36,7 @@ const FRONT = [
   'body.front-mask',
   'body.windscreen',
   'body.headlamps',
+  'body.marker-lamps',
   'body.route-indicators',
   'body.bumper-front',
   'body.mirrors',

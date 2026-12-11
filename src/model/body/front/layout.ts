@@ -1,27 +1,39 @@
 // How the front cap is laid out for its parts: two coordinates over the whole cap, the openings
 // in them and the lines of the grid for a level of quality. The skin, the glass and the seals take
 // their points from one place, so an opening and what fills it agree to the last vertex.
-import { frontEnd } from '../../../data/index';
+import { frontEnd, shellForm } from '../../../data/index';
 import type { QualityLevel } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';
 import { roundedOpening, type Opening } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
 import { add } from '../../core/sweep';
+import { flareShares } from '../frontCap';
 import { FrontSurface, surfaceNormal } from './surface';
 
 /**
  * The second coordinate. It is the height where the openings are, so they keep their shape:
- * from the lower edge of the skin to `SPLIT`. Below, a strip of 100 stands for the cheek behind
- * the bumper end, down to the skirt. Above, 100 stand for the rest of the wall and another 100
- * for the rounded edge of the roof.
+ * from the lower edge of the skin to `SPLIT`, but for the sill. The sill is a level shelf, so
+ * above `sill` a strip of `SHELF_MM` stands for the way across the shelf, and the rest up to
+ * `sillEnd` for the wall from the shelf to the height where the openings of the panes begin. Below the skin, a strip of 100 stands for the cheek behind the bumper end, down
+ * to the skirt. Above, 100 stand for the rest of the wall: half of them for
+ * the brow, where the corner of the cap opens, half from there to the top of the wall. Another
+ * 100 stand for the rounded edge of the roof.
  */
 export const BAND = 100;
-export const SPLIT = 2500;
+const [SPLIT, BROW_TOP] = shellForm.frontCap.brow;
+export { SPLIT };
 const BOTTOM = frontEnd.mask.bottomMm;
+const SILL = shellForm.frontCap.sillMm;
+const SHELF_MM = 4;
 export const LEVELS = {
   skirt: BOTTOM - BAND,
   bottom: BOTTOM,
+  sill: SILL,
+  shelf: SILL + SHELF_MM,
+  /** The seal of a pane begins here. */
+  sillEnd: frontEnd.windscreen.seal.y[0],
   split: SPLIT,
+  brow: SPLIT + BAND / 2,
   wallTop: SPLIT + BAND,
   roofEdge: SPLIT + 2 * BAND,
 } as const;
@@ -32,6 +44,8 @@ export interface Density {
   readonly lengthMm: number;
   /** Rows round the edge of the roof: the same as the shell has at this level. */
   readonly edgeRows: number;
+  /** Rows of the skin where the corner of the cap draws in up the wall (shellForm.frontCap). */
+  readonly flare: number;
   /** Pieces of a quarter turn of a rounded corner. */
   readonly corner: number;
   /** Sides of a round part: a lamp, a tube. */
@@ -46,9 +60,9 @@ const deg = Math.PI / 180;
  * more than the tolerance of the level there.
  */
 export const DENSITY: Readonly<Record<QualityLevel, Density>> = {
-  high: { turn: 4.5 * deg, lengthMm: 500, edgeRows: 20, corner: 12, round: 48 },
-  medium: { turn: 6.5 * deg, lengthMm: 1000, edgeRows: 12, corner: 8, round: 32 },
-  mobile: { turn: 9.5 * deg, lengthMm: 2500, edgeRows: 7, corner: 4, round: 18 },
+  high: { turn: 4.5 * deg, lengthMm: 500, edgeRows: 20, flare: 12, corner: 12, round: 48 },
+  medium: { turn: 6.5 * deg, lengthMm: 1000, edgeRows: 12, flare: 5, corner: 8, round: 32 },
+  mobile: { turn: 9.5 * deg, lengthMm: 2500, edgeRows: 7, flare: 2, corner: 4, round: 18 },
 };
 
 export interface Box {
@@ -68,8 +82,26 @@ export class FrontLayout {
   private lift(run: number, w: number): Vec3 {
     const { surface } = this;
     if (w >= LEVELS.wallTop) return surface.crown(run, (w - LEVELS.wallTop) / BAND);
+    if (w > LEVELS.brow) {
+      const share = (w - LEVELS.brow) / (LEVELS.wallTop - LEVELS.brow);
+      return surface.wall(run, BROW_TOP + share * (surface.wallTop(run) - BROW_TOP));
+    }
     if (w > SPLIT) {
-      return surface.wall(run, SPLIT + ((w - SPLIT) / BAND) * (surface.wallTop(run) - SPLIT));
+      return surface.wall(run, SPLIT + ((w - SPLIT) / (LEVELS.brow - SPLIT)) * (BROW_TOP - SPLIT));
+    }
+    if (w >= LEVELS.sillEnd) return surface.wall(run, w);
+    if (w >= LEVELS.shelf) {
+      const share = (w - LEVELS.shelf) / (LEVELS.sillEnd - LEVELS.shelf);
+      return surface.wall(run, SILL + share * (LEVELS.sillEnd - SILL), true);
+    }
+    if (w > SILL) {
+      const [from, to] = [surface.wall(run, SILL), surface.wall(run, SILL, true)];
+      const share = (w - SILL) / SHELF_MM;
+      return [0, 1, 2].map((k) => (from[k] ?? 0) + share * ((to[k] ?? 0) - (from[k] ?? 0))) as [
+        number,
+        number,
+        number,
+      ];
     }
     if (w >= BOTTOM) return surface.wall(run, w);
     const low = surface.bottom(run);
@@ -96,6 +128,18 @@ export class FrontLayout {
     const half = this.surface.runsFor(this.density.turn, this.density.lengthMm);
     const all = [...half, ...half.map((run) => -run), ...extra];
     return [...new Set(all.map((run) => Math.round(run * 1000) / 1000))].sort((a, b) => a - b);
+  }
+
+  /**
+   * Rows of the wall the skin needs wherever the cap changes its contour: where the corner draws
+   * in, the two edges of the sill and the brow.
+   */
+  capLevels(): number[] {
+    const { tighten } = shellForm.frontCap;
+    const flare = flareShares(this.density.flare).map(
+      (part) => tighten[0] + (tighten[1] - tighten[0]) * part,
+    );
+    return [...flare, LEVELS.sill, LEVELS.shelf, LEVELS.sillEnd, LEVELS.brow];
   }
 
   /** Rows of the rounded roof edge, from the top of the wall. */

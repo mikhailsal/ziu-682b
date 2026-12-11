@@ -1,5 +1,5 @@
-// What the front end is built from (task К.3, part two): the numbers of the six parts of the
-// stage «отделка лобовой части», millimetres. A size across the body is a half-width below the
+// What the front end is built from (task К.3, part two): the numbers of the parts of the stage
+// «отделка лобовой части», millimetres. A size across the body is a half-width below the
 // belt; above it the body narrows and the openings narrow with it. The class says where a number
 // comes from: the drawing [Ч] (frontFeatures.ts), the book, a photograph or the executor's guess.
 import type { Fidelity } from '../core/quantity';
@@ -28,10 +28,9 @@ export const frontEnd = {
     fidelity: drawing,
     /**
      * The outer line of the rubber seal of the door-side pane, by the front view of the drawing.
-     * The side view draws its rear edge and lower rear corner 17–20 mm further from the end of
-     * the body than the front view and the plan of the shell give; moving the edge to meet the
-     * side view takes the front view out of tolerance, so the front view rules here (open
-     * question front-windscreen-side-edge).
+     * The side view draws its rear edge 200–230 mm from the end of the body, which answers to
+     * panes turned 9,5° in plan; the photographs give 5° (shellForm.frontCap), so of the side
+     * view only the front edge is compared (open question front-windscreen-vee).
      */
     seal: { z: [19, 1222], y: [1476, 2475] } satisfies Box,
     /** Corner radii of the seal line, top and bottom; the photographs read 100–150 mm. */
@@ -108,6 +107,14 @@ export const frontEnd = {
     cornerBottomMm: 26,
     /** The lower flange of the open trough: a guess, the drawing shows the bottom line only. */
     lowerFlangeMm: 60,
+    /**
+     * The towing hooks under the bumper. № 161 (1897121) shows two from the front, each about
+     * 95 mm wide and hanging 105 mm below the bumper, 350–380 mm off the axis, just inside the
+     * steps; the side view of the drawing has one, at this place along the body and at this
+     * height. The model has a plate with an eye across the body; the true shape of the hook
+     * is not seen from the side (open question front-tow-hooks).
+     */
+    tow: { fidelity: photo, centre: [8265, 315], zMm: 365, eyeMm: 95, holeMm: 45, thickMm: 30 },
     step: {
       /** ±482 mm on the drawing, ±390 mm (340–424) on four photographs: the photograph rules. */
       fidelity: photo,
@@ -116,6 +123,26 @@ export const frontEnd = {
       y: [655, 673],
       overhangMm: 22,
     },
+  },
+  /**
+   * The lamps of the front end, added to the stage by the owner's remark of 11 December 2026.
+   * Each is a box with rounded corners, as on № 161 (1897121) and № 425 (2078334). The sidelight
+   * with the turn indicator under a headlamp and the marker lamp at a corner of the roof stand
+   * where the front view of the drawing has them; the sidelight is 75 mm high on both
+   * photographs against 55 mm on the drawing. The turn repeater lies on the side between the
+   * corner and the front door, over the end of the bumper (№ 425, № 161); the side view of the
+   * drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
+   * and the place of the repeater along the body are estimates; the colour of the lenses is not
+   * known (open question front-lamp-lenses).
+   */
+  lamps: {
+    fidelity: photo,
+    side: { z: [673, 877], y: [725, 800], proudMm: 30 },
+    marker: { z: [990, 1160], y: [2540, 2610], proudMm: 30 },
+    /** On the side wall: its ends along the body and its heights. */
+    repeater: { x: [7930, 8050], y: [855, 925], proudMm: 30 },
+    cornerMm: 18,
+    rimMm: 8,
   },
   mirror: {
     /** The drawing has no mirrors; the book gives the width over them, the rest is photographs. */

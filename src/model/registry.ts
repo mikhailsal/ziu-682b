@@ -3,6 +3,7 @@
 import type { PartId } from '../data/index';
 import { BUMPER_FRONT_ID, buildBumperFront } from './body/front/bumper';
 import { buildHeadlamps, HEADLAMPS_ID } from './body/front/headlamps';
+import { buildMarkerLamps, MARKER_LAMPS_ID } from './body/front/lamps';
 import { buildFrontMask, FRONT_MASK_ID } from './body/front/mask';
 import { buildMirrors, MIRRORS_ID } from './body/front/mirrors';
 import { buildRouteIndicators, ROUTE_INDICATORS_ID } from './body/front/routeIndicator';
@@ -15,6 +16,7 @@ export const partBuilders: Readonly<Record<PartId, PartBuilder>> = {
   [FRONT_MASK_ID]: buildFrontMask,
   [WINDSCREEN_ID]: buildWindscreen,
   [HEADLAMPS_ID]: buildHeadlamps,
+  [MARKER_LAMPS_ID]: buildMarkerLamps,
   [ROUTE_INDICATORS_ID]: buildRouteIndicators,
   [BUMPER_FRONT_ID]: buildBumperFront,
   [MIRRORS_ID]: buildMirrors,

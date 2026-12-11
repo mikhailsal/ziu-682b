@@ -85,6 +85,30 @@ function addSteps(meshes: PartMeshes): void {
   }
 }
 
+/** The towing hooks: a plate with an eye across the body, hanging under the trough. */
+function addTowHooks(meshes: PartMeshes, pieces: number): void {
+  const { tow } = bumper;
+  const mesh = meshes.mesh('tow', 'steel');
+  const [x, cy] = tow.centre;
+  const radius = tow.eyeMm / 2;
+  // [across the body from the middle of the hook, up]
+  const round = (r: number, from: number, to: number): Pt[] =>
+    Array.from({ length: pieces + 1 }, (_, k): Pt => {
+      const angle = from + ((to - from) * k) / pieces;
+      return [r * Math.cos(angle), cy + r * Math.sin(angle)];
+    });
+  // the eye below, its plate up into the trough of the bumper
+  const top = bumper.bottomMm + bumper.lowerFlangeMm / 2;
+  const plate: Pt[] = [...round(radius, Math.PI, 2 * Math.PI), [radius, top], [-radius, top]];
+  const hole = round(tow.holeMm / 2, 0, 2 * Math.PI).slice(0, -1);
+  for (const side of [1, -1] as const) {
+    const at =
+      (along: number) =>
+      ([u, y]: Pt): Vec3 => [along, y, side * tow.zMm + u];
+    slab(mesh, plate, [hole], at(x + tow.thickMm / 2), at(x - tow.thickMm / 2));
+  }
+}
+
 export const buildBumperFront: PartBuilder = (quality): BuiltPart => {
   const density = DENSITY[quality];
   const meshes = new PartMeshes();
@@ -100,5 +124,6 @@ export const buildBumperFront: PartBuilder = (quality): BuiltPart => {
   });
   sweep(meshes.mesh('trough', 'paint'), bumperProfile(Math.max(2, density.corner / 2)), frames);
   addSteps(meshes);
+  addTowHooks(meshes, density.corner);
   return { id: BUMPER_FRONT_ID, layer: 'skin', fixed: meshes.build() };
 };

@@ -228,6 +228,7 @@ describe('the stage on the stand', () => {
     const surfaces = subject.backdrop?.fixed.map((piece) => piece.surface) ?? [];
     expect(surfaces).toContain('roof');
     expect(surfaces).not.toContain('front');
+    expect(surfaces).not.toContain('front-sill');
   });
 
   it('counts triangles, draw calls by pass and geometry bytes of a part', () => {

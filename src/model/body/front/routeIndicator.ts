@@ -1,6 +1,6 @@
 // The front route indicator (catalogue part body.route-indicators; the side and the rear ones come
-// with the outer details): a wide box over the panes whose top runs flush with the arch of the
-// roof, with a dark frame, a flat glass and a blank board behind it.
+// with the outer details): a wide box over the panes whose top runs on from the arch of the roof,
+// with a dark frame, a flat glass and a blank board behind it.
 import { frontEnd } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';
@@ -16,8 +16,13 @@ export const ROUTE_INDICATORS_ID = 'body.route-indicators';
 
 const { route } = frontEnd;
 
-/** The top of the box stands this far above the roof, so the two do not share a surface. */
-const ABOVE_ROOF_MM = 3;
+/**
+ * The top of the box stands this far under the roof, so the two do not share a surface: the roof
+ * covers the box, and the top of the box shows only before the rounded edge of the roof.
+ */
+const UNDER_ROOF_MM = 3;
+/** The box ends this far behind the place where the roof begins above its ends. */
+const BEHIND_EDGE_MM = 25;
 /** How deep the frame, the glass and the board sit behind the face of the box. */
 const POCKET_MM = 12;
 const TOP_STEP_MM = 60;
@@ -27,7 +32,7 @@ export function housingOutline(pieces: number): Pt[] {
   const half = route.housingHalfMm;
   const radius = route.housingCornerMm;
   const bottom = route.housingBottomMm;
-  const top = (z: number): number => roofHeight(z) + ABOVE_ROOF_MM;
+  const top = (z: number): number => roofHeight(z) - UNDER_ROOF_MM;
   const arc = (centre: Pt, from: number, across: number, up = across): Pt[] =>
     Array.from({ length: pieces + 1 }, (_, k): Pt => {
       const angle = from + (Math.PI / 2) * (k / pieces);
@@ -66,8 +71,11 @@ export const buildRouteIndicators: PartBuilder = (quality): BuiltPart => {
   const outline = housingOutline(pieces);
   const frame = rounded(route.frame, route.frameCornerMm, pieces);
   const window = rounded(route.window, route.windowCornerMm, pieces);
-  // the box ends under the roof, behind the rounded edge of the cap
-  const back = new FrontSurface().crown(0, 1)[0] - 25;
+  // the box ends under the roof, behind the rounded edge of the cap; the edge stands farthest
+  // back above the ends of the box, where the planes of the panes have gone back from the axis
+  const surface = new FrontSurface();
+  const roofBegins = (z: number): number => surface.crown(surface.runAt(z), 1)[0];
+  const back = Math.min(roofBegins(0), roofBegins(route.housingHalfMm)) - BEHIND_EDGE_MM;
   const housing = meshes.mesh('housing', 'paint');
   slab(housing, outline, [frame], at(face), at(face - POCKET_MM));
   slab(housing, outline, [], at(face - POCKET_MM), at(back));
