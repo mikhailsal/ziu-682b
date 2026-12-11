@@ -68,9 +68,17 @@ export function messagePanel(width: number, height: number, text: string): HTMLC
   return canvas;
 }
 
-/** The crop rectangle of a view of the drawing, scaled by k. */
-export function cropPanel(view: DrawingViewId, k: number, image: ImageBitmap | null) {
-  const [left, top, right, bottom] = drawingViews[view].crop;
+/** A rectangle of the image of the drawing, pixels: left, top, right, bottom. */
+export type Crop = readonly [number, number, number, number];
+
+/** The crop rectangle of a view of the drawing (or a part of it), scaled by k. */
+export function cropPanel(
+  view: DrawingViewId,
+  k: number,
+  image: ImageBitmap | null,
+  crop: Crop = drawingViews[view].crop,
+) {
+  const [left, top, right, bottom] = crop;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round((right - left) * k);
   canvas.height = Math.round((bottom - top) * k);
@@ -94,9 +102,13 @@ export function cropPanel(view: DrawingViewId, k: number, image: ImageBitmap | n
 }
 
 /** Millimetres of a view as pixels of its crop panel, through the anchors of the view. */
-export function viewToPanel(view: DrawingViewId, k: number): (point: Pt) => Pt {
+export function viewToPanel(
+  view: DrawingViewId,
+  k: number,
+  crop: Crop = drawingViews[view].crop,
+): (point: Pt) => Pt {
   const frame = drawingViews[view];
-  const [left, top] = frame.crop;
+  const [left, top] = crop;
   return ([u, v]) => [
     (viewAxisToPx(frame.horizontal, u) - left) * k,
     (viewAxisToPx(frame.vertical, v) - top) * k,

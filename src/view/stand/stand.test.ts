@@ -1,17 +1,37 @@
 // The address of the stand and the numbers of a comparison sheet: a model shifted by a known amount
 // shows that amount as its deviation from the drawing.
 import { describe, expect, it } from 'vitest';
-import { drawingViews, FORM_SHEET_IDS, formSheets, REBUILT_4409_NOTE } from '../../data/index';
-import { drawnOutline, type Pt, type Tri } from '../../model/index';
+import {
+  DIGITIZING_TOLERANCE_MM,
+  drawingViews,
+  FORM_SHEET_IDS,
+  formSheets,
+  FRONT_SHEET_IDS,
+  frontSheets,
+  lookManifest,
+  REBUILT_4409_NOTE,
+} from '../../data/index';
+import {
+  drawnOutline,
+  frontOutlineChecks,
+  partBuilders,
+  type BuiltPart,
+  type Pt,
+  type Tri,
+} from '../../model/index';
 import { Box3, Vector3 } from 'three';
 import { EYE, PRESETS, eyeCamera, orbitBasis } from './cameras';
 import { DEFAULT_SAMPLES, parseStandOptions, VIEW_PRESETS } from './options';
+import { featureLines, featureRows } from './sheetFeatures';
 import { formatMm, linearMm, numberLines, scaleGap, sheetNumbers } from './sheetNumbers';
+import { countLine, countPart, defaultLook, stageSubject, sumCounts } from './stage';
 
 describe('parseStandOptions', () => {
   it('takes the defaults without parameters', () => {
     expect(parseStandOptions('')).toEqual({
       part: null,
+      stage: null,
+      look: null,
       quality: 'high',
       view: null,
       mmPerPx: null,
@@ -35,11 +55,17 @@ describe('parseStandOptions', () => {
     });
   });
 
+  it('reads a stage, a look and a sheet of the front-end stage', () => {
+    const options = parseStandOptions('?stage=front&look=form&sheet=front-end-view');
+    expect(options).toMatchObject({ stage: 'front', look: 'form', sheet: 'front-end-view' });
+  });
+
   it('drops values it does not know', () => {
     const options = parseStandOptions(
-      '?quality=ultra&view=diagonal&mmPerPx=-1&sheet=roof&commit=<b>&samples=https://example.org/',
+      '?quality=ultra&view=diagonal&mmPerPx=-1&sheet=roof&commit=<b>&samples=https://example.org/&stage=roof&look=shiny',
     );
     expect(options).toMatchObject({ quality: 'high', view: null, mmPerPx: null, sheet: null });
+    expect(options).toMatchObject({ stage: null, look: null });
     expect(options.commit).toBe('нет');
     expect(options.samples).toBe(DEFAULT_SAMPLES);
   });
@@ -168,9 +194,85 @@ describe('form samples', () => {
   });
 
   it('a photograph of № 4409 carries the note of its rebuild', () => {
-    const samples = formSheets.flatMap((sheet) => sheet.samples);
+    const samples = [...formSheets, ...frontSheets].flatMap((sheet) => sheet.samples);
     const museum = samples.filter((sample) => sample.machine.includes('4409'));
     expect(museum.length).toBeGreaterThan(0);
     for (const sample of museum) expect(sample.note).toBe(REBUILT_4409_NOTE);
+  });
+});
+
+describe('front-end samples', () => {
+  it('every sheet is named once; a photo sheet has a camera and two machines at least', () => {
+    expect(frontSheets.map((sheet) => sheet.id)).toEqual([...FRONT_SHEET_IDS]);
+    for (const sheet of frontSheets) {
+      if (sheet.kind === 'drawing') {
+        const crop = sheet.crop ?? [0, 0, 0, 0];
+        const whole = drawingViews[sheet.view ?? 'plan'].crop;
+        expect(crop[0]).toBeGreaterThanOrEqual(whole[0]);
+        expect(crop[2]).toBeLessThanOrEqual(whole[2] + 40);
+        expect(crop[2] - crop[0]).toBeGreaterThan(100);
+        continue;
+      }
+      expect(sheet.camera, sheet.id).toBeDefined();
+      expect(new Set(sheet.samples.map((sample) => sample.machine)).size).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+describe('the stage on the stand', () => {
+  const subject = stageSubject('front', 'mobile');
+
+  it('shows the parts of the manifest on the shell without its front', () => {
+    const ids = lookManifest.find((item) => item.stage === 'front')?.parts ?? [];
+    expect(subject.parts.map((part) => part.id)).toEqual([...ids]);
+    const surfaces = subject.backdrop?.fixed.map((piece) => piece.surface) ?? [];
+    expect(surfaces).toContain('roof');
+    expect(surfaces).not.toContain('front');
+  });
+
+  it('counts triangles, draw calls by pass and geometry bytes of a part', () => {
+    const glass = subject.parts.find((part) => part.id === 'body.windscreen');
+    if (glass === undefined) throw new Error('the stage has no windscreen');
+    const count = countPart(glass, 'final');
+    const triangles = glass.fixed.reduce(
+      (sum, piece) => sum + (piece.geometry.getIndex()?.count ?? 0) / 3,
+      0,
+    );
+    expect(count.triangles).toBe(triangles);
+    expect(count.sceneCalls).toBe(glass.fixed.length);
+    // the panes do not cast a shadow: only the seals go into the shadow pass
+    expect(count.shadowCalls).toBe(1);
+    expect(countPart(glass, 'form').shadowCalls).toBe(0);
+    // positions and normals of 12 bytes a vertex each, and an index
+    expect(count.geometryBytes).toBeGreaterThan(triangles * 6);
+    const total = sumCounts([count, count], 'all');
+    expect(total.triangles).toBe(2 * triangles);
+    expect(countLine({ ...count, triangles: 10388, geometryBytes: 2048 * 1024 })).toBe(
+      `10\u00a0388 треугольников · вызовов отрисовки: цвет ${String(count.sceneCalls)}, тени 1 · геометрия 2\u00a0048 КБ`,
+    );
+  });
+
+  it('shows the shell in the matte look and a finished part in the final one', () => {
+    expect(defaultLook('body.shell')).toBe('form');
+    expect(defaultLook('body.headlamps')).toBe('final');
+  });
+
+  it('a sheet of the drawing lists every outline of its view within the tolerance', () => {
+    const build = (id: string): BuiltPart => {
+      const builder = partBuilders[id];
+      if (builder === undefined) throw new Error(`no builder for ${id}`);
+      return builder('medium');
+    };
+    const rows = featureRows(
+      frontOutlineChecks(build, 'medium').filter((check) => check.outline.view === 'front'),
+    );
+    const lines = featureLines('front', rows);
+    expect(lines).toHaveLength(8);
+    expect(lines[0]).toMatch(
+      /^1\. .+: наибольшее \d+,\d мм, среднее \d+,\d мм, место наибольшего Z = /u,
+    );
+    expect(lines.find((line) => line.includes('короб'))).toContain('сравнено точек');
+    for (const row of rows)
+      expect(row.deviation.maxMm).toBeLessThanOrEqual(DIGITIZING_TOLERANCE_MM);
   });
 });

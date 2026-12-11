@@ -25,6 +25,8 @@ export {
   REBUILT_4409_NOTE,
 } from './body/formSamples';
 export type { FormSample, FormSheet, FormSheetId } from './body/formSamples';
+export { FRONT_BOOK_FIGURES, FRONT_SHEET_IDS, frontSheet, frontSheets } from './body/frontSamples';
+export type { FrontCamera, FrontSheet, FrontSheetId } from './body/frontSamples';
 export {
   REFERENCE_TOLERANCE_MM,
   SAGITTA_SECTIONS,

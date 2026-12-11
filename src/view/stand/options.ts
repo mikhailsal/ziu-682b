@@ -1,7 +1,20 @@
 // The address of the parts stand (plan, section 7.6): stand.html?part=<id>&quality=&view=&mmPerPx=
-// &lines=, or ?sheet=<id>&commit=&samples= for a comparison sheet. Pure: the unit tests read it.
-import { FORM_SHEET_IDS, type FormSheetId } from '../../data/index';
+// &lines=&look=, ?stage=<id> for the parts of an acceptance stage on the accepted shell, or
+// ?sheet=<id>&commit=&samples= for a comparison sheet. Pure: the unit tests read it.
+import {
+  FORM_SHEET_IDS,
+  FRONT_SHEET_IDS,
+  type FormSheetId,
+  type FrontSheetId,
+} from '../../data/index';
 import { QUALITY_LEVELS, type QualityLevel } from '../../model/index';
+import { LOOKS, type Look } from '../look/materials';
+
+/** The acceptance stages the stand assembles from their parts. */
+export const STAND_STAGES = ['front'] as const;
+export type StandStage = (typeof STAND_STAGES)[number];
+
+export const SHEET_IDS = [...FORM_SHEET_IDS, ...FRONT_SHEET_IDS] as const;
 
 /** Camera presets: orthographic views of the drawing and of the left side and roof, two perspectives. */
 export const VIEW_PRESETS = [
@@ -18,6 +31,10 @@ export type ViewPreset = (typeof VIEW_PRESETS)[number];
 
 export interface StandOptions {
   readonly part: string | null;
+  /** The parts of an acceptance stage together, on the accepted shell. */
+  readonly stage: StandStage | null;
+  /** null: the matte look for the shell, the finished look for everything else. */
+  readonly look: Look | null;
   readonly quality: QualityLevel;
   /** null: a free perspective orbit. */
   readonly view: ViewPreset | null;
@@ -25,7 +42,7 @@ export interface StandOptions {
   readonly mmPerPx: number | null;
   /** The road line and the two wheel axes as thin reference lines. */
   readonly lines: boolean;
-  readonly sheet: FormSheetId | null;
+  readonly sheet: FormSheetId | FrontSheetId | null;
   /** The short commit hash a sheet carries; set by npm run shots. */
   readonly commit: string;
   /** Where a sheet reads its samples from, relative to the page. */
@@ -60,11 +77,13 @@ export function parseStandOptions(search: string): StandOptions {
   const commit = params.get('commit') ?? '';
   return {
     part: part === null || part === '' ? null : part,
+    stage: oneOf(STAND_STAGES, params.get('stage')),
+    look: oneOf(LOOKS, params.get('look')),
     quality: oneOf(QUALITY_LEVELS, params.get('quality')) ?? 'high',
     view: oneOf(VIEW_PRESETS, params.get('view')),
     mmPerPx: positive(params.get('mmPerPx')),
     lines: !['0', 'false', 'no'].includes(params.get('lines') ?? ''),
-    sheet: oneOf(FORM_SHEET_IDS, params.get('sheet')),
+    sheet: oneOf(SHEET_IDS, params.get('sheet')),
     commit: /^[0-9a-f]{4,40}(?:-dirty)?$/u.test(commit) ? commit : 'нет',
     samples: samplesBase(params.get('samples')),
   };

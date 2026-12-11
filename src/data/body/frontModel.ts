@@ -4,7 +4,10 @@
 // comes from: the drawing [Ч] (frontFeatures.ts), the book, a photograph or the executor's guess.
 import type { Fidelity } from '../core/quantity';
 
-type Box = { readonly z: readonly [number, number]; readonly y: readonly [number, number] };
+interface Box {
+  readonly z: readonly [number, number];
+  readonly y: readonly [number, number];
+}
 
 const drawing = 'drawing' satisfies Fidelity;
 const photo = 'photo' satisfies Fidelity;
@@ -23,11 +26,17 @@ export const frontEnd = {
   },
   windscreen: {
     fidelity: drawing,
-    /** The outer line of the rubber seal of the door-side pane. */
+    /**
+     * The outer line of the rubber seal of the door-side pane, by the front view of the drawing.
+     * The side view draws its rear edge and lower rear corner 17–20 mm further from the end of
+     * the body than the front view and the plan of the shell give; moving the edge to meet the
+     * side view takes the front view out of tolerance, so the front view rules here (open
+     * question front-windscreen-side-edge).
+     */
     seal: { z: [19, 1222], y: [1476, 2475] } satisfies Box,
     /** Corner radii of the seal line, top and bottom; the photographs read 100–150 mm. */
-    cornerTopMm: 90,
-    cornerBottomMm: 100,
+    cornerTopMm: 112,
+    cornerBottomMm: 108,
     sealWidthMm: 20,
     /** How far the seal stands out of the skin and how deep the glass sits: a guess. */
     sealProudMm: 4,
@@ -64,6 +73,12 @@ export const frontEnd = {
     housingHalfMm: 634,
     housingBottomMm: 2501,
     housingCornerMm: 30,
+    /**
+     * The sides stand straight up to the shoulder; from there a wide corner, this far across,
+     * runs into the line of the roof.
+     */
+    housingShoulderMm: 2736,
+    housingTopCornerMm: 80,
     /** The face of the box along the body, side view. */
     faceXMm: 8315,
     frame: { z: [-618, 618], y: [2518, 2797] } satisfies Box,
@@ -75,7 +90,13 @@ export const frontEnd = {
     fidelity: drawing,
     /** How far the crease of the face stands in front of the wall; the printed size is 67. */
     reachMm: 64,
-    halfWidthMm: 1227,
+    /**
+     * Half the width at the crease. The drawing shows the sides of the face straight at 1227 mm
+     * in the front view and the face leaning back from the crease in the side view; one section
+     * swept round the corners cannot do both, so the crease stands 6 mm wider than the drawn
+     * line and the edges of the face 12 mm narrower.
+     */
+    halfWidthMm: 1233,
     /** Where the bumper ends on the side, along the body. */
     endXMm: 8096,
     topMm: 655,

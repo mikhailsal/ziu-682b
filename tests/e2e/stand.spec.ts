@@ -91,3 +91,67 @@ test('a sheet without its sample says so and lists the checksum of the one it ha
   await expect(page.getByText('Признаки листа: один образец.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// Value: protects=the parts of a stage are assembled on the shell in the finished look and the
+// stand shows the count of every part; fails_when=the stage address, the environment, the shadow
+// pass or the count table breaks in a real browser; why_new=the unit tests build the parts but
+// never draw the finished look; seam=none; no_claim=how the look reads to the eye
+test('a stage on the stand draws in the finished look and counts its parts', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/test/stand.html?stage=front&quality=mobile&view=front-right');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  const canvas = page.getByRole('img', { name: /Отделка лобовой части/u });
+  await expect(canvas).toHaveAttribute('data-webgl', 'ready');
+  await expect(page.getByText('стадия front, узлы на принятой оболочке')).toBeVisible();
+  await expect(page.locator('.stand-counts tr')).toHaveCount(8);
+  await expect(page.locator('.stand-counts')).toContainText('Ветровые стёкла');
+  const triangles = Number(await canvas.getAttribute('data-triangles'));
+  expect(triangles).toBeGreaterThan(5000);
+  expect(triangles).toBeLessThan(12_000);
+  const scene = Number(await canvas.getAttribute('data-scene-calls'));
+  const shadow = Number(await canvas.getAttribute('data-shadow-calls'));
+  expect(scene).toBeGreaterThanOrEqual(12);
+  expect(shadow).toBeLessThan(scene);
+  // the frame adds the backdrop with its dark inside, the ground and the reference lines
+  expect(Number(await canvas.getAttribute('data-frame-calls'))).toBeGreaterThan(scene);
+  const colours = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    copy.width = element.width;
+    copy.height = element.height;
+    const context = copy.getContext('2d');
+    if (context === null) return { red: 0, cream: 0 };
+    context.drawImage(element, 0, 0);
+    const { data } = context.getImageData(0, 0, copy.width, copy.height);
+    let red = 0;
+    let cream = 0;
+    for (let i = 0; i < data.length; i += 4 * 13) {
+      const [r, g, b] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+      if (r > 120 && g < 90 && b < 90) red += 1;
+      if (r > 170 && g > 160 && b > 120 && r - b > 15) cream += 1;
+    }
+    return { red, cream };
+  });
+  // the paint of the mask: red below the belt, cream above it
+  expect(colours.red).toBeGreaterThan(50);
+  expect(colours.cream).toBeGreaterThan(50);
+  expect(errors).toEqual([]);
+});
+
+// Value: protects=a drawing sheet of the front-end stage lists the deviation of every outline of
+// its view and completes without the drawing; fails_when=the sheet of the stage is not routed, the
+// overlay throws or the numbers block loses an outline; why_new=the form sheets take another code
+// path; seam=none; no_claim=the numbers themselves (unit tests hold them)
+test('a front-end sheet lists its outlines and says the drawing is missing', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.route('**/__samples/*', (route) => route.fulfill({ status: 404, body: 'not found' }));
+  await page.goto('/test/stand.html?sheet=front-end-side&commit=abc1234&quality=mobile');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await expect(page.getByText('Отделка лобовой части: Вид справа по чертежу')).toBeVisible();
+  await expect(page.getByText('ZIU9_A_10.jpg: образец не найден').first()).toBeVisible();
+  await expect(page.locator('.sheet-panel canvas')).toHaveCount(3);
+  const numbers = page.locator('.sheet-numbers p');
+  await expect(numbers).toHaveCount(5);
+  await expect(numbers.nth(0)).toContainText('1. Передний бампер сбоку: наибольшее');
+  await expect(numbers.nth(4)).toContainText('Счёт узлов стадии');
+  expect(errors).toEqual([]);
+});

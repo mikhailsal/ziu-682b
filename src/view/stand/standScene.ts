@@ -1,56 +1,53 @@
-// The scene of the stand: one built part with matte materials, a raking key and a weak fill light, the
-// reference lines of the drawing (road, wheel axes) and, for the plan, the cut at the section height.
+// The scene of the stand: the built parts in one of two looks. `form`: matte materials, a raking
+// key and a weak fill light that follow the camera, so a bend reads from any side. `final`: the
+// materials, the environment and the sun of the finished model. With them go the reference lines
+// of the drawing (road, wheel axes) and, for the plan, the cut at the section height.
 import {
   AmbientLight,
   Box3,
   BufferGeometry,
-  Color,
   DirectionalLight,
-  DoubleSide,
   Float32BufferAttribute,
-  FrontSide,
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshStandardMaterial,
   Plane,
   Scene,
   Vector3,
   type Camera,
   type Material,
+  type Texture,
+  type WebGLRenderer,
 } from 'three';
-import { partTriangles, section, type BuiltPart, type MaterialId } from '../../model/index';
-
-/** Shades of the materials the model names; matte and neutral, so the form reads by its light. */
-const SHADES: Readonly<Record<MaterialId, readonly [number, number, number]>> = {
-  reference: [0xc9ccd0, 0.82, 0],
-  paint: [0xd8c79a, 0.55, 0],
-  'paint-dark': [0x8c2a24, 0.55, 0],
-  steel: [0x9aa2aa, 0.45, 0.6],
-  aluminium: [0xc0c6cc, 0.4, 0.7],
-  rubber: [0x202224, 0.9, 0],
-  glass: [0x4a5660, 0.1, 0],
-  plywood: [0xa07850, 0.8, 0],
-  plastic: [0x7a7f85, 0.7, 0],
-  fabric: [0x5a4a40, 0.95, 0],
-  lamp: [0xf2eee0, 0.3, 0],
-};
+import { partTriangles, section, type BuiltPart, type PartGeometry } from '../../model/index';
+import { makeEnvironment } from '../look/environment';
+import { makeSunRig, prepareRenderer } from '../look/lights';
+import { isTranslucent, makeDarkInside, makeMaterial, type Look } from '../look/materials';
 
 /** The rear and the front wheel axis on the road, metres (front axle at X = 6025 mm). */
 export const WHEEL_AXES_M = [0, 6.025] as const;
 
+/** What the stand shows: one part or the parts of a stage, and what they stand on. */
+export interface StandSubject {
+  readonly parts: readonly BuiltPart[];
+  /** The accepted shell behind the parts of a stage; it is not counted and not framed. */
+  readonly backdrop?: BuiltPart;
+}
+
 export interface StandSceneOptions {
-  /** Clip the part above this height (mm) and draw the cut outline there. */
+  /** Clip the parts above this height (mm) and draw the cut outline there. */
   readonly cutMm?: number;
   readonly lines: boolean;
+  readonly look: Look;
 }
 
 export interface StandScene {
   readonly scene: Scene;
+  /** The bounds of the parts, without the backdrop. */
   readonly bounds: Box3;
   readonly clippingPlanes: readonly Plane[];
-  /** Turns the lights to the camera; called before every frame. */
+  /** Turns the lights of the form look to the camera; called before every frame. */
   light(camera: Camera): void;
   dispose(): void;
 }
@@ -78,16 +75,19 @@ function referenceLines(bounds: Box3): LineSegments {
   return segments(points, 0x56c2f5, true);
 }
 
-/** The outline of the cut of the part by the plane Y = height, a little above it. */
-function cutOutline(part: BuiltPart, heightMm: number): LineSegments {
-  const points = section(partTriangles(part), 'y', heightMm).flatMap(([a, b]) => [
-    a[0] / 1000,
-    heightMm / 1000 + 0.002,
-    a[2] / 1000,
-    b[0] / 1000,
-    heightMm / 1000 + 0.002,
-    b[2] / 1000,
-  ]);
+/** The outline of the cut of the parts by the plane Y = height, a little above it. */
+function cutOutline(parts: readonly BuiltPart[], heightMm: number): LineSegments {
+  const y = heightMm / 1000 + 0.002;
+  const points = parts.flatMap((part) =>
+    section(partTriangles(part), 'y', heightMm).flatMap(([a, b]) => [
+      a[0] / 1000,
+      y,
+      a[2] / 1000,
+      b[0] / 1000,
+      y,
+      b[2] / 1000,
+    ]),
+  );
   return segments(points, 0xff8a3d, true);
 }
 
@@ -96,10 +96,10 @@ const KEY_FROM = [-0.9, 1, 0.55] as const;
 const FILL_FROM = [1, 0.15, 0.6] as const;
 
 /**
- * The lights follow the camera: the key rakes the part from the upper left of every view and the
- * fill is weak, so a bend of the surface reads by its shading from any side.
+ * The lights of the form look follow the camera: the key rakes the part from the upper left of
+ * every view and the fill is weak, so a bend of the surface reads by its shading from any side.
  */
-function lights(scene: Scene): (camera: Camera) => void {
+function formLights(scene: Scene): (camera: Camera) => void {
   scene.add(new HemisphereLight(0xe8eef4, 0x3b4148, 0.55));
   scene.add(new AmbientLight(0xffffff, 0.12));
   const key = new DirectionalLight(0xffffff, 2.6);
@@ -111,32 +111,82 @@ function lights(scene: Scene): (camera: Camera) => void {
   };
 }
 
-export function buildStandScene(part: BuiltPart, options: StandSceneOptions): StandScene {
-  const scene = new Scene();
-  const materials: Material[] = [];
-  const clippingPlanes =
-    options.cutMm === undefined ? [] : [new Plane(new Vector3(0, -1, 0), options.cutMm / 1000)];
-  for (const piece of [...part.fixed, ...(part.movable ?? []).flatMap((m) => m.geometry)]) {
-    const [color, roughness, metalness] = SHADES[piece.material];
-    const material = new MeshStandardMaterial({
-      color: new Color(color),
-      roughness,
-      metalness,
-      side: clippingPlanes.length > 0 ? DoubleSide : FrontSide,
-      clippingPlanes,
-    });
-    materials.push(material);
+function pieces(part: BuiltPart): PartGeometry[] {
+  return [...part.fixed, ...(part.movable ?? []).flatMap((movable) => movable.geometry)];
+}
+
+interface Built {
+  readonly meshes: Mesh[];
+  readonly materials: Material[];
+}
+
+function addPieces(
+  scene: Scene,
+  part: BuiltPart,
+  look: Look,
+  planes: readonly Plane[],
+  backdrop: boolean,
+): Built {
+  const built: Built = { meshes: [], materials: [] };
+  const add = (piece: PartGeometry, material: Material): Mesh => {
     const mesh = new Mesh(piece.geometry, material);
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(piece.matrix);
     scene.add(mesh);
+    built.meshes.push(mesh);
+    built.materials.push(material);
+    return mesh;
+  };
+  for (const piece of pieces(part)) {
+    // a part cut open shows both faces; a backdrop shows a dark inside instead
+    const doubleSide = !backdrop && planes.length > 0;
+    const material = makeMaterial(piece.material, look, { clippingPlanes: planes, doubleSide });
+    const mesh = add(piece, material);
+    const translucent = isTranslucent(piece.material, look);
+    mesh.renderOrder = translucent ? 5 : 0;
+    mesh.castShadow = look === 'final' && !translucent;
+    mesh.receiveShadow = look === 'final' && !translucent;
+    if (backdrop) add(piece, makeDarkInside(planes));
   }
-  scene.updateMatrixWorld(true);
-  const bounds = new Box3().setFromObject(scene);
-  const light = lights(scene);
+  return built;
+}
+
+/** Builds the scene; the finished look needs the renderer to filter its environment. */
+export function buildStandScene(
+  subject: StandSubject,
+  options: StandSceneOptions,
+  renderer: WebGLRenderer,
+): StandScene {
+  const scene = new Scene();
+  const disposables: { dispose(): void }[] = [];
+  const clippingPlanes =
+    options.cutMm === undefined ? [] : [new Plane(new Vector3(0, -1, 0), options.cutMm / 1000)];
+  const bounds = new Box3();
+  for (const part of subject.parts) {
+    const built = addPieces(scene, part, options.look, clippingPlanes, false);
+    disposables.push(...built.materials);
+    scene.updateMatrixWorld(true);
+    for (const mesh of built.meshes) bounds.expandByObject(mesh);
+  }
+  if (subject.backdrop !== undefined) {
+    disposables.push(
+      ...addPieces(scene, subject.backdrop, options.look, clippingPlanes, true).materials,
+    );
+  }
+  let light: (camera: Camera) => void = () => undefined;
+  if (options.look === 'final') {
+    prepareRenderer(renderer);
+    const environment: Texture = makeEnvironment(renderer);
+    scene.environment = environment;
+    const rig = makeSunRig(bounds);
+    scene.add(...rig.objects);
+    disposables.push(environment, rig);
+  } else {
+    light = formLights(scene);
+  }
   const extras: LineSegments[] = [];
   if (options.lines) extras.push(referenceLines(bounds));
-  if (options.cutMm !== undefined) extras.push(cutOutline(part, options.cutMm));
+  if (options.cutMm !== undefined) extras.push(cutOutline(subject.parts, options.cutMm));
   for (const extra of extras) scene.add(extra);
   return {
     scene,
@@ -144,12 +194,13 @@ export function buildStandScene(part: BuiltPart, options: StandSceneOptions): St
     clippingPlanes,
     light,
     dispose() {
-      for (const material of materials) material.dispose();
+      for (const item of disposables) item.dispose();
       for (const extra of extras) {
         extra.geometry.dispose();
         (extra.material as Material).dispose();
       }
-      for (const piece of part.fixed) piece.geometry.dispose();
+      const all = [...subject.parts, ...(subject.backdrop === undefined ? [] : [subject.backdrop])];
+      for (const part of all) for (const piece of pieces(part)) piece.geometry.dispose();
     },
   };
 }

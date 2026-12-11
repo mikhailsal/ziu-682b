@@ -1,7 +1,7 @@
 // One part on the turntable of the stand: the canvas, the renderer and the camera of the preset.
 import { WebGLRenderer, type Camera } from 'three';
 import { formCurve } from '../../data/index';
-import type { BuiltPart } from '../../model/index';
+import type { Look } from '../look/materials';
 import {
   FREE_ORBIT,
   PRESETS,
@@ -14,7 +14,7 @@ import {
   scaleFrame,
 } from './cameras';
 import type { StandOptions } from './options';
-import { buildStandScene, type StandScene } from './standScene';
+import { buildStandScene, type StandScene, type StandSubject } from './standScene';
 import { attachTurntable, type TurntableState } from './turntable';
 
 /** A renderer that keeps its frame for screenshots and honours the cut of the plan. */
@@ -53,13 +53,15 @@ function cameraFor(
 }
 
 /**
- * Shows the part and marks the canvas: data-webgl (ready, unavailable), data-frames, and the scale
+ * Shows the subject and marks the canvas: data-webgl (ready, unavailable), data-frames, the draw
+ * calls of the last frame with every pass and the backdrop in it (data-frame-calls), and the scale
  * of an orthographic preset (data-mm-per-px). body[data-ready] turns true after the first frame.
  */
 export function mountViewer(
   canvas: HTMLCanvasElement,
-  part: BuiltPart,
+  subject: StandSubject,
   options: StandOptions,
+  look: Look,
 ): () => void {
   let renderer: WebGLRenderer;
   try {
@@ -72,10 +74,11 @@ export function mountViewer(
   canvas.dataset.webgl = 'ready';
   const preset = options.view === null ? null : PRESETS[options.view];
   const plan = formPlanHeight();
-  const stand = buildStandScene(part, {
-    lines: options.lines,
-    ...(preset?.cut === true ? { cutMm: plan } : {}),
-  });
+  const stand = buildStandScene(
+    subject,
+    { lines: options.lines, look, ...(preset?.cut === true ? { cutMm: plan } : {}) },
+    renderer,
+  );
   let state: TurntableState = { ...(preset ?? FREE_ORBIT), zoom: 1 };
   const draw = (): void => {
     const width = Math.max(1, canvas.clientWidth);
@@ -86,6 +89,7 @@ export function mountViewer(
     const camera = cameraFor(stand, state, preset, { width, height }, options.mmPerPx);
     stand.light(camera);
     renderer.render(stand.scene, camera);
+    canvas.dataset.frameCalls = String(renderer.info.render.calls);
     if (ortho && options.mmPerPx !== null) {
       canvas.dataset.mmPerPx = String(options.mmPerPx / state.zoom);
     }

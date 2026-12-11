@@ -35,29 +35,32 @@ function unit(from: Vec3, to: Vec3): Vec3 {
   return [(to[0] - from[0]) / length, (to[1] - from[1]) / length, (to[2] - from[2]) / length];
 }
 
-function cubicBezier(points: readonly [Vec3, Vec3, Vec3, Vec3], pieces: number): Vec3[] {
+/** A point of a cubic Bézier curve at the share `t` of its run. */
+function cubicBezierAt(points: readonly [Vec3, Vec3, Vec3, Vec3], t: number): Vec3 {
   const [a, b, c, d] = points;
-  return Array.from({ length: pieces + 1 }, (_, k): Vec3 => {
-    const t = k / pieces;
-    const u = 1 - t;
-    const weights = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t] as const;
-    const at = (i: 0 | 1 | 2): number =>
-      weights[0] * a[i] + weights[1] * b[i] + weights[2] * c[i] + weights[3] * d[i];
-    return [at(0), at(1), at(2)];
-  });
+  const u = 1 - t;
+  const weights = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t] as const;
+  const at = (i: 0 | 1 | 2): number =>
+    weights[0] * a[i] + weights[1] * b[i] + weights[2] * c[i] + weights[3] * d[i];
+  return [at(0), at(1), at(2)];
+}
+
+/** The rounding above one place as a curve: the skin of the finished body reads any point of it. */
+export interface RoofEdgeCurve {
+  readonly wallTopY: number;
+  /** The point at the share `t` of the way from the wall (0) to the roof (1). */
+  at(t: number): Vec3;
 }
 
 /**
  * The rounding above the plan point `plan` whose wall meets the roof at the height `topY`: an arc
- * that leaves the wall along the wall and reaches the roof along the roof, in `faces` pieces.
+ * that leaves the wall along the wall and reaches the roof along the roof.
  */
-export function roofEdge(plan: Pt, topY: number, place: EdgePlace, faces: number): RoofEdge {
+export function roofEdgeCurve(plan: Pt, topY: number, place: EdgePlace): RoofEdgeCurve {
   const [xp, zp] = plan;
   const wall = (y: number): Vec3 => [xp + endLean(xp, y), y, zp * wallScale(y)];
   const corner = wall(topY);
-  if (place.radiusMm < LEAST_RADIUS_MM) {
-    return { wallTopY: topY, crown: Array.from({ length: faces + 1 }, () => corner) };
-  }
+  if (place.radiusMm < LEAST_RADIUS_MM) return { wallTopY: topY, at: () => corner };
   const roof = (reach: number): Vec3 => {
     const z = corner[2] + reach * place.inward[1];
     return [corner[0] + reach * place.inward[0], roofHeight(z), z];
@@ -71,8 +74,17 @@ export function roofEdge(plan: Pt, topY: number, place: EdgePlace, faces: number
   const reach = tangent / Math.hypot(...add(roof(1), corner, -1));
   const to = roof(reach);
   const back = unit(roof(reach + 0.5), roof(reach - 0.5));
-  const crown = cubicBezier([from, add(from, up, handle), add(to, back, handle), to], faces);
-  return { wallTopY: from[1], crown };
+  const control = [from, add(from, up, handle), add(to, back, handle), to] as const;
+  return { wallTopY: from[1], at: (t) => cubicBezierAt(control, t) };
+}
+
+/** The same rounding in `faces` pieces, as the shell builds it. */
+export function roofEdge(plan: Pt, topY: number, place: EdgePlace, faces: number): RoofEdge {
+  const curve = roofEdgeCurve(plan, topY, place);
+  return {
+    wallTopY: curve.wallTopY,
+    crown: Array.from({ length: faces + 1 }, (_, k) => curve.at(k / faces)),
+  };
 }
 
 function smoothstep(value: number): number {

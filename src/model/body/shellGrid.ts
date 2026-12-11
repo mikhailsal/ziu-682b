@@ -39,7 +39,9 @@ const SAMPLING: Readonly<Record<ShellDensity, Sampling>> = {
   high: { turnDeg: 4.5, lengthMm: 500, acrossMm: 300, levels: 8, edgeFaces: 20 },
   medium: { turnDeg: 8, lengthMm: 1000, acrossMm: 450, levels: 6, edgeFaces: 12 },
   mobile: { turnDeg: 12, lengthMm: 2500, acrossMm: 650, levels: 4, edgeFaces: 7 },
-  reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, levels: 16, edgeFaces: 24 },
+  // 64 rows up the wall: the wall bends at the belt and where an end begins to lean, and the
+  // skin of the finished body has vertices on those lines
+  reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, levels: 64, edgeFaces: 24 },
 };
 
 /** A place on the plan contour of the door side with the wall that stands on it. */
@@ -73,12 +75,13 @@ export interface ShellGrid {
 }
 
 /** A place of a cap with the rounding of its roof edge; `rounding` gives the place and the rows. */
-interface Rounding {
+export interface Rounding {
   readonly place: EdgePlace;
   readonly faces: number;
 }
 
-function station(xp: number, zp: number, rounding?: Rounding): Station {
+/** The wall above a plan point of the door side; with a rounding, the wall of an end cap. */
+export function station(xp: number, zp: number, rounding?: Rounding): Station {
   const topY = roofMeetsWall(zp);
   const base = { xp, zp, topY, topZ: zp * wallScale(topY), bottomY: skirtHeight(xp) };
   if (rounding === undefined) return { ...base, wallTopY: topY, crown: [] };
