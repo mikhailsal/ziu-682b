@@ -28,6 +28,8 @@ const second = JSON.parse(
     beltMoulding: [number, number, number, number];
     emblemCentre: [number, number];
     emblemDiameter: number;
+    emblemBar: [number, number, number, number];
+    bumperStep: [number, number, number, number];
     headlampCentre: [number, number];
     headlampBezelDiameter: number;
     headlampLensDiameter: number;
@@ -190,5 +192,13 @@ describe('одиночные размеры второй оцифровки', ()
       near(y(py), frontMarks.bumperLinesY[i] ?? NaN, 4);
     });
     near(viewAxisToMm(side.horizontal, m.sideBeltFront), frontMarks.beltMoulding.sideViewFrontX, 7);
+    const bar = frontMarks.emblem.bar;
+    [z(m.emblemBar[0]), y(m.emblemBar[1]), z(m.emblemBar[2]), y(m.emblemBar[3])].forEach(
+      (value, i) => {
+        near(value, bar[i] ?? NaN, 7);
+      },
+    );
+    near(z(m.bumperStep[0]), frontMarks.bumperStep.z[0], 7);
+    near(z(m.bumperStep[2]), frontMarks.bumperStep.z[1], 7);
   });
 });
