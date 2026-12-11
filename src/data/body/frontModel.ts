@@ -108,13 +108,14 @@ export const frontEnd = {
     /** The lower flange of the open trough: a guess, the drawing shows the bottom line only. */
     lowerFlangeMm: 60,
     /**
-     * The towing hooks under the bumper. № 161 (1897121) shows two from the front, each about
-     * 95 mm wide and hanging 105 mm below the bumper, 350–380 mm off the axis, just inside the
-     * steps; the side view of the drawing has one, at this place along the body and at this
-     * height. The model has a plate with an eye across the body; the true shape of the hook
-     * is not seen from the side (open question front-tow-hooks).
+     * The towing hooks under the bumper. № 161 (1897121) shows two from the front, and so does
+     * № 408 (1236372): each about 95 mm wide and hanging 105 mm below the bumper, at 0.9 of the
+     * half-width of the steps, which is 350 mm off the axis. The side view of the drawing has
+     * one, at this place along the body and at this height. The model has a plate with an eye
+     * across the body; the true shape of the hook is not seen from the side (open question
+     * front-tow-hooks).
      */
-    tow: { fidelity: photo, centre: [8265, 315], zMm: 365, eyeMm: 95, holeMm: 45, thickMm: 30 },
+    tow: { fidelity: photo, centre: [8265, 315], zMm: 350, eyeMm: 95, holeMm: 45, thickMm: 30 },
     step: {
       /** ±482 mm on the drawing, ±390 mm (340–424) on four photographs: the photograph rules. */
       fidelity: photo,
@@ -130,8 +131,8 @@ export const frontEnd = {
    * with the turn indicator under a headlamp and the marker lamp at a corner of the roof stand
    * where the front view of the drawing has them; the sidelight is 75 mm high on both
    * photographs against 55 mm on the drawing. The turn repeater lies on the side between the
-   * corner and the front door, over the end of the bumper (№ 425, № 161); the side view of the
-   * drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
+   * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
+   * of the drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
    * and the place of the repeater along the body are estimates; the colour of the lenses is not
    * known (open question front-lamp-lenses).
    */
