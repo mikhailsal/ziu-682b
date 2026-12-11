@@ -69,7 +69,8 @@ export function endLean(xp: number, y: number): number {
 /** Height of the lower edge of the body above the road at a place along the body. */
 export const skirtHeight = monotoneCubic(formCurve('skirt-line').points);
 
-function cornerDepth(end: ShellEnd, z: number): number {
+/** How far a corner of the drawn plan falls back at the half-width `z`. */
+export function cornerDepth(end: ShellEnd, z: number): number {
   const d = Math.max(0, z - end.flatHalfWidthMm);
   const [c2, c3, c4] = end.depth;
   return c2 * d * d + c3 * d ** 3 + c4 * d ** 4;
@@ -77,14 +78,20 @@ function cornerDepth(end: ShellEnd, z: number): number {
 
 const CORNER_STEP_MM = 4;
 
+/** The half-width where the fitted curve of a corner gives way to the blend into the side. */
+export function cornerBlendFrom(end: ShellEnd): number {
+  const half = wall.halfWidthMm;
+  const slopeAtSide = (cornerDepth(end, half) - cornerDepth(end, half - 0.01)) / 0.01;
+  return half - shellForm.cornerBlendMm / Math.hypot(slopeAtSide, 1);
+}
+
 /**
  * A corner in plan from the flat middle of an end to the straight side, as points [depth, z]:
  * the fitted curve, then a short blend into the side in place of the drawn crease.
  */
 function cornerLine(end: ShellEnd): Pt[] {
   const half = wall.halfWidthMm;
-  const slopeAtSide = (cornerDepth(end, half) - cornerDepth(end, half - 0.01)) / 0.01;
-  const blendFrom = half - shellForm.cornerBlendMm / Math.hypot(slopeAtSide, 1);
+  const blendFrom = cornerBlendFrom(end);
   const line: Pt[] = [];
   const pieces = Math.ceil((blendFrom - end.flatHalfWidthMm) / CORNER_STEP_MM);
   for (let k = 0; k <= pieces; k += 1) {

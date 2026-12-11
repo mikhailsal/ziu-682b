@@ -10,6 +10,7 @@ import {
   roofEdgePoint,
   roofPoint,
   shellGrid,
+  SILL_BAND,
   wallPoint,
   type ShellDensity,
   type ShellGrid,
@@ -32,9 +33,11 @@ function quad(mesh: MeshBuilder, side: Side, corners: readonly [Vec3, Vec3, Vec3
   mesh.quad(mirror(a), mirror(d), mirror(c), mirror(b));
 }
 
-function wallSurface(grid: ShellGrid, cell: number, side: Side): ShellSurfaceId {
+/** The surface of a cell of the wall; `level` is the lower level of its row. */
+function wallSurface(grid: ShellGrid, cell: number, side: Side, level = 0): ShellSurfaceId {
   if (cell < grid.rearSeam) return 'rear';
-  if (cell >= grid.frontSeam) return 'front';
+  // the sill under the panes is a ledge with a crease along each edge, so it is a surface apart
+  if (cell >= grid.frontSeam) return Math.floor(level) === SILL_BAND ? 'front-sill' : 'front';
   return side === 1 ? 'side-right' : 'side-left';
 }
 
@@ -42,11 +45,10 @@ function addWalls(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
   for (let i = 0; i < grid.stations.length - 1; i += 1) {
     const from = nth(grid.stations, i);
     const to = nth(grid.stations, i + 1);
-    const mesh = surfaces[wallSurface(grid, i, side)];
     for (let j = 0; j < grid.levels.length - 1; j += 1) {
       const low = nth(grid.levels, j);
       const high = nth(grid.levels, j + 1);
-      quad(mesh, side, [
+      quad(surfaces[wallSurface(grid, i, side, low)], side, [
         wallPoint(from, low),
         wallPoint(to, low),
         wallPoint(to, high),
@@ -134,7 +136,7 @@ function addBottom(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
   const last = grid.stations.length - 1;
   const mesh = surfaces.bottom;
   const edge = (i: number): Vec3 => wallPoint(nth(grid.stations, i), 0);
-  for (let i = grid.flat + 1; i < last - grid.flat - 1; i += 1) {
+  for (let i = grid.flat + 1; i < last - grid.frontFlat - 1; i += 1) {
     quad(mesh, side, [
       onAxis(nth(grid.stations, i)),
       onAxis(nth(grid.stations, i + 1)),
@@ -143,14 +145,12 @@ function addBottom(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
     ]);
   }
   const rearHub = onAxis(nth(grid.stations, grid.flat + 1));
-  const frontHub = onAxis(nth(grid.stations, last - grid.flat - 1));
+  const frontHub = onAxis(nth(grid.stations, last - grid.frontFlat - 1));
   const fan = (hub: Vec3, i: number): void => {
     quad(mesh, side, [hub, edge(i + 1), edge(i), hub]);
   };
-  for (let i = 0; i <= grid.flat; i += 1) {
-    fan(rearHub, i);
-    fan(frontHub, last - 1 - i);
-  }
+  for (let i = 0; i <= grid.flat; i += 1) fan(rearHub, i);
+  for (let i = 0; i <= grid.frontFlat; i += 1) fan(frontHub, last - 1 - i);
 }
 
 function build(density: ShellDensity): BuiltPart {
@@ -172,7 +172,7 @@ function build(density: ShellDensity): BuiltPart {
   return { id: BODY_SHELL_ID, layer: 'reference', fixed };
 }
 
-/** Builds the shell at a level of quality: six named surfaces that together close one solid. */
+/** Builds the shell at a level of quality: its named surfaces together close one solid. */
 export const buildBodyShell: PartBuilder = (quality) => build(quality);
 
 /** The shell as the reference surface: the same shape, fine enough to measure distances to. */

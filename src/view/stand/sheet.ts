@@ -7,6 +7,7 @@ import {
   formSheet,
   ONE_SAMPLE_NOTE,
   type DrawingViewId,
+  type FormSample,
   type FormSheet,
   type FormSheetId,
 } from '../../data/index';
@@ -39,7 +40,14 @@ import {
   sheetNumbers,
 } from './sheetNumbers';
 import { paintOverlay } from './sheetOverlay';
-import { cropPanel, messagePanel, paintModel, photoPanel, scenePanel } from './sheetPaint';
+import {
+  cropPanel,
+  messagePanel,
+  paintModel,
+  photoPanel,
+  scenePanel,
+  type Crop,
+} from './sheetPaint';
 import { buildStandScene } from './standScene';
 import { formPlanHeight, makeStandRenderer } from './viewer';
 
@@ -50,14 +58,14 @@ const DRAWING_SCALE: Readonly<Record<DrawingViewId, number>> = {
   rear: 1.5,
   plan: 1,
 };
-const PHOTO_PANEL = { width: 940, height: 600 } as const;
+export const PHOTO_PANEL = { width: 940, height: 600 } as const;
 
-interface Figure {
+export interface Figure {
   readonly canvas: HTMLCanvasElement;
   readonly caption: readonly string[];
 }
 
-function figure({ canvas, caption }: Figure): HTMLElement {
+export function figure({ canvas, caption }: Figure): HTMLElement {
   const node = element('figure', 'sheet-panel');
   const text = element('figcaption');
   for (const line of caption) text.append(element('span', undefined, line));
@@ -70,7 +78,7 @@ function figure({ canvas, caption }: Figure): HTMLElement {
  * scale from the road to the roof, the drawing does not (`form-drawing-height-scale`). The overlay
  * and the numbers go through every anchor of the drawing, so they carry no such gap.
  */
-function heightNote(view: DrawingViewId, k: number): string[] {
+export function heightNote(view: DrawingViewId, k: number): string[] {
   const gap = scaleGap(drawingViews[view].vertical);
   if (gap === null) return [];
   const px = (gap.gapPx * k).toFixed(1).replace('.', ',');
@@ -80,11 +88,11 @@ function heightNote(view: DrawingViewId, k: number): string[] {
   ];
 }
 
-/** The camera frame that shows exactly the crop of the view: the model at the drawing's scale. */
-function drawingFrame(view: DrawingViewId): Frame {
+/** The camera frame that shows exactly a crop of the view: the model at the drawing's scale. */
+export function drawingFrame(view: DrawingViewId, crop: Crop = drawingViews[view].crop): Frame {
   const frame = drawingViews[view];
   const basis = orbitBasis(PRESETS[view]);
-  const [left, top, right, bottom] = frame.crop;
+  const [left, top, right, bottom] = crop;
   const axis = { x: 'x', y: 'y', z: 'z' } as const;
   const sign = (vector: { x: number; y: number; z: number }, name: 'x' | 'y' | 'z'): number =>
     Math.round(vector[axis[name]]);
@@ -118,10 +126,11 @@ function drawingFigures(
   const image = drawing.found ? drawing.image : null;
   const crop = cropPanel(view, k, image);
   const model = scenePanel(crop.width, crop.height);
-  const stand = buildStandScene(part, {
-    lines: true,
-    ...(view === 'plan' ? { cutMm: formPlanHeight() } : {}),
-  });
+  const stand = buildStandScene(
+    { parts: [part] },
+    { lines: true, look: 'form', ...(view === 'plan' ? { cutMm: formPlanHeight() } : {}) },
+    renderer,
+  );
   paintModel(renderer, stand, orthoCamera(orbitBasis(PRESETS[view]), drawingFrame(view)), model);
   stand.dispose();
   const tris = partTriangles(part);
@@ -172,7 +181,31 @@ function drawingFigures(
 }
 
 /** Metres with a decimal comma, as the captions are written. */
-const formatM = (metres: number): string => String(metres).replace('.', ',');
+export const formatM = (metres: number): string => String(metres).replace('.', ',');
+
+/** The panels of the photographs of a sheet, and the line that says one machine is not enough. */
+export async function sampleFigures(
+  samples: readonly FormSample[],
+  base: string,
+): Promise<{ figures: Figure[]; numbers: string[] }> {
+  const loaded = await Promise.all(samples.map((sample) => loadSample(base, sample.file)));
+  const { width, height } = PHOTO_PANEL;
+  const figures = samples.map((sample, i): Figure => {
+    const file = loaded[i] ?? { file: sample.file, found: false };
+    return {
+      canvas: file.found
+        ? photoPanel(width, height, file.image)
+        : messagePanel(width, height, MISSING_SAMPLE),
+      caption: [
+        `${sample.machine}: ${sample.shows}`,
+        sampleLabel(file),
+        ...(sample.note === undefined ? [] : [`Пометка: ${sample.note}`]),
+      ],
+    };
+  });
+  const machines = new Set(samples.filter((_, i) => loaded[i]?.found).map((s) => s.machine));
+  return { figures, numbers: machines.size < 2 ? [`Признаки листа: ${ONE_SAMPLE_NOTE}.`] : [] };
+}
 
 async function photoFigures(
   renderer: WebGLRenderer,
@@ -181,7 +214,7 @@ async function photoFigures(
   base: string,
 ): Promise<{ figures: Figure[]; numbers: string[] }> {
   const preset = PRESETS[sheet.id];
-  const stand = buildStandScene(part, { lines: preset.ortho });
+  const stand = buildStandScene({ parts: [part] }, { lines: preset.ortho, look: 'form' }, renderer);
   const model = scenePanel(PHOTO_PANEL.width, PHOTO_PANEL.height);
   const basis = orbitBasis(preset);
   const aspect = PHOTO_PANEL.width / PHOTO_PANEL.height;
@@ -195,27 +228,14 @@ async function photoFigures(
   const kind = preset.ortho
     ? 'ортогональная проекция'
     : `перспектива с высоты глаз ${formatM(EYE.heightM)} м, ${formatM(EYE.cornerM)} м от угла кузова`;
-  const figures: Figure[] = [
-    { canvas: model, caption: [`Модель: ${sheet.title.toLowerCase()}, ${kind}`] },
-  ];
-  const loaded = await Promise.all(sheet.samples.map((sample) => loadSample(base, sample.file)));
-  sheet.samples.forEach((sample, i) => {
-    const file = loaded[i] ?? { file: sample.file, found: false };
-    const { width, height } = PHOTO_PANEL;
-    figures.push({
-      canvas: file.found
-        ? photoPanel(width, height, file.image)
-        : messagePanel(width, height, MISSING_SAMPLE),
-      caption: [
-        `${sample.machine}: ${sample.shows}`,
-        sampleLabel(file),
-        ...(sample.note === undefined ? [] : [`Пометка: ${sample.note}`]),
-      ],
-    });
-  });
-  const machines = new Set(sheet.samples.filter((_, i) => loaded[i]?.found).map((s) => s.machine));
-  const numbers = machines.size < 2 ? [`Признаки листа: ${ONE_SAMPLE_NOTE}.`] : [];
-  return { figures, numbers };
+  const samples = await sampleFigures(sheet.samples, base);
+  return {
+    figures: [
+      { canvas: model, caption: [`Модель: ${sheet.title.toLowerCase()}, ${kind}`] },
+      ...samples.figures,
+    ],
+    numbers: samples.numbers,
+  };
 }
 
 async function fill(root: HTMLElement, options: StandOptions, id: FormSheetId): Promise<void> {

@@ -11,6 +11,8 @@ export const MATERIALS = [
   'paint-dark',
   'steel',
   'aluminium',
+  'chrome',
+  'mirror',
   'rubber',
   'glass',
   'plywood',

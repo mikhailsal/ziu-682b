@@ -12,6 +12,8 @@ export {
   sectionCurve,
 } from './checks/form';
 export type { Deviation, DrawnOutline, FaceAngle, OutlineDeviation, Tri } from './checks/form';
+export { frontOutlineChecks, frontOutlineDeviation } from './checks/front';
+export type { FrontOutlineCheck } from './checks/front';
 export { ReferenceSurface } from './checks/reference';
 export { MATERIALS, QUALITY_LEVELS } from './core/builtPart';
 export type {

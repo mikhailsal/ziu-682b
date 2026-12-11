@@ -14,6 +14,9 @@ export type {
 } from './body/drawingViews';
 export { DIGITIZING_TOLERANCE_MM, formCurve, formCurves, viewOutlines } from './body/formCurves';
 export type { FormCurve, FormCurveId, FormPoint, ViewOutline } from './body/formCurves';
+export { frontMarks, frontOutline, frontOutlines } from './body/frontFeatures';
+export type { FrontOutline, FrontOutlineId } from './body/frontFeatures';
+export { frontEnd } from './body/frontModel';
 export {
   FORM_SHEET_IDS,
   formSheet,
@@ -22,6 +25,8 @@ export {
   REBUILT_4409_NOTE,
 } from './body/formSamples';
 export type { FormSample, FormSheet, FormSheetId } from './body/formSamples';
+export { FRONT_BOOK_FIGURES, FRONT_SHEET_IDS, frontSheet, frontSheets } from './body/frontSamples';
+export type { FrontCamera, FrontSheet, FrontSheetId } from './body/frontSamples';
 export {
   REFERENCE_TOLERANCE_MM,
   SAGITTA_SECTIONS,

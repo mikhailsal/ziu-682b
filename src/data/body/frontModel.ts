@@ -1,0 +1,167 @@
+// What the front end is built from (task К.3, part two): the numbers of the parts of the stage
+// «отделка лобовой части», millimetres. A size across the body is a half-width below the
+// belt; above it the body narrows and the openings narrow with it. The class says where a number
+// comes from: the drawing [Ч] (frontFeatures.ts), the book, a photograph or the executor's guess.
+import type { Fidelity } from '../core/quantity';
+
+interface Box {
+  readonly z: readonly [number, number];
+  readonly y: readonly [number, number];
+}
+
+const drawing = 'drawing' satisfies Fidelity;
+const photo = 'photo' satisfies Fidelity;
+
+export const frontEnd = {
+  mask: {
+    fidelity: drawing,
+    /**
+     * The lower edge of the skin over the bumper: the lip line of the drawing. Behind the end of
+     * the bumper the skin goes down to the skirt.
+     */
+    bottomMm: 672,
+    sheetMm: 1,
+    /** The colour changes at the lower edge of the belt moulding (Moscow № 4004, 1408715). */
+    paintSplitMm: 1417,
+  },
+  windscreen: {
+    fidelity: drawing,
+    /**
+     * The outer line of the rubber seal of the door-side pane, by the front view of the drawing.
+     * The side view draws its rear edge 200–230 mm from the end of the body, which answers to
+     * panes turned 9,5° in plan; the photographs give 5° (shellForm.frontCap), so of the side
+     * view only the front edge is compared (open question front-windscreen-vee).
+     */
+    seal: { z: [19, 1222], y: [1476, 2475] } satisfies Box,
+    /** Corner radii of the seal line, top and bottom; the photographs read 100–150 mm. */
+    cornerTopMm: 112,
+    cornerBottomMm: 108,
+    sealWidthMm: 20,
+    /** How far the seal stands out of the skin and how deep the glass sits: a guess. */
+    sealProudMm: 4,
+    glassInsetMm: 6,
+    /** Tempered glass «сталинит», book p. 8. */
+    glassMm: 5,
+  },
+  beltMoulding: { fidelity: drawing, y: [1417, 1467], proudMm: 15 },
+  emblem: {
+    /** The disc is 153 mm on the drawing and 115–145 mm on the photographs: the photograph rules. */
+    fidelity: photo,
+    centreY: 1255,
+    discMm: 130,
+    /** The streak across the disc, from the door side up to the other side, [z, y]. */
+    bar: [133, 1178, -153, 1261],
+    barWidthMm: 20,
+    thickMm: 5,
+  },
+  headlamp: {
+    fidelity: drawing,
+    centre: [778.5, 958],
+    recess: { z: [609, 948], y: [823, 1093] } satisfies Box,
+    recessCornerMm: 46,
+    floor: { z: [653, 905], y: [848, 1066] } satisfies Box,
+    floorCornerMm: 58,
+    /** The floor is a plane across the body, this far behind the skin at its shallow side: a guess. */
+    floorBehindMm: 8,
+    bezelMm: 215,
+    /** The lens of the ФГ-122 lamp is 170 mm by the book; the drawing gives 172. */
+    lensMm: 170,
+  },
+  route: {
+    fidelity: drawing,
+    housingHalfMm: 634,
+    housingBottomMm: 2501,
+    housingCornerMm: 30,
+    /**
+     * The sides stand straight up to the shoulder; from there a wide corner, this far across,
+     * runs into the line of the roof.
+     */
+    housingShoulderMm: 2736,
+    housingTopCornerMm: 80,
+    /** The face of the box along the body, side view. */
+    faceXMm: 8315,
+    frame: { z: [-618, 618], y: [2518, 2797] } satisfies Box,
+    frameCornerMm: 25,
+    window: { z: [-600, 600], y: [2537, 2779] } satisfies Box,
+    windowCornerMm: 15,
+  },
+  bumper: {
+    fidelity: drawing,
+    /** How far the crease of the face stands in front of the wall; the printed size is 67. */
+    reachMm: 64,
+    /**
+     * Half the width at the crease. The drawing shows the sides of the face straight at 1227 mm
+     * in the front view and the face leaning back from the crease in the side view; one section
+     * swept round the corners cannot do both, so the crease stands 6 mm wider than the drawn
+     * line and the edges of the face 12 mm narrower.
+     */
+    halfWidthMm: 1233,
+    /** Where the bumper ends on the side, along the body. */
+    endXMm: 8096,
+    topMm: 655,
+    creaseMm: 517,
+    bottomMm: 373,
+    /** The face leans back from the crease to its upper and lower edge. */
+    faceSetbackMm: 16,
+    cornerTopMm: 18,
+    cornerBottomMm: 26,
+    /** The lower flange of the open trough: a guess, the drawing shows the bottom line only. */
+    lowerFlangeMm: 60,
+    /**
+     * The towing hooks under the bumper. № 161 (1897121) shows two from the front, and so does
+     * № 408 (1236372): each about 95 mm wide and hanging 105 mm below the bumper, at 0.9 of the
+     * half-width of the steps, which is 350 mm off the axis. The side view of the drawing has
+     * one, at this place along the body and at this height. The model has a plate with an eye
+     * across the body; the true shape of the hook is not seen from the side (open question
+     * front-tow-hooks).
+     */
+    tow: { fidelity: photo, centre: [8265, 315], zMm: 350, eyeMm: 95, holeMm: 45, thickMm: 30 },
+    step: {
+      /** ±482 mm on the drawing, ±390 mm (340–424) on four photographs: the photograph rules. */
+      fidelity: photo,
+      centreZMm: 390,
+      widthMm: 150,
+      y: [655, 673],
+      overhangMm: 22,
+    },
+  },
+  /**
+   * The lamps of the front end, added to the stage by the owner's remark of 11 December 2026.
+   * Each is a box with rounded corners, as on № 161 (1897121) and № 425 (2078334). The sidelight
+   * with the turn indicator under a headlamp and the marker lamp at a corner of the roof stand
+   * where the front view of the drawing has them; the sidelight is 75 mm high on both
+   * photographs against 55 mm on the drawing. The turn repeater lies on the side between the
+   * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
+   * of the drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
+   * and the place of the repeater along the body are estimates; the colour of the lenses is not
+   * known (open question front-lamp-lenses). The half-widths of a lamp are those of the wall where
+   * it stands, as the front view shows them: they are not narrowed with the body.
+   */
+  lamps: {
+    fidelity: photo,
+    side: { z: [673, 877], y: [725, 800], proudMm: 30 },
+    marker: { z: [990, 1160], y: [2540, 2610], proudMm: 30 },
+    /** On the side wall: its ends along the body and its heights. */
+    repeater: { x: [7930, 8050], y: [855, 925], proudMm: 30 },
+    cornerMm: 18,
+    rimMm: 8,
+  },
+  mirror: {
+    /** The drawing has no mirrors; the book gives the width over them, the rest is photographs. */
+    fidelity: photo,
+    headMm: [160, 240],
+    /** The head is a well rounded rectangle; its back is light on № 175, № 4186 and № 425. */
+    headCornerMm: 42,
+    headThickMm: 28,
+    centreY: 2120,
+    /**
+     * The clamp on the corner post: height and half-width of the place on the wall below the
+     * belt. The tube leaves the middle of the back of the head, runs down `dropMm` and turns to
+     * the post (№ 4186 and № 425 close; on № 175 the clamp stands higher).
+     */
+    clampY: 2050,
+    clampZ: 1240,
+    tubeMm: 14,
+    dropMm: 70,
+  },
+} as const;

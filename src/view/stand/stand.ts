@@ -1,14 +1,29 @@
-// The parts stand (plan, section 7.6): stand.html?part=<id> shows one part on a turntable, an unknown
-// or missing id shows the list of parts, ?sheet=<id> assembles a comparison sheet of the body form.
-import { catalogById } from '../../data/index';
+// The parts stand (plan, section 7.6): stand.html?part=<id> shows one part on a turntable with its
+// count, ?stage=<id> the parts of an acceptance stage on the accepted shell, an unknown or missing
+// id the list of parts, ?sheet=<id> assembles a comparison sheet.
+import { FRONT_SHEET_IDS, type FrontSheetId } from '../../data/index';
 import { QUALITY_LEVELS, partBuilders } from '../../model/index';
-import { parseStandOptions, VIEW_PRESETS, type StandOptions } from './options';
+import { LOOKS, type Look } from '../look/materials';
 import { element } from './dom';
+import { mountFrontSheet } from './frontSheet';
+import { parseStandOptions, STAND_STAGES, VIEW_PRESETS, type StandOptions } from './options';
 import { mountSheet } from './sheet';
+import {
+  countLine,
+  countPart,
+  defaultLook,
+  partSubject,
+  STAGE_TITLES,
+  stageSubject,
+  sumCounts,
+  titleOf,
+  type PartCount,
+} from './stage';
+import type { StandSubject } from './standScene';
 import { mountViewer } from './viewer';
 
-function titleOf(id: string): string {
-  return catalogById.get(id)?.title ?? id;
+function isFrontSheet(id: string): id is FrontSheetId {
+  return (FRONT_SHEET_IDS as readonly string[]).includes(id);
 }
 
 function partList(root: HTMLElement, requested: string | null): void {
@@ -17,7 +32,17 @@ function partList(root: HTMLElement, requested: string | null): void {
   if (requested !== null) {
     main.append(element('p', 'stand-warning', `Узла «${requested}» нет. Выберите узел из списка.`));
   }
-  const list = element('ul');
+  const stages = element('ul', 'stand-stages');
+  for (const stage of STAND_STAGES) {
+    const item = element('li');
+    const anchor = element('a', undefined, `Стадия приёмки: ${STAGE_TITLES[stage].toLowerCase()}`);
+    anchor.href = `?stage=${stage}`;
+    item.append(anchor, element('code', undefined, `stage=${stage}`));
+    stages.append(item);
+  }
+  main.append(stages);
+  // `npm run shots` reads the parts from this list by its class (tools/capture-shots.mjs)
+  const list = element('ul', 'stand-parts');
   for (const id of Object.keys(partBuilders).sort()) {
     const item = element('li');
     const link = element('a', undefined, titleOf(id));
@@ -37,44 +62,82 @@ function link(text: string, params: Record<string, string>, current: boolean): H
   return anchor;
 }
 
-function toolbar(options: StandOptions, part: string): HTMLElement {
+/**
+ * The links of the stand: the view, the level of quality and the look; `subject` is what is shown
+ * and `shownLook` the look it is shown in, named in the address or not.
+ */
+function toolbar(
+  options: StandOptions,
+  subject: Record<string, string>,
+  shownLook: Look,
+): HTMLElement {
   const nav = element('nav', 'stand-toolbar');
-  nav.setAttribute('aria-label', 'Ракурс и качество');
-  const base = { part, quality: options.quality };
-  const views = element('p');
-  views.append(link('свободный', base, options.view === null));
+  nav.setAttribute('aria-label', 'Ракурс, качество и облик');
+  const withoutView = {
+    quality: options.quality,
+    ...(options.look === null ? {} : { look: options.look }),
+  };
+  const kept = { ...withoutView, ...(options.view === null ? {} : { view: options.view }) };
+  const row = element('p');
+  row.append(link('свободный', { ...subject, ...withoutView }, options.view === null));
   for (const view of VIEW_PRESETS)
-    views.append(link(view, { ...base, view }, options.view === view));
+    row.append(link(view, { ...subject, ...kept, view }, options.view === view));
   const levels = element('p');
-  for (const quality of QUALITY_LEVELS) {
-    const params = { part, quality, ...(options.view === null ? {} : { view: options.view }) };
-    levels.append(link(quality, params, options.quality === quality));
-  }
-  nav.append(views, levels);
+  for (const quality of QUALITY_LEVELS)
+    levels.append(link(quality, { ...subject, ...kept, quality }, options.quality === quality));
+  const looks = element('p');
+  for (const look of LOOKS)
+    looks.append(link(look, { ...subject, ...kept, look }, shownLook === look));
+  nav.append(row, levels, looks);
   return nav;
 }
 
-function partView(root: HTMLElement, options: StandOptions, part: string): () => void {
-  const builder = partBuilders[part];
-  if (builder === undefined) throw new Error(`no builder for ${part}`);
-  const built = builder(options.quality);
+function countTable(counts: readonly PartCount[]): HTMLElement {
+  const table = element('table', 'stand-counts');
+  const row = (cells: readonly string[], tag: 'th' | 'td'): HTMLElement => {
+    const line = element('tr');
+    for (const cell of cells) line.append(element(tag, undefined, cell));
+    return line;
+  };
+  table.append(row(['Узел', 'Счёт узла'], 'th'));
+  for (const count of counts) table.append(row([titleOf(count.id), countLine(count)], 'td'));
+  table.append(row(['Всего', countLine(sumCounts(counts, 'all'))], 'td'));
+  return table;
+}
+
+interface Shown {
+  readonly title: string;
+  readonly meta: string;
+  readonly address: Record<string, string>;
+  readonly subject: StandSubject;
+  readonly look: Look;
+}
+
+function show(root: HTMLElement, options: StandOptions, shown: Shown): () => void {
+  const counts = shown.subject.parts.map((part) => countPart(part, shown.look));
+  const total = sumCounts(counts, 'all');
   const main = element('main', 'stand-part');
   const header = element('header', 'stand-header');
   header.append(
-    element('h1', undefined, titleOf(part)),
-    element('p', 'stand-meta', `${part} · качество ${options.quality}`),
-    toolbar(options, part),
+    element('h1', undefined, shown.title),
+    element('p', 'stand-meta', `${shown.meta} · качество ${options.quality} · облик ${shown.look}`),
+    toolbar(options, shown.address, shown.look),
+    counts.length === 1 ? element('p', 'stand-count', countLine(total)) : countTable(counts),
   );
   const canvas = element('canvas', 'stand-canvas');
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute(
     'aria-label',
-    `Узел «${titleOf(part)}» на поворотном столе. Перетаскивание и стрелки поворачивают, колесо приближает.`,
+    `«${shown.title}» на поворотном столе. Перетаскивание и стрелки поворачивают, колесо приближает.`,
   );
+  canvas.dataset.triangles = String(total.triangles);
+  canvas.dataset.sceneCalls = String(total.sceneCalls);
+  canvas.dataset.shadowCalls = String(total.shadowCalls);
+  canvas.dataset.geometryBytes = String(total.geometryBytes);
   main.append(header, canvas);
   root.append(main);
-  const cleanup = mountViewer(canvas, built, options);
+  const cleanup = mountViewer(canvas, shown.subject, options, shown.look);
   if (canvas.dataset.webgl === 'unavailable') {
     main.append(element('p', 'stand-warning', 'Узел не показан: браузер не дал WebGL2.'));
   }
@@ -84,11 +147,30 @@ function partView(root: HTMLElement, options: StandOptions, part: string): () =>
 /** Fills the page from its address; returns a function that frees the WebGL resources. */
 export function mountStand(root: HTMLElement, search: string): () => void {
   const options = parseStandOptions(search);
-  if (options.sheet !== null) return mountSheet(root, options, options.sheet);
+  if (options.sheet !== null) {
+    return isFrontSheet(options.sheet)
+      ? mountFrontSheet(root, options, options.sheet)
+      : mountSheet(root, options, options.sheet);
+  }
+  if (options.stage !== null) {
+    return show(root, options, {
+      title: STAGE_TITLES[options.stage],
+      meta: `стадия ${options.stage}, узлы на принятой оболочке`,
+      address: { stage: options.stage },
+      subject: stageSubject(options.stage, options.quality),
+      look: options.look ?? 'final',
+    });
+  }
   const part = options.part;
   if (part === null || !Object.hasOwn(partBuilders, part)) {
     partList(root, part);
     return () => undefined;
   }
-  return partView(root, options, part);
+  return show(root, options, {
+    title: titleOf(part),
+    meta: part,
+    address: { part },
+    subject: partSubject(part, options.quality),
+    look: options.look ?? defaultLook(part),
+  });
 }

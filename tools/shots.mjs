@@ -14,11 +14,13 @@ export const DRAWING = 'research/raw/eltroll2/img/ZIU9_A_10.jpg';
 export const PHOTO_DIR = 'ref-photo';
 /** Where the samples of one run lie; shots/ is in .gitignore and in the forbidden list. */
 export const SAMPLES_DIR = 'shots/compare/.samples';
-/** The data file that names the photographs of every sheet. */
-const SAMPLES_DATA = 'src/data/body/formSamples.ts';
+/** The data files that name the photographs of every sheet. */
+const SAMPLES_DATA = ['src/data/body/formSamples.ts', 'src/data/body/frontSamples.ts'];
+/** The stages that have comparison sheets, and the first sheet of each. */
+export const STAGES = { form: 'side-right', front: 'front-end-view' };
 
 /**
- * @typedef {{ compare: boolean, keep: boolean, part: string | null }} ShotsArgs
+ * @typedef {{ compare: boolean, keep: boolean, part: string | null, stage: string | null }} ShotsArgs
  */
 
 /**
@@ -40,7 +42,7 @@ function refuse(code, place, problem, fix, repeat = 'npm run shots') {
  */
 export function parseArgs(argv, env) {
   /** @type {ShotsArgs} */
-  const args = { compare: false, keep: false, part: null };
+  const args = { compare: false, keep: false, part: null, stage: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--compare') args.compare = true;
@@ -48,14 +50,33 @@ export function parseArgs(argv, env) {
     else if (arg === '--part' && /^[\w.-]+$/u.test(argv[i + 1] ?? '')) {
       args.part = argv[i + 1] ?? null;
       i += 1;
+    } else if (arg === '--stage' && Object.hasOwn(STAGES, argv[i + 1] ?? '')) {
+      args.stage = argv[i + 1] ?? null;
+      i += 1;
     } else {
       throw refuse(
         'SHOTS003',
         String(arg),
         'неизвестный или неполный флаг.',
-        'флаги: --part <id>, --keep, --compare.',
+        `флаги: --part <id>, --stage <${Object.keys(STAGES).join('|')}>, --keep, --compare.`,
       );
     }
+  }
+  if (args.part !== null && args.stage !== null) {
+    throw refuse(
+      'SHOTS003',
+      '--part --stage',
+      'узел и стадия вместе не снимаются.',
+      'оставьте один флаг.',
+    );
+  }
+  if (!args.compare && args.stage === 'form') {
+    throw refuse(
+      'SHOTS003',
+      '--stage form',
+      'у стадии формы один узел.',
+      'снимите его: --part body.shell; листы стадии: --compare --stage form.',
+    );
   }
   if (args.compare && args.keep) {
     throw refuse(
@@ -93,7 +114,7 @@ export function parseArgs(argv, env) {
  * @returns {string[]}
  */
 export function samplePhotos(root) {
-  const text = readFileSync(join(root, SAMPLES_DATA), 'utf8');
+  const text = SAMPLES_DATA.map((file) => readFileSync(join(root, file), 'utf8')).join('\n');
   const names = Array.from(text.matchAll(/\bfile: '([\w.-]+)'/gu), (match) => match[1] ?? '');
   return [...new Set(names)].filter((name) => name !== '');
 }
@@ -139,12 +160,14 @@ export function collectSamples(root, samplesRoot) {
 }
 
 /**
- * The directory of the sheets: shots/compare/form-<short hash>; a tree with changes gets -dirty
- * and may be rebuilt, the sheets of a clean commit are not overwritten (plan, section 7.6).
+ * The directory of the sheets of a stage: shots/compare/<stage>-<short hash>; a tree with changes
+ * gets -dirty and may be rebuilt, the sheets of a clean commit are not overwritten (plan,
+ * section 7.6).
  * @param {string} root
+ * @param {keyof typeof STAGES} stage
  * @returns {{ commit: string, out: string }}
  */
-function sheetsDir(root) {
+function sheetsDir(root, stage) {
   const hash = tryGit(['rev-parse', '--short', 'HEAD'], root)?.trim() ?? '';
   if (hash === '') {
     throw refuse(
@@ -157,13 +180,13 @@ function sheetsDir(root) {
   }
   const dirty = (tryGit(['status', '--porcelain', '--untracked-files=no'], root) ?? '') !== '';
   const commit = dirty ? `${hash}-dirty` : hash;
-  const out = `shots/compare/form-${commit}`;
-  if (!dirty && isFile(join(root, out, 'side-right.png'))) {
+  const out = `shots/compare/${stage}-${commit}`;
+  if (!dirty && isFile(join(root, out, `${STAGES[stage]}.png`))) {
     throw refuse(
       'SHOTS004',
       out,
       'листы этого коммита уже собраны и не перезаписываются.',
-      'удалите каталог, если листы нужно собрать заново.',
+      'удалите каталог, если листы нужно собрать заново; листы одной стадии: --compare --stage <имя>.',
       'npm run shots -- --compare',
     );
   }
@@ -190,8 +213,11 @@ function runCapture(root, capture) {
   }
 }
 
-/** @param {string} root */
-function compare(root) {
+/**
+ * @param {string} root
+ * @param {string | null} only the one stage to build, or null for every stage
+ */
+function compare(root, only) {
   if ((process.env.ZIU_SANDBOX ?? '') !== '') {
     throw refuse(
       'SHOTS005',
@@ -201,15 +227,21 @@ function compare(root) {
       'npm run shots -- --compare',
     );
   }
-  const { commit, out } = sheetsDir(root);
+  const stages = /** @type {(keyof typeof STAGES)[]} */ (
+    Object.keys(STAGES).filter((stage) => only === null || stage === only)
+  );
+  const dirs = stages.map((stage) => ({ stage, ...sheetsDir(root, stage) }));
   const samplesRoot = process.env.ZIU_SAMPLES_ROOT ?? root;
   const samples = collectSamples(root, samplesRoot);
   try {
-    runCapture(root, ['--compare', '--commit', commit, '--out', out, '--samples', SAMPLES_DIR]);
+    for (const { stage, commit, out } of dirs) {
+      const where = ['--commit', commit, '--out', out, '--samples', SAMPLES_DIR];
+      runCapture(root, ['--compare', '--stage', stage, ...where]);
+      process.stdout.write(`shots: листы в ${out}/\n`);
+    }
   } finally {
     rmSync(samples.dir, { recursive: true, force: true });
   }
-  process.stdout.write(`shots: листы в ${out}/\n`);
   for (const name of samples.missing) process.stdout.write(`shots: образец не найден: ${name}\n`);
 }
 
@@ -218,11 +250,13 @@ function main() {
   const args = parseArgs(process.argv.slice(2), process.env);
   const root = repoRoot();
   if (args.compare) {
-    compare(root);
+    compare(root, args.stage);
     return [];
   }
   const out = args.keep ? 'docs/acceptance' : 'shots';
-  runCapture(root, ['--out', out, ...(args.part === null ? [] : ['--part', args.part])]);
+  const which =
+    args.stage !== null ? ['--stage', args.stage] : args.part !== null ? ['--part', args.part] : [];
+  runCapture(root, ['--out', out, ...which]);
   process.stdout.write(`shots: снимки в ${out}/\n`);
   return [];
 }
