@@ -61,11 +61,18 @@ const FINISHES: Readonly<Record<MaterialId, Finish>> = {
   chrome: { color: 0xe8ebee, roughness: 0.1, metalness: 1, reflection: 1.3 },
   mirror: { color: 0xf2f4f6, roughness: 0.02, metalness: 1, reflection: 1.4 },
   rubber: { color: 0x141516, roughness: 0.85, metalness: 0 },
-  glass: { color: 0x9db3ad, roughness: 0.04, metalness: 0, opacity: 0.3, reflection: 1.6 },
+  glass: {
+    color: 0x9db3ad,
+    roughness: 0.04,
+    metalness: 0,
+    clearcoat: 1,
+    opacity: 0.34,
+    reflection: 1.8,
+  },
   plywood: { color: 0xa07850, roughness: 0.8, metalness: 0 },
   plastic: { color: 0xeeeae0, roughness: 0.6, metalness: 0 },
   fabric: { color: 0x5a4a40, roughness: 0.95, metalness: 0 },
-  lamp: { color: 0xe9eef0, roughness: 0.12, metalness: 0.55, clearcoat: 1, reflection: 1.4 },
+  lamp: { color: 0xc4ccd0, roughness: 0.16, metalness: 0.6, clearcoat: 1, reflection: 1.4 },
 };
 
 export interface MaterialOptions {
@@ -111,12 +118,12 @@ export function makeMaterial(id: MaterialId, look: Look, options: MaterialOption
 }
 
 /**
- * The inside of a shell that has no interior yet: what is seen through a window or a gap is dark,
- * as on a photograph taken from the street.
+ * The inside of a shell that has no interior yet: what is seen through a window or a gap is a
+ * dim grey, as a saloon in daylight is on a photograph taken from the street.
  */
 export function makeDarkInside(clippingPlanes: readonly Plane[] = []): Material {
   return new MeshBasicMaterial({
-    color: new Color(0x0d0f11),
+    color: new Color(0x2e3438),
     side: BackSide,
     clippingPlanes: [...clippingPlanes],
   });

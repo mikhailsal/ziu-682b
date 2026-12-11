@@ -168,6 +168,9 @@ function addMoulding(layout: FrontLayout, meshes: PartMeshes): void {
   sweep(meshes.mesh('moulding', 'paint'), profile, frames);
 }
 
+/** Half the width of the wing at its widest place, in widths of the drawn streak. */
+const WING_SWELL = 0.8;
+
 /** The emblem on the axis: a disc and a slanted streak across it, flat on the wall. */
 function addEmblem(layout: FrontLayout, meshes: PartMeshes): void {
   const mesh = meshes.mesh('emblem', 'chrome');
@@ -184,17 +187,17 @@ function addEmblem(layout: FrontLayout, meshes: PartMeshes): void {
     disc.near,
     disc.far,
   );
+  // the streak is a wing: pointed at both ends, widest where it passes the disc
   const [z0, y0, z1, y1] = emblem.bar;
   const length = Math.hypot(z1 - z0, y1 - y0);
-  const across: Pt = [
-    (-(y1 - y0) / length) * (emblem.barWidthMm / 2),
-    ((z1 - z0) / length) * (emblem.barWidthMm / 2),
-  ];
+  const half = emblem.barWidthMm * WING_SWELL;
+  const across: Pt = [(-(y1 - y0) / length) * half, ((z1 - z0) / length) * half];
+  const widest: Pt = [(z0 + z1) / 2, (y0 + y1) / 2];
   const bar: Pt[] = [
-    [z0 - across[0], y0 - across[1]],
-    [z1 - across[0], y1 - across[1]],
-    [z1 + across[0], y1 + across[1]],
-    [z0 + across[0], y0 + across[1]],
+    [z0, y0],
+    [widest[0] - across[0], widest[1] - across[1]],
+    [z1, y1],
+    [widest[0] + across[0], widest[1] + across[1]],
   ];
   const streak = plate(emblem.thickMm + 3);
   slab(mesh, bar, [], streak.near, streak.far);

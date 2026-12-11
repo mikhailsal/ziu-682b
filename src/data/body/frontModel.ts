@@ -121,13 +121,18 @@ export const frontEnd = {
     /** The drawing has no mirrors; the book gives the width over them, the rest is photographs. */
     fidelity: photo,
     headMm: [160, 240],
-    headCornerMm: 28,
+    /** The head is a well rounded rectangle; its back is light on № 175, № 4186 and № 425. */
+    headCornerMm: 42,
     headThickMm: 28,
     centreY: 2120,
-    /** The clamp on the corner post: height and half-width of the place on the wall below the belt. */
-    clampY: 2200,
+    /**
+     * The clamp on the corner post: height and half-width of the place on the wall below the
+     * belt. The tube leaves the middle of the back of the head, runs down `dropMm` and turns to
+     * the post (№ 4186 and № 425 close; on № 175 the clamp stands higher).
+     */
+    clampY: 2050,
     clampZ: 1240,
     tubeMm: 14,
-    dropMm: 80,
+    dropMm: 70,
   },
 } as const;

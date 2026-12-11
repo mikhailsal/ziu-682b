@@ -16,6 +16,8 @@ export const MIRRORS_ID = 'body.mirrors';
 const { mirror } = frontEnd;
 /** The clamp stands this far off the post, and the tube ends in the back of the head. */
 const CLAMP_REACH_MM = 45;
+/** How far in front of the back of the head the tube runs before it turns into it. */
+const STAND_OFF_MM = 30;
 const RIM_MM = 9;
 
 function head(inset: number, pieces: number): Pt[] {
@@ -45,7 +47,7 @@ export const buildMirrors: PartBuilder = (quality): BuiltPart => {
       (x: number) =>
       ([u, v]: Pt): Vec3 => [x, mirror.centreY + v, centreZ + u];
     const back = faceX + mirror.headThickMm;
-    slab(meshes.mesh('case', 'rubber'), head(0, density.corner), [], place(faceX), place(back));
+    slab(meshes.mesh('case', 'paint'), head(0, density.corner), [], place(faceX), place(back));
     slab(
       meshes.mesh('glass', 'mirror'),
       head(RIM_MM, density.corner),
@@ -53,11 +55,14 @@ export const buildMirrors: PartBuilder = (quality): BuiltPart => {
       place(faceX - 2),
       place(faceX),
     );
-    const elbow = add(post, out, CLAMP_REACH_MM);
+    // from the post out, under the middle of the head, up and into its back
+    const low = mirror.centreY - mirror.dropMm;
+    const stand = back + STAND_OFF_MM;
     const path: Vec3[] = [
       add(post, out, -6),
-      elbow,
-      [elbow[0], mirror.centreY + 12, (elbow[2] + centreZ) / 2],
+      add(post, out, CLAMP_REACH_MM),
+      [stand, low, centreZ],
+      [stand, mirror.centreY - 6, centreZ],
       [back - 4, mirror.centreY, centreZ],
     ];
     const tube = circle(mirror.tubeMm / 2, Math.max(8, density.round / 4));
