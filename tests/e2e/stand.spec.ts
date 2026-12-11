@@ -2,6 +2,7 @@
 // part shows the list, and a comparison sheet without its sample says «образец не найден».
 import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { PART_CODES } from '../../tools/capture-shots.mjs';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -47,6 +48,12 @@ test('an unknown part shows the list of parts', async ({ page }) => {
   await expect(page.getByText('Узла «no.such.part» нет')).toBeVisible();
   const link = page.getByRole('link', { name: 'Оболочка кузова (опорная форма)' });
   await expect(link).toHaveAttribute('href', '?part=body.shell');
+  // `npm run shots` takes its parts from this list: every name in it opens a part
+  const ids = await page.locator(PART_CODES).allTextContents();
+  expect(ids).toContain('body.shell');
+  for (const id of ids) {
+    await expect(page.locator(`a[href="?part=${encodeURIComponent(id)}"]`)).toHaveCount(1);
+  }
 });
 
 // Value: protects=a sample that is absent or does not decode gets «образец не найден» and the sheet

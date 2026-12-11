@@ -17,7 +17,6 @@ import {
   Vector3,
   type Camera,
   type Material,
-  type Texture,
   type WebGLRenderer,
 } from 'three';
 import { partTriangles, section, type BuiltPart, type PartGeometry } from '../../model/index';
@@ -176,8 +175,8 @@ export function buildStandScene(
   let light: (camera: Camera) => void = () => undefined;
   if (options.look === 'final') {
     prepareRenderer(renderer);
-    const environment: Texture = makeEnvironment(renderer);
-    scene.environment = environment;
+    const environment = makeEnvironment(renderer);
+    scene.environment = environment.texture;
     const rig = makeSunRig(bounds);
     scene.add(...rig.objects);
     disposables.push(environment, rig);

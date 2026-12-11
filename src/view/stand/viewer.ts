@@ -54,8 +54,9 @@ function cameraFor(
 
 /**
  * Shows the subject and marks the canvas: data-webgl (ready, unavailable), data-frames, the draw
- * calls of the last frame with every pass and the backdrop in it (data-frame-calls), and the scale
- * of an orthographic preset (data-mm-per-px). body[data-ready] turns true after the first frame.
+ * calls of the colour pass of the last frame with the backdrop, the ground and the lines in it
+ * (data-frame-calls; the shadow map is drawn once and is not in this number), and the scale of an
+ * orthographic preset (data-mm-per-px). body[data-ready] turns true after the first frame.
  */
 export function mountViewer(
   canvas: HTMLCanvasElement,

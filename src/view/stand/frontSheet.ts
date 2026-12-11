@@ -165,8 +165,9 @@ async function fill(root: HTMLElement, options: StandOptions, id: FrontSheetId):
   main.append(header);
   root.append(main);
   const renderer = makeStandRenderer(document.createElement('canvas'));
-  const stand = buildStandScene(subject, { lines: false, look: 'final' }, renderer);
+  let stand: StandScene | undefined;
   try {
+    stand = buildStandScene(subject, { lines: false, look: 'final' }, renderer);
     const content =
       sheet.kind === 'drawing'
         ? drawingContent(
@@ -186,7 +187,7 @@ async function fill(root: HTMLElement, options: StandOptions, id: FrontSheetId):
       numbers.append(element('p', undefined, line));
     main.append(panels, numbers);
   } finally {
-    stand.dispose();
+    stand?.dispose();
     renderer.dispose();
   }
 }

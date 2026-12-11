@@ -30,8 +30,20 @@ const doorSide = (tri: Tri): boolean => tri.points.every((point) => point[2] > 0
 
 /** The floor of a recess is the flat part of it that stands farthest back. */
 function onFloor(tri: Tri, all: readonly Tri[]): boolean {
-  const back = Math.min(...all.flatMap((other) => other.points.map((point) => point[0])));
+  const back = farthestBack(all);
   return doorSide(tri) && tri.points.every((point) => point[0] < back + 0.01);
+}
+
+const backs = new WeakMap<readonly Tri[], number>();
+
+/** The least X of a set of triangles, found once for the set. */
+function farthestBack(all: readonly Tri[]): number {
+  const known = backs.get(all);
+  if (known !== undefined) return known;
+  let back = Infinity;
+  for (const tri of all) for (const point of tri.points) back = Math.min(back, point[0]);
+  backs.set(all, back);
+  return back;
 }
 
 const RULES: Readonly<Record<FrontOutlineId, Rule>> = {

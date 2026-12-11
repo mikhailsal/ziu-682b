@@ -41,7 +41,8 @@ function partList(root: HTMLElement, requested: string | null): void {
     stages.append(item);
   }
   main.append(stages);
-  const list = element('ul');
+  // `npm run shots` reads the parts from this list by its class (tools/capture-shots.mjs)
+  const list = element('ul', 'stand-parts');
   for (const id of Object.keys(partBuilders).sort()) {
     const item = element('li');
     const link = element('a', undefined, titleOf(id));
@@ -61,8 +62,15 @@ function link(text: string, params: Record<string, string>, current: boolean): H
   return anchor;
 }
 
-/** The links of the stand: the view, the level of quality and the look; `subject` is what is shown. */
-function toolbar(options: StandOptions, subject: Record<string, string>): HTMLElement {
+/**
+ * The links of the stand: the view, the level of quality and the look; `subject` is what is shown
+ * and `shownLook` the look it is shown in, named in the address or not.
+ */
+function toolbar(
+  options: StandOptions,
+  subject: Record<string, string>,
+  shownLook: Look,
+): HTMLElement {
   const nav = element('nav', 'stand-toolbar');
   nav.setAttribute('aria-label', 'Ракурс, качество и облик');
   const withoutView = {
@@ -79,7 +87,7 @@ function toolbar(options: StandOptions, subject: Record<string, string>): HTMLEl
     levels.append(link(quality, { ...subject, ...kept, quality }, options.quality === quality));
   const looks = element('p');
   for (const look of LOOKS)
-    looks.append(link(look, { ...subject, ...kept, look }, options.look === look));
+    looks.append(link(look, { ...subject, ...kept, look }, shownLook === look));
   nav.append(row, levels, looks);
   return nav;
 }
@@ -113,7 +121,7 @@ function show(root: HTMLElement, options: StandOptions, shown: Shown): () => voi
   header.append(
     element('h1', undefined, shown.title),
     element('p', 'stand-meta', `${shown.meta} · качество ${options.quality} · облик ${shown.look}`),
-    toolbar(options, shown.address),
+    toolbar(options, shown.address, shown.look),
     counts.length === 1 ? element('p', 'stand-count', countLine(total)) : countTable(counts),
   );
   const canvas = element('canvas', 'stand-canvas');

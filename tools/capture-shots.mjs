@@ -9,6 +9,9 @@ import { basename, join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createStaticServer } from './serve.mjs';
 
+/** Where the list page of the stand names its parts; the stages of the same page are not parts. */
+export const PART_CODES = '.stand-parts code';
+
 /**
  * The sheets of the stages «форма кузова» and «отделка лобовой части», as FORM_SHEET_IDS and
  * FRONT_SHEET_IDS in src/data (a unit test holds them equal).
@@ -88,7 +91,7 @@ async function open(page, url) {
  */
 async function allParts(page, base) {
   await open(page, `${base}stand.html`);
-  return page.locator('.stand-list code').allTextContents();
+  return page.locator(PART_CODES).allTextContents();
 }
 
 /**

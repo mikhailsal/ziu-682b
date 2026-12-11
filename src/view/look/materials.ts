@@ -114,6 +114,8 @@ export function makeMaterial(id: MaterialId, look: Look, options: MaterialOption
     depthWrite: !translucent,
     side: options.doubleSide === true ? DoubleSide : FrontSide,
     clippingPlanes: [...(options.clippingPlanes ?? [])],
+    // what the plan view cuts away casts no shadow on the section
+    clipShadows: true,
   });
 }
 

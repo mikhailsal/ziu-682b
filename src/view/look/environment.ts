@@ -11,7 +11,7 @@ import {
   Scene,
   SphereGeometry,
   Vector3,
-  type Texture,
+  type WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
 
@@ -57,8 +57,11 @@ function sunDisc(): Mesh {
   return disc;
 }
 
-/** The filtered environment map; the caller sets it on the scene and disposes of it. */
-export function makeEnvironment(renderer: WebGLRenderer): Texture {
+/**
+ * The filtered environment map as its render target: the caller sets `texture` on the scene and
+ * disposes of the target, which frees the texture with its framebuffer.
+ */
+export function makeEnvironment(renderer: WebGLRenderer): WebGLRenderTarget {
   const scene = new Scene();
   const parts = [skyDome(), sunDisc()];
   scene.add(...parts);
@@ -69,5 +72,5 @@ export function makeEnvironment(renderer: WebGLRenderer): Texture {
     part.geometry.dispose();
     (part.material as MeshBasicMaterial).dispose();
   }
-  return target.texture;
+  return target;
 }
