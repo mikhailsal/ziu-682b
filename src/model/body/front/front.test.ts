@@ -26,8 +26,10 @@ import {
 import { frontOutlineChecks, frontOutlineDeviation } from '../../checks/front';
 import { ReferenceSurface } from '../../checks/reference';
 import { QUALITY_LEVELS, type BuiltPart, type QualityLevel } from '../../core/builtPart';
+import type { Pt } from '../../core/curve';
+import type { Vec3 } from '../../core/meshBuilder';
 import { partBuilders } from '../../registry';
-import { buildReferenceShell } from '../shell';
+import { buildBodyShell, buildReferenceShell } from '../shell';
 import { FrontSurface } from './surface';
 
 const reference = new ReferenceSurface(buildReferenceShell());
@@ -54,6 +56,50 @@ function nearest(tris: readonly Tri[]): number {
 function span(tris: readonly Tri[], axis: 0 | 1 | 2): [number, number] {
   const values = tris.flatMap((tri) => tri.points.map((point) => point[axis]));
   return [Math.min(...values), Math.max(...values)];
+}
+
+/** The second coordinate of a line at a value of the first, between its two nearest points. */
+function valueAt(points: readonly Pt[], at: number): number {
+  const sorted = [...points].sort((a, b) => a[0] - b[0]);
+  const next = Math.max(
+    1,
+    sorted.findIndex(([first]) => first >= at),
+  );
+  const [[x0, y0], [x1, y1]] = [sorted[next - 1] ?? [0, 0], sorted[next] ?? [0, 0]];
+  return y0 + ((at - x0) * (y1 - y0)) / (x1 - x0);
+}
+
+/** The height of a surface over a point of the plan, by its faces; nothing where none is over it. */
+function heightOver(faces: readonly Tri[], x: number, z: number): number | undefined {
+  let best: number | undefined;
+  for (const { points } of faces) {
+    const [a, b, c] = points;
+    const area = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / area;
+    const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / area;
+    if (!(u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9)) continue;
+    const y = u * a[1] + v * b[1] + (1 - u - v) * c[1];
+    best = best === undefined ? y : Math.max(best, y);
+  }
+  return best;
+}
+
+/** Points along the three edges of every face, twenty to an edge. */
+function alongEdges(faces: readonly Tri[]): Vec3[] {
+  const shares = Array.from({ length: 21 }, (_, k) => k / 20);
+  return faces.flatMap(({ points: [a, b, c] }) =>
+    [
+      [a, b],
+      [b, c],
+      [c, a],
+    ].flatMap(([from = a, to = a]) =>
+      shares.map((t): Vec3 => [
+        from[0] + t * (to[0] - from[0]),
+        from[1] + t * (to[1] - from[1]),
+        from[2] + t * (to[2] - from[2]),
+      ]),
+    ),
+  );
 }
 
 /** The same part moved along the body: what a check must notice. */
@@ -115,6 +161,13 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
       const glass = sectionCurve(tris('body.windscreen'), 'glass', { axis: 'y', at }, 'z', 'x');
       expect(bend(glass, from, to), String(at)).toBeGreaterThan(paneBendMm - 2.5);
       expect(bend(glass, from, to), String(at)).toBeLessThan(paneBendMm + 1);
+      // bowed out of the body, not into it: well inside the pane of the door side its middle
+      // stands in front of the chord
+      const pane = glass.filter(([z]) => z > 0);
+      const across = pane.map(([z]) => z);
+      const [low, high] = [Math.min(...across) + 20, Math.max(...across) - 20];
+      const chord = (valueAt(pane, low) + valueAt(pane, high)) / 2;
+      expect(valueAt(pane, (low + high) / 2) - chord, String(at)).toBeGreaterThan(paneBendMm - 4);
     }
   });
 
@@ -124,6 +177,7 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
     const limit = SMOOTHNESS_LIMIT_DEG[quality];
     expect(worstAngle(mask, 'skin-upper')).toBeLessThanOrEqual(limit);
     expect(worstAngle(mask, 'skin-lower')).toBeLessThanOrEqual(limit);
+    expect(worstAngle(mask, 'skin-sill')).toBeLessThanOrEqual(limit);
     expect(worstAngle(glass, 'glass')).toBeLessThanOrEqual(limit);
   });
 
@@ -147,6 +201,10 @@ describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, у
     const rims = on(tris('body.marker-lamps'), 'rim').filter((tri) =>
       tri.points.every((point) => point[2] > 0),
     );
+    // the same lamps stand on the other side
+    const bothSides = on(tris('body.marker-lamps'), 'rim');
+    expect(bothSides).toHaveLength(2 * rims.length);
+    expect(span(bothSides, 2)[0]).toBeCloseTo(-span(bothSides, 2)[1], 3);
     const between = ([from, to]: readonly [number, number]): Tri[] =>
       rims.filter((tri) => tri.points.every((point) => point[1] > from - 8 && point[1] < to + 8));
     for (const box of [side, marker]) {
@@ -185,6 +243,25 @@ describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, у
     const [x0, x1] = span(hooks, 0);
     expect(x1 - x0).toBeCloseTo(tow.thickMm, 3);
     expect((x0 + x1) / 2).toBeCloseTo(tow.centre[0], 3);
+  });
+});
+
+describe.each(QUALITY_LEVELS)('стык с оболочкой, уровень качества %s', (quality) => {
+  it('короб маршрутного указателя за кромкой крыши лежит под крышей оболочки своего уровня', () => {
+    const box = on(partTriangles(build('body.route-indicators', quality)), 'housing');
+    const back = span(box, 0)[0];
+    const roof = on(partTriangles(buildBodyShell(quality)), 'roof', 'front').filter((tri) =>
+      tri.points.some((point) => point[0] > back - 200),
+    );
+    // the box ends 25 mm behind the place where the roof begins; its top is what could show
+    const hidden = alongEdges(box).filter(
+      ([x, y]) => x <= back + 25 && y > frontEnd.route.housingShoulderMm,
+    );
+    expect(hidden.length).toBeGreaterThan(100);
+    // the roof is over every such point: a point with no roof over it would say nothing
+    const over = hidden.map(([x, y, z]) => y - (heightOver(roof, x, z) ?? NaN));
+    expect(over.filter(Number.isNaN)).toHaveLength(0);
+    expect(Math.max(...over)).toBeLessThan(-1);
   });
 });
 

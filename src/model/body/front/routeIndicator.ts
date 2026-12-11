@@ -2,7 +2,7 @@
 // with the outer details): a wide box over the panes whose top runs on from the arch of the roof,
 // with a dark frame, a flat glass and a blank board behind it.
 import { frontEnd } from '../../../data/index';
-import type { BuiltPart, PartBuilder } from '../../core/builtPart';
+import type { BuiltPart, PartBuilder, QualityLevel } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';
 import { openingOutline, roundedOpening } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
@@ -23,6 +23,14 @@ const { route } = frontEnd;
 const UNDER_ROOF_MM = 3;
 /** The box ends this far behind the place where the roof begins above its ends. */
 const BEHIND_EDGE_MM = 25;
+/**
+ * The roof of the shell is made of flat faces, and a face lies under the arch: by 1 mm at `high`,
+ * 2.4 mm at `medium` and 7 mm at `mobile`, which is more than `UNDER_ROOF_MM`. So the top of the
+ * box goes down towards its hidden end by this much, and stays under the roof of its level there.
+ */
+const REAR_SINK_MM: Readonly<Record<QualityLevel, number>> = { high: 0, medium: 3, mobile: 8 };
+/** The sink is full this far above the shoulder of the box; the sides below it stay upright. */
+const SINK_OVER_MM = 30;
 /** How deep the frame, the glass and the board sit behind the face of the box. */
 const POCKET_MM = 12;
 const TOP_STEP_MM = 60;
@@ -78,7 +86,12 @@ export const buildRouteIndicators: PartBuilder = (quality): BuiltPart => {
   const back = Math.min(roofBegins(0), roofBegins(route.housingHalfMm)) - BEHIND_EDGE_MM;
   const housing = meshes.mesh('housing', 'paint');
   slab(housing, outline, [frame], at(face), at(face - POCKET_MM));
-  slab(housing, outline, [], at(face - POCKET_MM), at(back));
+  const sink = REAR_SINK_MM[quality];
+  const rear = ([z, y]: Pt): Vec3 => {
+    const share = Math.min(1, Math.max(0, (y - route.housingShoulderMm) / SINK_OVER_MM));
+    return [back, y - sink * share, z];
+  };
+  slab(housing, outline, [], at(face - POCKET_MM), rear);
   slab(meshes.mesh('frame', 'rubber'), frame, [window], at(face + 2), at(face - POCKET_MM));
   slab(meshes.mesh('glass', 'glass'), window, [], at(face - 3), at(face - 7));
   slab(meshes.mesh('board', 'plastic'), window, [], at(face - 9), at(face - POCKET_MM));

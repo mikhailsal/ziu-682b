@@ -134,7 +134,8 @@ export const frontEnd = {
    * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
    * of the drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
    * and the place of the repeater along the body are estimates; the colour of the lenses is not
-   * known (open question front-lamp-lenses).
+   * known (open question front-lamp-lenses). The half-widths of a lamp are those of the wall where
+   * it stands, as the front view shows them: they are not narrowed with the body.
    */
   lamps: {
     fidelity: photo,
