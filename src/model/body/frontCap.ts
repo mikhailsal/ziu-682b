@@ -103,28 +103,27 @@ function between(a: Pt, b: Pt, fraction: number): Pt {
 const topPane: Section = (width) => glazing(width, wallScale(shape.brow[0]));
 
 /**
- * Wrap the whole seat around the corner. Match the post in position and
- * tangent. Ramp the curvature in over a short interval so the inner end
- * of the pressing leaves no crease in the roof roll.
+ * The panel above the panes stays close to the sides of the flat sign on
+ * both oblique views. Past each jamb it bends away towards the lamp, then
+ * rounds into the post. Each change of curvature preserves the tangent.
  */
 function makeHeader(): (glass: Pt) => Pt {
-  const { angle: turn } = postArc(topPane);
-  const join = tangent;
-  const target = topPane(join);
-  const [from, to] = shape.browShoulderMm;
-  // The mean of parabolas starting between 'from' and 'to'.
-  const shoulder = (z: number) =>
-    (Math.max(0, z - from) ** 3 - Math.max(0, z - to) ** 3) / (3 * (to - from));
-  const rise = 2 * join - from - to;
-  const run = shoulder(join) / rise;
-  const r = shape.browScaleMm;
-  const bow = (z: number) => Math.hypot(z, r) - r;
-  const slope = join / Math.hypot(join, r);
-  const scale = (target - Math.tan(turn) * run) / (bow(join) - slope * run);
-  const bend = (Math.tan(turn) - scale * slope) / rise;
-  return ([depth, width]) => {
-    if (width >= join) return [depth, width];
-    return [scale * bow(width) + bend * shoulder(width), width];
+  const [from, to] = shape.browTurnMm;
+  const outer = shape.browShoulderMm;
+  const bow = shape.browBowMm / from ** 2;
+  const { angle } = postArc(topPane);
+  // After the first turn the additional slope is constant. Solve for that
+  // slope and the final curvature from the depth and tangent at the post.
+  const depth = topPane(tangent) - bow * tangent ** 2;
+  const slope = Math.tan(angle) - 2 * bow * tangent;
+  const run = (tangent - outer) / 2;
+  const lean = (depth - slope * run) / (tangent - (from + to) / 2 - run);
+  const bend = (slope - lean) / (2 * (tangent - outer));
+  const after = (z: number, start: number) => Math.max(0, z - start) ** 2;
+  return ([x, z]) => {
+    if (z >= tangent) return [x, z];
+    const turn = (after(z, from) - after(z, to)) / (2 * (to - from));
+    return [bow * z ** 2 + lean * turn + bend * after(z, outer), z];
   };
 }
 

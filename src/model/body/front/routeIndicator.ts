@@ -18,10 +18,6 @@ const { route } = frontEnd;
 const face = route.faceXMm;
 const shoulder = route.housingShoulderMm;
 const crown = shoulder + route.housingTopCornerMm;
-const shell: Box = {
-  z: [-route.housingHalfMm, route.housingHalfMm],
-  y: [route.housingBottomMm, crown],
-};
 // The chord of a roof panel falls below the smooth arch. Leave clearance at the hidden end.
 const clearance: Record<QualityLevel, number> = { high: 3, medium: 6, mobile: 11 };
 
@@ -38,49 +34,64 @@ const at =
   (x: number) =>
   ([z, y]: Pt): Vec3 => [x, y, z];
 
-/** At the corners the top is lifted progressively off the flat outline to follow the roof arch. */
+/** Parallel contours keep the land around the rubber flat all the way
+ * round the corners. At the top the pressing follows the arch of the roof. */
+function outside(quality: QualityLevel, x: number, inset: number, drop: number): Vec3[] {
+  const half = route.housingHalfMm - inset;
+  const shell: Box = {
+    z: [-half, half],
+    y: [route.housingBottomMm + inset, crown - inset],
+  };
+  const low = route.housingCornerMm - inset;
+  const high = route.housingTopCornerMm - inset;
+  return perimeter(shell, low, high, quality).map(([z, y]) => {
+    const rise = Math.max(0, (y - shoulder) / high);
+    return [x, y + rise * (roofHeight(z) - drop - crown), z];
+  });
+}
+
+/** The straight sides turn through a circular quadrant, the underside
+ * through an ellipse. Carry its extra reach around the bottom arcs with
+ * zero slope at both ends so the pressing has no diagonal fold. */
+function rolledEdge(quality: QualityLevel, angle: number): Vec3[] {
+  const r = route.lipRadiusMm;
+  const [depth, height] = route.lowerRollMm;
+  const [topDepth, topHeight] = route.upperRollMm;
+  const inset = 1 - Math.cos(angle);
+  const reach = 1 - Math.sin(angle);
+  const centre = route.housingBottomMm + route.housingCornerMm;
+  const low = route.housingCornerMm - r * inset;
+  return outside(quality, face - r * reach, r * inset, 3).map(([x, y, z]) => {
+    const down = Math.max(0, (centre - y) / low);
+    const top = roofHeight(z) - 3 - r * inset;
+    const up = Math.max(0, (y - shoulder) / (top - shoulder));
+    const sweep = (depth - r) * down ** 2 + (topDepth - r) * up ** 2;
+    const lift = (height - r) * down - (topHeight - r) * up;
+    return [x - sweep * reach, y + lift * inset, z];
+  });
+}
+
 function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
   const surface = new FrontSurface();
   const end = surface.crown(surface.runAt(route.housingHalfMm), 1)[0] - 38;
-  const border = perimeter(shell, route.housingCornerMm, route.housingTopCornerMm, quality);
-  // Bring both faces of the lower return back to the pressing. A constant
-  // depth leaves a shelf visible through the windscreen on the oblique views.
   const join = ([x, y, z]: Vec3): Vec3 => {
     const share = Math.max(0, Math.min(1, (shoulder - y) / (shoulder - route.window.y[0])));
     if (share === 0) return [x, y, z];
     const back = surface.wall(...surface.fromFrontView(z, y))[0] - route.lowerLapMm;
     return [x + share * (back - x), y, z];
   };
-  const band = (x: number, inset: number, drop: number): Vec3[] =>
-    border.map(([z, y]) => {
-      const rise = Math.max(0, (y - shoulder) / (crown - shoulder));
-      const bottom = Math.max(0, 1 - (y - route.housingBottomMm) / route.housingCornerMm);
-      const side = Math.max(0, 1 - (route.housingHalfMm - Math.abs(z)) / route.housingTopCornerMm);
-      const height = y + rise * (roofHeight(z) - crown - drop) + inset * bottom;
-      // The lip rolls back below the flat glass. Its rear edge already lies inside the cap.
-      const [middle, outer] = route.lowerReturnMm;
-      const roll = middle + (outer - middle) * (z / route.housingHalfMm) ** 2;
-      const returnMm = x === end ? 0 : bottom * roll;
-      return [x - returnMm, height, z - Math.sign(z) * side * inset];
-    });
-  // The lower and side edges have a small radius. Above the sign the sheet turns over a
-  // broader radius to form the visor. A return behind the board closes the inner wall.
+  const steps = quality === 'mobile' ? 2 : 6;
   const bands = [
-    band(end, 0, clearance[quality]).map(join),
-    band(face - 28, 0, 3),
-    band(face - 14, 0, 3),
-    band(face - 7, 0.5, 4),
-    band(face - 3, 2, 5),
-    band(face - 0.6, 5, 7),
-    band(face, 8, 11),
+    outside(quality, end, 0, clearance[quality]).map(join),
+    outside(quality, face - route.lowerRollMm[0] - 3, 0, 3),
+    ...Array.from({ length: steps + 1 }, (_, i) =>
+      rolledEdge(quality, (i * Math.PI) / (2 * steps)),
+    ),
     frame.map(at(face)),
     frame.map(at(face - 28)),
     frame.map(at(end)).map(join),
   ];
-  closedRim(
-    meshes.mesh('housing', 'paint'),
-    quality === 'mobile' ? bands.filter((_, i) => [0, 2, 4, 6, 7, 9].includes(i)) : bands,
-  );
+  closedRim(meshes.mesh('housing', 'paint'), bands);
 }
 
 function glazing(meshes: PartMeshes, frame: Pt[], quality: QualityLevel): void {

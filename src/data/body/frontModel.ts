@@ -84,26 +84,30 @@ export const frontEnd = {
   },
   route: {
     fidelity: drawing,
-    /** The rolled lower edge and lower corners are refined from 837876 and 99890. */
+    /** The lip and its junction with the header are estimated from 511640 and 1236372. */
     lipFidelity: photo,
     housingHalfMm: 634,
     housingBottomMm: 2502,
-    housingCornerMm: 34,
+    housingCornerMm: 36,
     /**
      * The sides stand straight up to the shoulder; from there a wide corner, this far across,
      * runs into the line of the roof.
      */
-    housingShoulderMm: 2736,
-    housingTopCornerMm: 80,
+    housingShoulderMm: 2750,
+    housingTopCornerMm: 68,
     /** The face of the box along the body, side view. */
     faceXMm: 8315,
-    /** Rearward sweep of the rolled lip under the sign. */
-    lowerReturnMm: [12, 25],
+    /** Radius of the exposed edge around the flat front of the pressing. */
+    lipRadiusMm: 7,
+    /** The lower roll is shallower than it is deep (837876, 441163, 511640). */
+    lowerRollMm: [28, 16],
+    /** The lip rolls over into the arched top above the flat sign. */
+    upperRollMm: [12, 10],
     /** Overlap at the joint with the curved header, estimated from 511640. */
     lowerLapMm: 7,
-    frame: { z: [-618, 618], y: [2526, 2797] } satisfies Box,
+    frame: { z: [-618, 618], y: [2523, 2793] } satisfies Box,
     frameCornerMm: 28,
-    window: { z: [-600, 600], y: [2544, 2779] } satisfies Box,
+    window: { z: [-600, 600], y: [2541, 2775] } satisfies Box,
     windowCornerMm: 16,
   },
   bumper: {

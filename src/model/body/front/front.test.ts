@@ -390,6 +390,26 @@ describe.each(QUALITY_LEVELS)('стык с оболочкой, уровень к
     }
   });
 
+  it('боковины короба МУ входят в обшивку без сильного расширения кверху', () => {
+    const box = on(partTriangles(build('body.route-indicators', quality)), 'housing');
+    const cap = new FrontSurface();
+    const { housingHalfMm, faceXMm, lipRadiusMm } = frontEnd.route;
+    for (const z of [-housingHalfMm, housingHalfMm]) {
+      const side = box.filter((t) => t.points.every((p) => Math.abs(p[2] - z) < 0.01));
+      const depths = [2540, 2600, 2650, 2700, 2745].map((y) => {
+        const wall = cap.wall(...cap.fromFrontView(z, y))[0];
+        const bounds = extent(side, 'y', 'x', y);
+        if (!bounds) throw new Error('Missing side at ' + String(y));
+        expect(bounds[0]).toBeLessThan(wall);
+        expect(bounds[1]).toBeCloseTo(faceXMm - lipRadiusMm, 1);
+        return faceXMm - wall;
+      });
+      expect(Math.min(...depths)).toBeGreaterThan(50);
+      expect(Math.max(...depths)).toBeLessThan(70);
+      expect(Math.max(...depths) - Math.min(...depths)).toBeLessThan(10);
+    }
+  });
+
   it('короб маршрутного указателя за кромкой крыши лежит под крышей оболочки своего уровня', () => {
     const box = on(partTriangles(build('body.route-indicators', quality)), 'housing');
     const back = span(box, 0)[0];

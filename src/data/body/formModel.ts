@@ -135,9 +135,12 @@ export const shellForm = {
     paneBlendMm: [2466, 2604],
     pillarHalfMm: 19,
     returnFromMm: 1222,
-    // The pressing under the lamp is tangent to the post (1461072, 651969, 511640).
-    browShoulderMm: [975, 1075],
-    browScaleMm: 250,
+    // The shallow central bow turns away just outside the destination box.
+    // The width of its exposed side is clearest in 511640, 1236372 and 2078334.
+    browBowMm: 6,
+    browTurnMm: [620, 730],
+    // The tighter turn under the lamp ends tangent to the post (1461072 and 651969).
+    browShoulderMm: 1070,
     // The outer sheet starts turning at the corner of the glazing, below
     // the destination box. The centre only changes section above the panes.
     outerBrowStartMm: 2280,

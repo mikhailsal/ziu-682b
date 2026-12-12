@@ -1,7 +1,14 @@
 // The distant corner is a silhouette, not the projection of a fixed point on the
 // vehicle. Measure its intersection with the same image rows on both sides of the bus.
 import { expect, it } from 'vitest';
-import { extent, partBuilders, partTriangles, type Tri, type Vec3 } from '../../../model/index';
+import {
+  extent,
+  partBuilders,
+  partTriangles,
+  section,
+  type Tri,
+  type Vec3,
+} from '../../../model/index';
 import { compare, plateCamera, project, rms } from './camera';
 import { PLATES, type Plate } from './plates';
 
@@ -273,6 +280,84 @@ function span(faces: readonly Tri[], axis: 'x' | 'y', at: number) {
   if (!bounds) throw new Error('No intersection at ' + axis + '=' + String(at));
   return bounds;
 }
+
+// The shade boundary at the back of the straight jamb is softer than the
+// rubber. Read its horizontal position separately from the four frame marks.
+it('places the junction of the destination box and header on both oblique views', () => {
+  const traces: readonly (readonly [string, 1 | -1, readonly Reading[]])[] = [
+    [
+      '511640',
+      1,
+      [
+        [18.5, 868.7],
+        [35.5, 869.6],
+        [52.5, 870.6],
+        [61.5, 868.8],
+      ],
+    ],
+    [
+      '1236372',
+      -1,
+      [
+        [362.5, 507.5],
+        [376.5, 506.7],
+        [390.5, 506.4],
+      ],
+    ],
+    [
+      '631787',
+      1,
+      [
+        [266.5, 762.5],
+        [279.5, 763],
+        [291.5, 763.5],
+      ],
+    ],
+    [
+      'tp164339',
+      -1,
+      [
+        [147.5, 261],
+        [167.5, 260],
+        [176.5, 259],
+      ],
+    ],
+    [
+      '2078334',
+      1,
+      [
+        [269.5, 677.7],
+        [285.5, 678.5],
+        [305.5, 679.5],
+        [315.5, 679.5],
+      ],
+    ],
+    [
+      '640494',
+      1,
+      [
+        [170.5, 486.5],
+        [181.5, 487.5],
+        [199.5, 487.5],
+      ],
+    ],
+  ];
+  const errors: number[] = [];
+  for (const [id, side, readings] of traces) {
+    // The end of the pressing lies under the skin. Its visible edge is
+    // the intersection of the side plane with the outermost sheet.
+    const cut = section(upper, 'z', side * 634)
+      .filter(([a, b]) => Math.max(a[1], b[1]) >= 2538 && Math.min(a[1], b[1]) <= 2750)
+      .map(([a, b]): Tri => ({ surface: 'skin-upper', points: [a, b, b] }));
+    const seam = projected(scan(id), cut);
+    for (const [row, x] of readings) {
+      const error = span(seam, 'y', row)[1] - x;
+      expect(Math.abs(error), id + ' row ' + String(row)).toBeLessThan(3);
+      errors.push(error);
+    }
+  }
+  expect(Math.hypot(...errors) / Math.sqrt(errors.length)).toBeLessThan(1.5);
+});
 
 it('leaves the thin strip of metal above the windscreen visible from above', () => {
   const box = surface('body.route-indicators', 'housing', 'frame');
