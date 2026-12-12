@@ -4,7 +4,13 @@
 // of one digitization is held against the polyline of the other.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { drawingViews, formCurves, shellForm, viewAxisToMm } from '../../src/data/index';
+import {
+  drawingViews,
+  withPhotoSkirt,
+  formCurves,
+  shellForm,
+  viewAxisToMm,
+} from '../../src/data/index';
 import type { FormCurveId, FormPoint } from '../../src/data/index';
 import { buildBodyShell, partTriangles, pointsToOutline } from '../../src/model/index';
 
@@ -222,7 +228,7 @@ describe('second digitization against the first', () => {
 // not built from: all of the second digitization except the points that lie on details.
 describe('the shell against the second digitization', () => {
   it.each(['high', 'medium', 'mobile'] as const)(
-    'the shell at the %s level lies within the tolerance of the second digitization',
+    'the shell at the %s level matches the second digitization with the skirt measured on 1503104',
     (quality) => {
       const tris = partTriangles(buildBodyShell(quality));
       for (const curve of formCurves) {
@@ -236,7 +242,14 @@ describe('the shell against the second digitization', () => {
           curve.view === 'plan' ? [h, -v] : [-h, v],
         );
         const both = curve.view === 'side-right' ? mine : [...mine, ...mirrored];
-        const deviation = pointsToOutline(tris, curve.view, both);
+        const measured = both.map((p) => withPhotoSkirt(curve.view, p));
+        if (quality === 'high' && (curve.view === 'front' || curve.view === 'plan')) {
+          const raw = pointsToOutline(tris, curve.view, both);
+          console.log(
+            `shell against unadjusted second ${curve.id}: max ${fmt(raw.maxMm)} mean ${fmt(raw.meanMm)}`,
+          );
+        }
+        const deviation = pointsToOutline(tris, curve.view, measured);
         if (quality === 'high')
           console.log(
             `shell against second ${curve.id}: max ${fmt(deviation.maxMm)} mean ${fmt(deviation.meanMm)} ` +

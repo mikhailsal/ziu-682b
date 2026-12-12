@@ -351,3 +351,32 @@ it('registers the distant side of № 4107 as well as the landmarks on the front
   expect(rms(marks.filter((m) => !m.check))).toBeLessThan(2.1);
   expect(rms(marks.filter((m) => m.check))).toBeLessThan(2.6);
 });
+
+// The door jamb and the far edge under the missing bumper are independent of the
+// window and indicator landmarks used to solve this camera. Use the visible skin,
+// excluding the projecting end of the lower rubbing strip and the exposed steel.
+it('turns both sides of the skirt inward under the lower moulding on № 117', () => {
+  const plate = scan('1503104');
+  expect(plate.bumperRemoved).toBe(true);
+  const panel = projected(plate, skin);
+  const edge = (row: number, side: 0 | 1) => span(panel, 'y', row + 0.5)[side];
+  for (const [row, x] of [
+    [585, 354.5],
+    [642, 358.5],
+    [680, 363.5],
+    [712, 367.5],
+  ] as const) {
+    expect(Math.abs(edge(row, 0) - x)).toBeLessThan(4);
+  }
+  for (const [row, x] of [
+    [598, 927.5],
+    [614, 926.5],
+    [637, 924.5],
+    [663, 922.5],
+    [680, 920.5],
+  ] as const) {
+    expect(Math.abs(edge(row, 1) - x)).toBeLessThan(4);
+  }
+  expect(edge(712, 0) - edge(642, 0)).toBeGreaterThan(7);
+  expect(edge(598, 1) - edge(680, 1)).toBeGreaterThan(7);
+});

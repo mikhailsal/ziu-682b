@@ -1,7 +1,7 @@
 // The mask of the front end (catalogue part body.front-mask): the skin of the front cap from seam
 // to seam with the openings of the two panes and of the two headlamps, the stamped recesses of the
 // headlamps, the belt moulding and the emblem. The skin lies on the revised cap.
-import { frontEnd, shellForm } from '../../../data/index';
+import { frontEnd, param, shellForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
 import { gridLines, gridTriangles, triangulate } from '../../core/holedGrid';
@@ -10,6 +10,7 @@ import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { addSheet } from '../../core/sheet';
 import { add, circle, facing } from '../../core/sweep';
+import { skirtHeight, wallScale } from '../shellForm';
 import { faceted, FrontLayout, LEVELS, ring, SPLIT } from './layout';
 
 import { addTrim } from './trim';
@@ -46,6 +47,7 @@ export function skinGrid(layout: FrontLayout) {
     ...layout.capLevels(),
     shellForm.lean.front.fromHeightMm,
     mask.paintSplitMm,
+    shellForm.wall.skirtShoulderMm,
     shellForm.wall.beltHeightMm,
     SPLIT,
     ...layout.edgeLevels(),
@@ -113,6 +115,44 @@ function addSkin(layout: FrontLayout, meshes: PartMeshes): void {
       rim: meshes.mesh('skin-rim', 'steel'),
     },
   );
+}
+
+/** The panels under the turn repeaters. On the right this runs to the first door.
+ * The unfinished left side continues behind the corresponding front panel.
+ * Both follow the skirt bend and the moving joint with the pressed front. */
+function addSidePanels(layout: FrontLayout, meshes: PartMeshes): void {
+  const door = param('door.front-end-x').value;
+  const { surface } = layout;
+  const { halfWidthMm, skirtShoulderMm } = shellForm.wall;
+  const bottom = surface.bottom(surface.halfSpan);
+  const shoulder = [bottom, LEVELS.bottom, skirtShoulderMm, mask.paintSplitMm];
+  const levels = layout.capLevels().filter((y) => y > LEVELS.bottom && y < mask.paintSplitMm);
+  const tris = gridTriangles({ uLines: [0, 1], vLines: [...shoulder, ...levels], holes: [] });
+  const outer = meshes.mesh('skin-lower', 'paint-dark');
+  for (const side of SIDES) {
+    const face =
+      (offset: number) =>
+      ([u, v]: Pt): Vec3 => {
+        const x = u === 0 ? door : surface.wall(surface.halfSpan, v)[0];
+        const y = v === bottom ? skirtHeight(x) : v;
+        return [x, y, side * (halfWidthMm * wallScale(y) + offset)];
+      };
+    // The sheet laps over the side of the uncut reference body.
+    const overlap = 0.75 * mask.sheetMm;
+    addSheet(
+      tris,
+      {
+        outer: face(overlap),
+        inner: face(overlap - mask.sheetMm),
+        outwardIsCcw: side === 1,
+      },
+      {
+        outer: () => outer,
+        inner: meshes.mesh('skin-inner', 'steel'),
+        rim: meshes.mesh('skin-rim', 'steel'),
+      },
+    );
+  }
 }
 
 const SHIFT_BACK: Vec3 = [-1, 0, 0];
@@ -198,6 +238,7 @@ export const buildFrontMask: PartBuilder = (quality): BuiltPart => {
   const layout = new FrontLayout(quality);
   const meshes = new PartMeshes();
   addSkin(layout, meshes);
+  addSidePanels(layout, meshes);
   for (const side of SIDES) addRecess(layout, side, meshes);
   addTrim(layout, meshes);
   return { id: FRONT_MASK_ID, layer: 'skin', fixed: meshes.build() };

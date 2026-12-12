@@ -270,6 +270,22 @@ export interface ViewOutline {
   readonly mirror: boolean;
 }
 
+/**
+ * The drawing continues the belt width straight to the bottom. On 1503104, between
+ * rows 630 and 725 the outer edge turns in by about 11 pixels after allowing for
+ * roll (about 0.25 px/mm). Use this independent estimate on both digitizations.
+ * Only the transverse coordinate below the lower moulding changes. Published
+ * drawing coordinates and the unadjusted comparison sheets stay intact.
+ */
+export function withPhotoSkirt(view: DrawingViewId, point: FormPoint): FormPoint {
+  const [u, v] = point;
+  const height = view === 'plan' ? formCurve('plan-contour').section?.heightMm : v;
+  if (height === undefined || height >= 750 || view === 'side-right') return point;
+  const inset = (45 * (750 - height)) / (750 - 350);
+  if (view === 'plan') return [u, v * (1 - inset / 1250)];
+  return [u - Math.sign(u) * inset, v];
+}
+
 export const viewOutlines: readonly ViewOutline[] = [
   {
     view: 'side-right',

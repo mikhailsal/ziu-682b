@@ -72,17 +72,28 @@ export const shellForm = {
   /**
    * The roof in cross-section, the same along the whole body:
    * y(z) = apex − z² / (2·mainRadius) − shoulderDrop·(|z| / gutterHalfWidth)^shoulderPower.
-   * The fit leaves 0,9 mm of root-mean-square error on the 17 points of the roof, 1,7 mm at most.
+   * The gutter follows the top of the window pillars. The arch is fitted to the drawing.
    */
   roof: {
     apexHeightMm: 2857,
     mainRadiusMm: 6700,
     shoulderDropMm: 71.3,
     shoulderPower: 12,
-    gutterHalfWidthMm: 1200,
+    gutterHalfWidthMm: 1191,
   },
-  /** The side: vertical up to the belt, then a straight lean inwards up to the gutter. */
-  wall: { halfWidthMm: 1250, beltHeightMm: 1514 },
+  /**
+   * The only full-width band is between the lower moulding and the sill. On 1503104
+   * the two sides draw in below the moulding. The missing bumper exposes both returns.
+   * The change above the sill is shallower (1503104, 2078334, tp650917).
+   */
+  wall: {
+    fidelity: 'photo' satisfies Fidelity,
+    halfWidthMm: 1250,
+    beltHeightMm: 1476,
+    skirtShoulderMm: 760,
+    skirtDatumMm: 350,
+    skirtInsetMm: 42,
+  },
   /** Fits of the plan corners: 0,6 and 0,7 mm of root-mean-square error, 1,7 mm at most. */
   rear: {
     xMm: -3402,

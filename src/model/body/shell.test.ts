@@ -13,6 +13,7 @@ import {
 import {
   bend,
   drawnOutline,
+  extent,
   maxFaceAngle,
   openEdges,
   outlineDeviation,
@@ -110,11 +111,35 @@ describe.each(QUALITY_LEVELS)('оболочка кузова, уровень к�
     expect(openEdges(tris)).toBe(0);
   });
 
-  it.each(DRAWING_VIEW_IDS)('тест очертаний: вид %s сходится с кривыми чертежа', (view) => {
-    const deviation = outlineDeviation(tris, view);
-    expect(deviation.curveToModel.maxMm).toBeLessThanOrEqual(tolerance);
-    expect(deviation.modelToCurve === undefined).toBe(!drawnOutline(view).closed);
-    expect(deviation.modelToCurve?.maxMm ?? 0).toBeLessThanOrEqual(tolerance);
+  it.each(DRAWING_VIEW_IDS)(
+    'тест очертаний: вид %s сходится с чертежом и обмером юбки по фото',
+    (view) => {
+      const deviation = outlineDeviation(tris, view, 'photo-skirt');
+      expect(deviation.curveToModel.maxMm).toBeLessThanOrEqual(tolerance);
+      expect(deviation.modelToCurve === undefined).toBe(!drawnOutline(view).closed);
+      expect(deviation.modelToCurve?.maxMm ?? 0).toBeLessThanOrEqual(tolerance);
+    },
+  );
+
+  it('показывает оба наклона бортов и сохраняет полную ширину между молдингами', () => {
+    // Read the actual triangles along each side. The thresholds do
+    // not use the profile constants or the transformed drawing points.
+    for (const side of ['side-left', 'side-right']) {
+      const panel = tris.filter((t) => t.surface === side);
+      for (const [y, half] of [
+        [385, 1212],
+        [600, 1234],
+        [760, 1250],
+        [1410, 1250],
+        [1476, 1250],
+        [2466, 1201],
+        [2560, 1197],
+      ] as const) {
+        const span = extent(panel, 'y', 'z', y);
+        if (!span) throw new Error(side);
+        for (const z of span) expect(Math.abs(Math.abs(z) - half)).toBeLessThan(1.5);
+      }
+    }
   });
 
   it('тест гладкости: внутри названной поверхности нет изломов', () => {

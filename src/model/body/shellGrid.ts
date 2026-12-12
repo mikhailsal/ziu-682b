@@ -49,11 +49,13 @@ const SAMPLING: Readonly<Record<ShellDensity, Sampling>> = {
   reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, bandMm: 40, flareRows: 16, edgeFaces: 24 },
 };
 
-/** Heights where the front cap changes its plan contour, plus the side belt. */
-const KNOTS = [...new Set([...CAP_HEIGHTS, shellForm.wall.beltHeightMm])].sort((a, b) => a - b);
+/** Heights where the front cap changes its plan contour, plus both bends of the side. */
+const KNOTS = [
+  ...new Set([...CAP_HEIGHTS, shellForm.wall.skirtShoulderMm, shellForm.wall.beltHeightMm]),
+].sort((a, b) => a - b);
 /** The level of the top of the wall: a level is the number of a band plus a share of its height. */
 export const WALL_TOP = KNOTS.length + 1;
-const FLARE_BANDS = [shellForm.frontCap.tighten[0], shellForm.frontCap.glazingTransition[0]].map(
+const FLARE_BANDS = [shellForm.frontCap.tighten[0], shellForm.wall.skirtShoulderMm].map(
   (height) => KNOTS.indexOf(height) + 1,
 );
 
@@ -124,7 +126,8 @@ function flatStations(edge: Station, across: readonly number[], rounding: Roundi
 function roofShares(sampling: Sampling, maxTurn: number): number[] {
   const half = shellForm.roof.gutterHalfWidthMm;
   const dense: Pt[] = [];
-  for (let z = 0; z <= half; z += 4) dense.push([z, roofHeight(z)]);
+  for (let z = 0; z < half; z += 4) dense.push([z, roofHeight(z)]);
+  dense.push([half, roofHeight(half)]);
   return resample(dense, maxTurn, sampling.acrossMm).map(([z]) => z / half);
 }
 
@@ -155,6 +158,7 @@ function wallLevels(sampling: Sampling): number[] {
     const rows = Math.max(
       Math.ceil(height / sampling.bandMm),
       nth(bounds, band) === shellForm.frontCap.brow[0] ? sampling.flareRows : 1,
+      nth(bounds, band) === shellForm.frontCap.glazingTransition[0] ? 3 : 1,
       FLARE_BANDS.includes(band) ? sampling.flareRows : 1,
     );
     for (let i = 0; i < rows; i += 1) levels.push(band + i / rows);

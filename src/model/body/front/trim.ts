@@ -1,6 +1,6 @@
 // The rolled rail and the enamel badge. Coordinates of the lettering are mm on the face
 // of the badge, rightwards and upwards from the centre (2078334, 1897121 and 1408715).
-import { frontEnd, shellForm } from '../../../data/index';
+import { frontEnd, param, shellForm } from '../../../data/index';
 import type { Pt } from '../../core/curve';
 import type { Vec3 } from '../../core/meshBuilder';
 import type { PartMeshes } from '../../core/partMeshes';
@@ -223,8 +223,45 @@ function addGrip(layout: FrontLayout, meshes: PartMeshes): void {
   sweep(grip, circle(tubeMm / 2, layout.density.corner * 2), framesAlong(path, [0, 0, 1]));
 }
 
+/** Each short strip ends on the side, just behind the vertical joint at the nose. */
+function addSkirtRail(layout: FrontLayout, meshes: PartMeshes): void {
+  const { heightMm, proudMm, endGapMm } = frontEnd.skirtMoulding;
+  const { halfWidthMm, skirtShoulderMm: y } = shellForm.wall;
+  const half = heightMm / 2;
+  const first = param('door.front-end-x').value + endGapMm;
+  const last = layout.surface.wall(layout.surface.halfSpan, y)[0] - endGapMm;
+  const profile: Pt[] = [
+    [-4, -half],
+    [proudMm - 5, -half],
+    [proudMm, 4 - half],
+    [proudMm, half - 4],
+    [proudMm - 5, half],
+    [-4, half],
+  ];
+  for (const side of [-1, 1]) {
+    const frame = (x: number): Frame => ({
+      origin: [x, y, side * halfWidthMm],
+      right: [0, 0, side],
+      up: [0, 1, 0],
+    });
+    sweep(meshes.mesh('skirt-rail', 'steel'), profile, [frame(first), frame(last)]);
+    if (layout.quality === 'mobile') continue;
+    sweep(
+      meshes.mesh('skirt-insert', 'rubber'),
+      [
+        [proudMm - 1, -10],
+        [proudMm + 1, -8],
+        [proudMm + 1, 8],
+        [proudMm - 1, 10],
+      ],
+      [frame(first + 5), frame(last - 5)],
+    );
+  }
+}
+
 export function addTrim(layout: FrontLayout, meshes: PartMeshes): void {
   addRail(layout, meshes);
+  addSkirtRail(layout, meshes);
   addBadge(layout, meshes);
   addGrip(layout, meshes);
 }

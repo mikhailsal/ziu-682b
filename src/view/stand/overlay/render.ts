@@ -37,10 +37,12 @@ function warp(grid: PlaneGeometry, plate: Plate, k: number): void {
 
 export function modelLayer(canvas: HTMLCanvasElement) {
   const renderer = makeStandRenderer(canvas);
-  const stand = buildStandScene(
-    stageSubject('front', 'high'),
-    { look: 'final', lines: false },
-    renderer,
+  const subject = stageSubject('front', 'high');
+  const stand = buildStandScene(subject, { look: 'final', lines: false }, renderer);
+  const bumper = subject.parts.find((part) => part.id === 'body.bumper-front');
+  const bumperMeshes = stand.scene.children.filter(
+    (item) =>
+      item instanceof Mesh && bumper?.fixed.some((piece) => piece.geometry === item.geometry),
   );
   for (const item of stand.scene.children) {
     if (item instanceof Mesh && item.material instanceof ShadowMaterial) item.visible = false;
@@ -60,9 +62,12 @@ export function modelLayer(canvas: HTMLCanvasElement) {
   plane.frustumCulled = false;
   screen.add(plane);
   let previous: Plate | undefined;
+  let bumperVisible = true;
   return {
-    render(plate: Plate, k: number) {
-      if (previous !== plate) {
+    render(plate: Plate, k: number, showBumper: boolean) {
+      if (previous !== plate || showBumper !== bumperVisible) {
+        bumperVisible = showBumper;
+        for (const mesh of bumperMeshes) mesh.visible = bumperVisible;
         const { width, height } = plate;
         const scale = Math.min(2.5, 2000 / Math.max(width, height));
         renderer.setSize(Math.round(width * scale), Math.round(height * scale), false);

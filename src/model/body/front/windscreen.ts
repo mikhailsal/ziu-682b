@@ -1,6 +1,6 @@
 // Each bent pane and its continuous rubber section are formed on the same transverse tooling as
 // the front posts. The visible line is inside the rubber, the hidden edge is captured in its slot.
-import { frontEnd, shellForm } from '../../../data/index';
+import { frontEnd } from '../../../data/index';
 import type { PartBuilder } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';
 import { gridTriangles } from '../../core/holedGrid';
@@ -24,12 +24,12 @@ type Side = 1 | -1;
 /** Use evenly spaced generators of the curved glass, independent of the divisions of the metalwork. */
 function sheet(layout: FrontLayout, side: Side, inset: number) {
   const edge = paneOpening(layout, side, inset);
-  const columns = layout.quality === 'mobile' ? 7 : layout.density.corner * 3;
+  const columns = layout.quality === 'mobile' ? 10 : layout.density.corner * 3;
   const uLines = Array.from(
     { length: columns + 1 },
     (_, i) => edge.u0 + ((edge.u1 - edge.u0) * i) / columns,
   );
-  const vLines = [edge.v0, shellForm.wall.beltHeightMm, (edge.v0 + edge.v1) / 2, edge.v1];
+  const vLines = [edge.v0, (edge.v0 + edge.v1) / 2, edge.v1];
   return gridTriangles({ uLines, vLines, within: edge, holes: [] });
 }
 

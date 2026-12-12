@@ -56,14 +56,16 @@ function placeScan(target: HTMLCanvasElement, plate: Plate, sample: LoadedSample
 
 function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
   const controls = measurements();
-  const { lens, k, reset, marks, legend, summary } = controls;
+  const { lens, k, reset, marks, bumper, legend, summary } = controls;
   let current: Plate | undefined;
   let activeLens = 0;
+  let showBumper = true;
   function paint(plate: Plate, coefficient: number, first = false): void {
     const rows = compare(plate, coefficient);
     activeLens = coefficient;
     if (first) view.show(plate, rows);
-    model.render(plate, coefficient);
+    bumper.setAttribute('aria-pressed', String(showBumper));
+    model.render(plate, coefficient, showBumper);
     view.mark(rows, !legend.hidden);
     k.value =
       (coefficient * 100).toLocaleString('ru-RU', {
@@ -80,6 +82,10 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
     lens.value = String(plate.pose[9] * 100);
     paint(plate, plate.pose[9], first);
   }
+  bumper.onclick = () => {
+    showBumper = !showBumper;
+    if (current) paint(current, activeLens);
+  };
   lens.oninput = () => {
     if (current) paint(current, lens.valueAsNumber / 100);
   };
@@ -96,6 +102,7 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
     legend,
     load(plate: Plate) {
       current = plate;
+      showBumper = !plate.bumperRemoved;
       restore(plate, true);
     },
   };

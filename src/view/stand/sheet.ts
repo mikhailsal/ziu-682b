@@ -176,6 +176,11 @@ function drawingFigures(
     numbers: [
       ...numberLines(view, numbers).map((line, i) => `${String(i + 1)}. ${line}`),
       `Допуск оцифровки ${String(numbers.toleranceMm)} мм. Чертёж: ${drawingLine}.`,
+      ...(view === 'front' || view === 'plan'
+        ? [
+            'Здесь показано полное отклонение от чертежа. Ниже бокового молдинга кузов сужается по снимку 1503104.',
+          ]
+        : []),
     ],
   };
 }

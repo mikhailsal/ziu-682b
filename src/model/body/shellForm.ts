@@ -1,8 +1,8 @@
 // The shape of the body shell as functions of the data (plan, section 7.1). Millimetres of the
 // project frame: X forward from the rear axle, Y up from the road, Z to the door side.
 //
-// The shell is the body cut out of three shapes: the plan contour drawn up as a wall that leans
-// inwards above the belt, the roof arch that runs the whole length, and the skirt line below.
+// The shell is the body cut out of three shapes: the plan contour swept along the transverse
+// profile of the side, the roof arch that runs the whole length, and the skirt line below.
 // So the front view shows the cross contour, the side view shows the roof line, both ends and
 // the skirt, and a horizontal cut below the belt shows the plan contour.
 import { formCurve, shellForm, type ShellEnd } from '../../data/index';
@@ -28,11 +28,13 @@ const WALL_LEAN =
   (GUTTER_HEIGHT - wall.beltHeightMm) /
   wall.halfWidthMm;
 
-/**
- * Width of the body at a height as a share of its width below the belt. Above the gutter the
- * lean goes on: the caps of the ends rise there up to the roof.
- */
+const SKIRT_LEAN =
+  wall.skirtInsetMm / (wall.skirtShoulderMm - wall.skirtDatumMm) / wall.halfWidthMm;
+
+/** Fraction of the full width at height y. The raised ends of the skirt stop on
+ * the same inclined panel. Above the gutter the caps continue up to the roof. */
 export function wallScale(y: number): number {
+  if (y < wall.skirtShoulderMm) return 1 - SKIRT_LEAN * (wall.skirtShoulderMm - y);
   return y <= wall.beltHeightMm ? 1 : 1 - WALL_LEAN * (y - wall.beltHeightMm);
 }
 

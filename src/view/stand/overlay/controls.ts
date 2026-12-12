@@ -107,6 +107,8 @@ export function measurements() {
   const reset = button('↺', 'Вернуть дисторсию снимка');
   const marks = button('Точки');
   marks.setAttribute('aria-pressed', 'false');
+  const bumper = button('Бампер');
+  bumper.title = 'Показать или скрыть передний бампер с креплениями';
   const legend = element('div', 'match-key');
   legend.append(
     element('span', undefined, '○ Опора'),
@@ -117,6 +119,6 @@ export function measurements() {
   const summary = element('span', 'match-metadata');
   const label = element('label', 'match-row match-lens', 'Дисторсия');
   label.append(lens, k);
-  row.append(label, reset, marks, summary);
-  return { row, lens, k, reset, marks, legend, summary };
+  row.append(label, reset, marks, bumper, summary);
+  return { row, lens, k, reset, marks, bumper, legend, summary };
 }

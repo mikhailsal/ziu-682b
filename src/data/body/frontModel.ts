@@ -1,6 +1,6 @@
 // What the front end is built from (task К.3, part two): the numbers of the parts of the stage
-// «отделка лобовой части», millimetres. A size across the body is a half-width below the
-// belt; above it the body narrows and the openings narrow with it. The class says where a number
+// «отделка лобовой части», millimetres. Across the body the reference is the half-width
+// at the belt. The skirt and the tops of the windows narrow with the body. The class says where a number
 // comes from: the drawing [Ч] (frontFeatures.ts), the book, a photograph or the executor's guess.
 import type { Fidelity } from '../core/quantity';
 
@@ -49,6 +49,8 @@ export const frontEnd = {
     glassMm: 5,
   },
   beltMoulding,
+  // The short rubbing strip over the bend of the skirt (1503104, 2078334, 511640).
+  skirtMoulding: { fidelity: photo, heightMm: 42, proudMm: 16, endGapMm: 12 },
   /** The grip is on the lower half of the post on № 425 and № 4004. Projection estimated. */
   grip: { fidelity: photo, baseY: 1780, heightMm: 192, projectionMm: 55, tubeMm: 16 },
   emblem: {

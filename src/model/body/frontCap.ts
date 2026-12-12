@@ -46,11 +46,11 @@ export function apronSlope(z: number): number {
 /**
  * A shallow bow with a stronger return towards the outer seal. The quadratic and the sixth power
  * both agree with the chord at the ends. Their weights make the pane stand out by exactly the
- * prescribed sag at mid-span. The pillar is round-nosed and tangent to both panes.
+ * prescribed sag at mid-span at the sill. The sections narrow towards the roof. The pillar is round-nosed and tangent to both panes.
  */
 function glazing(z: number, scale: number): number {
   const run = chord * scale;
-  const curve = shape.paneBendMm / (0.5 - (4 * 0.5 ** 2 + 0.5 ** 6) / 5);
+  const curve = (shape.paneBendMm * scale) / (0.5 - (4 * 0.5 ** 2 + 0.5 ** 6) / 5);
   const slope = (run - curve) / span;
   if (z <= pillar) return (slope * z * z) / (2 * pillar);
   const t = (z - pillar) / span;

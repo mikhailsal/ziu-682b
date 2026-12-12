@@ -6,6 +6,7 @@ import {
   drawingViews,
   formCurve,
   viewOutlines,
+  withPhotoSkirt,
   type DrawingViewId,
   type FormCurve,
   type FrameAxis,
@@ -223,14 +224,18 @@ function modelOutline(tris: readonly Tri[], view: DrawingViewId): ModelOutline {
 }
 
 /** The outline of the model in a view of the drawing against the digitized curves of that view. */
-export function outlineDeviation(tris: readonly Tri[], view: DrawingViewId): OutlineDeviation {
+export function outlineDeviation(
+  tris: readonly Tri[],
+  view: DrawingViewId,
+  reference: 'drawing' | 'photo-skirt' = 'drawing',
+): OutlineDeviation {
   const drawn = drawnOutline(view);
+  const points =
+    reference === 'drawing' ? drawn.points : drawn.points.map((p) => withPhotoSkirt(view, p));
   const model = modelOutline(tris, view);
-  const curveToModel = summarize(drawn.points.map((point) => [point, model.distanceTo(point)]));
+  const curveToModel = summarize(points.map((point) => [point, model.distanceTo(point)]));
   const modelToCurve = drawn.closed
-    ? summarize(
-        model.samples.map((point) => [point, distanceToPolyline(point, drawn.points, true)]),
-      )
+    ? summarize(model.samples.map((point) => [point, distanceToPolyline(point, points, true)]))
     : undefined;
   return { modelToCurve, curveToModel };
 }

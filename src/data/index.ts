@@ -12,7 +12,13 @@ export type {
   FrameAxis,
   ViewAxis,
 } from './body/drawingViews';
-export { DIGITIZING_TOLERANCE_MM, formCurve, formCurves, viewOutlines } from './body/formCurves';
+export {
+  DIGITIZING_TOLERANCE_MM,
+  formCurve,
+  formCurves,
+  viewOutlines,
+  withPhotoSkirt,
+} from './body/formCurves';
 export type { FormCurve, FormCurveId, FormPoint, ViewOutline } from './body/formCurves';
 export { frontMarks, frontOutline, frontOutlines } from './body/frontFeatures';
 export type { FrontOutline, FrontOutlineId } from './body/frontFeatures';
