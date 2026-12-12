@@ -2,6 +2,7 @@
 // sheets. It exists on the dev server and in the test build only (vite.config.ts, SERVICE_PAGES).
 import { mountStand } from './view/index';
 import './view/stand/stand.css';
+import './view/stand/overlay/overlay.css';
 
 const root = document.getElementById('stand');
 if (root === null) {

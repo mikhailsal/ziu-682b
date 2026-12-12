@@ -131,13 +131,13 @@ export class FrontSurface {
 
   /**
    * A point of the wall of the cap; the height is held between the skirt and the wall top. At the
-   * height of the sill it is the wall below the sill, or with `above` the wall that begins there.
+   * height of the pane it continues smoothly into the glazing contour.
    */
-  wall(run: number, y: number, above = false): Vec3 {
+  wall(run: number, y: number): Vec3 {
     const { xp, zp, top, bottomY, edge } = this.column(run);
     const height = Math.min(Math.max(y, bottomY), edge.wallTopY);
     const side = run < 0 ? -1 : 1;
-    const [x, z] = height >= edge.wallTopY ? top : capPlan(xp, zp, height, above);
+    const [x, z] = height >= edge.wallTopY ? top : capPlan(xp, zp, height);
     return [x + endLean(x, height), height, side * z * wallScale(height)];
   }
 

@@ -32,3 +32,5 @@ export type {
 export type { Pt } from './core/curve';
 export type { Vec3 } from './core/meshBuilder';
 export { partBuilders } from './registry';
+
+export { frontPhotoMarks } from './checks/frontPhoto';

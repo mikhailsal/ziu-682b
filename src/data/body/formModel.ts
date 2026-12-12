@@ -11,7 +11,6 @@ export const SHELL_SURFACES = {
   'side-right': 'Правая боковина',
   'side-left': 'Левая боковина',
   front: 'Лобовая часть с углами',
-  'front-sill': 'Подоконная полка лобовой части',
   rear: 'Задняя часть с углами',
   bottom: 'Низ: замыкание тела по кромке юбки',
 } as const;
@@ -55,16 +54,6 @@ export const SHELL_CREASES: readonly {
   { id: 'skirt-right', title: 'Нижняя кромка правой боковины', between: ['side-right', 'bottom'] },
   { id: 'skirt-left', title: 'Нижняя кромка левой боковины', between: ['side-left', 'bottom'] },
   { id: 'skirt-front', title: 'Нижняя кромка лобовой части', between: ['front', 'bottom'] },
-  {
-    id: 'sill-outer',
-    title: 'Наружная кромка подоконной полки: над поясным молдингом',
-    between: ['front', 'front-sill'],
-  },
-  {
-    id: 'sill-inner',
-    title: 'Внутренняя кромка подоконной полки: под стёклами',
-    between: ['front-sill', 'front'],
-  },
   { id: 'skirt-rear', title: 'Нижняя кромка задней части', between: ['rear', 'bottom'] },
 ];
 
@@ -124,7 +113,7 @@ export const shellForm = {
     browReturnFromMm: 1217,
     returnDatumMm: 37,
     tighten: [672, 1417],
-    sillMm: 1467,
+    glazingTransition: [800, 1350],
     brow: [2500, 2620],
   },
   /**

@@ -212,3 +212,9 @@ describe('the refusals of the host step', () => {
     expect(existsSync(join(repo.dir, SAMPLES_DIR))).toBe(false);
   });
 });
+
+it('only stages the photographs that have a marked view of the front', async () => {
+  const { overlayFiles } = await import('./lib/overlay.mjs');
+  const { PLATES } = await import('../src/view/stand/overlay/plates');
+  expect(overlayFiles(PROJECT)).toEqual(PLATES.map((p) => p.file));
+});

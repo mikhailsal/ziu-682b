@@ -83,12 +83,9 @@ export function skinFace(layout: FrontLayout, out = 0): (point: Pt) => Vec3 {
 function addSkin(layout: FrontLayout, meshes: PartMeshes): void {
   const upper = meshes.mesh('skin-upper', 'paint');
   const lower = meshes.mesh('skin-lower', 'paint-dark');
-  // the sill under the panes is a ledge: a surface apart, with a crease along each of its edges
-  const sill = meshes.mesh('skin-sill', 'paint');
   const outer = ([a, b, c]: Tri2) => {
     const level = (a[1] + b[1] + c[1]) / 3;
-    if (level < mask.paintSplitMm) return lower;
-    return level > LEVELS.sill && level < LEVELS.shelf ? sill : upper;
+    return level < mask.paintSplitMm ? lower : upper;
   };
   addSheet(
     skinTriangles(layout),

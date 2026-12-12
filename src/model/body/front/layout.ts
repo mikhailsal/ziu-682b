@@ -11,10 +11,8 @@ import { flareShares } from '../frontCap';
 import { FrontSurface, surfaceNormal } from './surface';
 
 /**
- * The second coordinate. It is the height where the openings are, so they keep their shape:
- * from the lower edge of the skin to `SPLIT`, but for the sill. The sill is a level shelf, so
- * above `sill` a strip of `SHELF_MM` stands for the way across the shelf, and the rest up to
- * `sillEnd` for the wall from the shelf to the height where the openings of the panes begin. Below the skin, a strip of 100 stands for the cheek behind the bumper end, down
+ * The second coordinate is height where the openings are. Below the skin, a strip of 100
+ * stands for the cheek behind the bumper end, down
  * to the skirt. Above, 100 stand for the rest of the wall: half of them for
  * the brow, where the corner of the cap opens, half from there to the top of the wall. Another
  * 100 stand for the rounded edge of the roof.
@@ -23,13 +21,9 @@ export const BAND = 100;
 const [SPLIT, BROW_TOP] = shellForm.frontCap.brow;
 export { SPLIT };
 const BOTTOM = frontEnd.mask.bottomMm;
-const SILL = shellForm.frontCap.sillMm;
-const SHELF_MM = 4;
 export const LEVELS = {
   skirt: BOTTOM - BAND,
   bottom: BOTTOM,
-  sill: SILL,
-  shelf: SILL + SHELF_MM,
   /** The seal of a pane begins here. */
   sillEnd: frontEnd.windscreen.seal.y[0],
   split: SPLIT,
@@ -89,20 +83,6 @@ export class FrontLayout {
     if (w > SPLIT) {
       return surface.wall(run, SPLIT + ((w - SPLIT) / (LEVELS.brow - SPLIT)) * (BROW_TOP - SPLIT));
     }
-    if (w >= LEVELS.sillEnd) return surface.wall(run, w);
-    if (w >= LEVELS.shelf) {
-      const share = (w - LEVELS.shelf) / (LEVELS.sillEnd - LEVELS.shelf);
-      return surface.wall(run, SILL + share * (LEVELS.sillEnd - SILL), true);
-    }
-    if (w > SILL) {
-      const [from, to] = [surface.wall(run, SILL), surface.wall(run, SILL, true)];
-      const share = (w - SILL) / SHELF_MM;
-      return [0, 1, 2].map((k) => (from[k] ?? 0) + share * ((to[k] ?? 0) - (from[k] ?? 0))) as [
-        number,
-        number,
-        number,
-      ];
-    }
     if (w >= BOTTOM) return surface.wall(run, w);
     const low = surface.bottom(run);
     return surface.wall(run, low + ((w - LEVELS.skirt) / BAND) * (BOTTOM - low));
@@ -132,14 +112,18 @@ export class FrontLayout {
 
   /**
    * Rows of the wall the skin needs wherever the cap changes its contour: where the corner draws
-   * in, the two edges of the sill and the brow.
+   * in, the transition into the glazing and the brow.
    */
   capLevels(): number[] {
     const { tighten } = shellForm.frontCap;
     const flare = flareShares(this.density.flare).map(
       (part) => tighten[0] + (tighten[1] - tighten[0]) * part,
     );
-    return [...flare, LEVELS.sill, LEVELS.shelf, LEVELS.sillEnd, LEVELS.brow];
+    const [start, end] = shellForm.frontCap.glazingTransition;
+    const glazing = flareShares(this.quality === 'mobile' ? 3 : this.density.flare).map(
+      (part) => start + (end - start) * part,
+    );
+    return [...flare, ...glazing, LEVELS.sillEnd, LEVELS.brow];
   }
 
   /** Rows of the rounded roof edge, from the top of the wall. */

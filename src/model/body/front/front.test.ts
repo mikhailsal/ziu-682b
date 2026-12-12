@@ -125,16 +125,26 @@ it('у каждого узла стадии «отделка лобовой ча
   }
 });
 
-it('у пояса полка расширяется к стойкам, а стекло уходит назад всё круче', () => {
+it('мобильная лобовая часть укладывается в бюджет геометрии', () => {
+  const parts = STAGE_PARTS.map((id) => build(id, 'mobile'));
+  const triangles = parts.reduce((total, part) => total + partTriangles(part).length, 0);
+  expect(triangles).toBeLessThan(12000);
+});
+
+it('обшивка плавно подходит к нижней кромке гнутых стёкол', () => {
   const cap = new FrontSurface();
-  const y = shellForm.frontCap.sillMm;
-  const x = (z: number, above: boolean) => cap.wall(cap.runAt(z), y, above)[0];
-  const shelf = (z: number) => x(z, false) - x(z, true);
-  expect(shelf(0)).toBeCloseTo(0);
-  expect(shelf(600)).toBeGreaterThan(shelf(0) + 10);
-  expect(shelf(1200)).toBeGreaterThan(shelf(600) + 10);
-  expect(shelf(1200)).toBeLessThan(85);
-  const fall = (from: number) => x(from, true) - x(from + 300, true);
+  const [start, end] = shellForm.frontCap.glazingTransition;
+  for (const z of [0, 600, 1000, 1200]) {
+    const run = cap.runAt(z);
+    const x = (y: number) => cap.wall(run, y)[0];
+    // No horizontal step at the old sill height or at either end of the transition.
+    for (const y of [start, 1467, end]) {
+      expect(Math.abs(x(y + 0.01) - x(y - 0.01))).toBeLessThan(0.1);
+      expect(Math.abs(x(y + 1) - 2 * x(y) + x(y - 1))).toBeLessThan(0.05);
+    }
+  }
+  const x = (z: number) => cap.wall(cap.runAt(z), end)[0];
+  const fall = (from: number) => x(from) - x(from + 300);
   expect(fall(900)).toBeGreaterThan(fall(600));
   expect(fall(600)).toBeGreaterThan(fall(300));
   expect(fall(300)).toBeGreaterThan(fall(0));
@@ -153,7 +163,7 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
   });
 
   it('тест опорной поверхности: обшивка маски лежит на поверхности кузова', () => {
-    const skin = on(tris('body.front-mask'), 'skin-upper', 'skin-lower', 'skin-sill');
+    const skin = on(tris('body.front-mask'), 'skin-upper', 'skin-lower');
     expect(farthest(skin)).toBeLessThanOrEqual(REFERENCE_TOLERANCE_MM[quality]);
     const inner = on(tris('body.front-mask'), 'skin-inner');
     expect(farthest(inner)).toBeLessThanOrEqual(
@@ -195,7 +205,6 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
     const limit = SMOOTHNESS_LIMIT_DEG[quality];
     expect(worstAngle(mask, 'skin-upper')).toBeLessThanOrEqual(limit);
     expect(worstAngle(mask, 'skin-lower')).toBeLessThanOrEqual(limit);
-    expect(worstAngle(mask, 'skin-sill')).toBeLessThanOrEqual(limit);
     expect(worstAngle(glass, 'glass')).toBeLessThanOrEqual(limit);
   });
 
@@ -455,7 +464,7 @@ describe('проверки лобовой части замечают наруш
 
   it('обшивка, сдвинутая на 5 мм, уходит с опорной поверхности', () => {
     const shifted = partTriangles(moved(build('body.front-mask', quality), 5));
-    const skin = on(shifted, 'skin-upper', 'skin-lower', 'skin-sill');
+    const skin = on(shifted, 'skin-upper', 'skin-lower');
     expect(farthest(skin)).toBeGreaterThan(REFERENCE_TOLERANCE_MM[quality]);
   });
 

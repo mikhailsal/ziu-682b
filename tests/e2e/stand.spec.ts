@@ -166,3 +166,42 @@ test('a front-end sheet lists its outlines and says the drawing is missing', asy
   await expect(numbers.nth(4)).toContainText('Счёт узлов стадии');
   expect(errors).toEqual([]);
 });
+
+// Value: protects=the stand cannot present a different scan or an empty layer as an alignment;
+// fails_when=a wrong-size sample is accepted, a failed fetch leaves stale pixels, or the WebGL
+// pass never completes; why_new=the camera tests have no DOM and open no image; seam=synthetic
+// image via route; no_claim=alignment accuracy or availability of the local photographs
+test('a missing or mismatched photograph leaves only the calibrated model', async ({ page }) => {
+  const errors = collectErrors(page);
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await page.route('**/shots/overlay/*', async (route) => {
+    if (route.request().url().endsWith('2078334.jpg'))
+      await route.fulfill({ body: pixel, contentType: 'image/png' });
+    else await route.fulfill({ status: 404, body: 'not found' });
+  });
+  await page.goto('/test/stand.html?overlay=2078334');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  await expect(page.getByText(/Снимок отличается/u)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Наложение' })).toBeDisabled();
+  await expect(page.locator('.match-photo')).toBeHidden();
+  const model = page.locator('.match-model');
+  await expect(model).toBeVisible();
+  const hasPixels = await model.evaluate((canvas: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    const ctx = copy.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0, 100, 100);
+    const data = ctx.getImageData(0, 0, 100, 100).data;
+    return (
+      data.some((v, i) => i % 4 === 3 && v > 200) && data.some((v, i) => i % 4 === 3 && v === 0)
+    );
+  });
+  expect(hasPixels).toBe(true);
+  await page.getByRole('button', { name: 'Следующий снимок' }).click();
+  await expect(page.getByText(/Нет снимка/u)).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'Фото', exact: true })).toBeDisabled();
+  expect(errors).toEqual([]);
+});

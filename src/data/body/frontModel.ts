@@ -129,9 +129,10 @@ export const frontEnd = {
   /**
    * The lamps of the front end, added to the stage by the owner's remark of 11 December 2026.
    * Each is a box with rounded corners, as on № 161 (1897121) and № 425 (2078334). The sidelight
-   * with the turn indicator under a headlamp and the marker lamp at a corner of the roof stand
-   * where the front view of the drawing has them; the sidelight is 75 mm high on both
-   * photographs against 55 mm on the drawing. The turn repeater lies on the side between the
+   * with the turn indicator is about 75 mm high on both photographs against 55 mm on
+   * the drawing. Registration against the front windows, sign and headlamps places it about
+   * 30 mm lower, and the roof markers about 15 mm lower and further out (docs/acceptance.md).
+   * The turn repeater lies on the side between the
    * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
    * of the drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
    * and the place of the repeater along the body are estimates; the colour of the lenses is not
@@ -140,8 +141,8 @@ export const frontEnd = {
    */
   lamps: {
     fidelity: photo,
-    side: { z: [673, 877], y: [725, 800], proudMm: 30 },
-    marker: { z: [990, 1160], y: [2540, 2610], proudMm: 30 },
+    side: { z: [673, 877], y: [695, 770], proudMm: 30 },
+    marker: { z: [1005, 1175], y: [2525, 2595], proudMm: 30 },
     /** On the side wall: its ends along the body and its heights. */
     repeater: { x: [7930, 8050], y: [855, 925], proudMm: 30 },
     cornerMm: 18,

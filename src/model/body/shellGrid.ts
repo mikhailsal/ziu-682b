@@ -50,30 +50,21 @@ interface Sampling {
 export type ShellDensity = QualityLevel | 'reference';
 
 const SAMPLING: Readonly<Record<ShellDensity, Sampling>> = {
-  high: { turnDeg: 4.5, lengthMm: 500, acrossMm: 300, bandMm: 600, flareRows: 8, edgeFaces: 20 },
-  medium: { turnDeg: 8, lengthMm: 1000, acrossMm: 450, bandMm: 1200, flareRows: 5, edgeFaces: 12 },
-  mobile: { turnDeg: 12, lengthMm: 2500, acrossMm: 650, bandMm: 3000, flareRows: 2, edgeFaces: 7 },
+  high: { turnDeg: 4.5, lengthMm: 500, acrossMm: 300, bandMm: 600, flareRows: 14, edgeFaces: 20 },
+  medium: { turnDeg: 8, lengthMm: 1000, acrossMm: 450, bandMm: 1200, flareRows: 9, edgeFaces: 12 },
+  mobile: { turnDeg: 12, lengthMm: 2500, acrossMm: 650, bandMm: 3000, flareRows: 5, edgeFaces: 7 },
   // rows of 40 mm: the wall bends where an end begins to lean and where the corner of the front
   // draws in, and the skin of the finished body has vertices in between
   reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, bandMm: 40, flareRows: 1, edgeFaces: 24 },
 };
 
-const SILL_MM = shellForm.frontCap.sillMm;
-/**
- * The heights every wall has a row of vertices on: the belt, where the sides begin to lean, and
- * the heights where the front cap changes its plan contour. The sill is there twice: it is level,
- * so its two edges are two rows at one height, and nowhere but on the front cap do they differ.
- * Between two rows, and from the skirt to the first and from the last to the top, the wall is cut
- * into rows.
- */
-const KNOTS = [...new Set([...CAP_HEIGHTS, shellForm.wall.beltHeightMm]), SILL_MM].sort(
-  (a, b) => a - b,
-);
+/** Heights where the front cap changes its plan contour, plus the side belt. */
+const KNOTS = [...new Set([...CAP_HEIGHTS, shellForm.wall.beltHeightMm])].sort((a, b) => a - b);
 /** The level of the top of the wall: a level is the number of a band plus a share of its height. */
 export const WALL_TOP = KNOTS.length + 1;
-const FLARE_BAND = KNOTS.indexOf(shellForm.frontCap.tighten[0]) + 1;
-/** The band of the wall that is the sill of the front cap: its own surface on that cap. */
-export const SILL_BAND = KNOTS.indexOf(SILL_MM) + 1;
+const FLARE_BANDS = [shellForm.frontCap.tighten[0], shellForm.frontCap.glazingTransition[0]].map(
+  (height) => KNOTS.indexOf(height) + 1,
+);
 
 /** A place on the plan contour of the door side with the wall that stands on it. */
 export interface Station {
@@ -170,8 +161,15 @@ function wallLevels(sampling: Sampling): number[] {
   const levels: number[] = [];
   for (let band = 0; band < WALL_TOP; band += 1) {
     const height = nth(bounds, band + 1) - nth(bounds, band);
-    const rows = Math.max(Math.ceil(height / sampling.bandMm), 1);
-    const flared = band === FLARE_BAND && rows < sampling.flareRows;
+    const transition = shellForm.frontCap.glazingTransition;
+    const withinTransition =
+      nth(bounds, band) >= transition[0] && nth(bounds, band + 1) <= transition[1];
+    const transitionStep = (transition[1] - transition[0]) / sampling.flareRows;
+    const rows = Math.max(
+      Math.ceil(height / sampling.bandMm),
+      withinTransition ? Math.ceil(height / transitionStep) : 1,
+    );
+    const flared = FLARE_BANDS.includes(band) && rows < sampling.flareRows;
     const shares = flared
       ? flareShares(sampling.flareRows).slice(0, -1)
       : Array.from({ length: rows }, (_, k) => k / rows);
@@ -228,8 +226,7 @@ function wallAt([x, z]: Pt, y: number): Vec3 {
 export function wallPoint(at: Station, level: number): Vec3 {
   if (level >= WALL_TOP) return wallAt(at.top, at.wallTopY);
   const y = wallHeight(at, level);
-  // past the sill band the row at the height of the sill is its inner edge
-  return wallAt(capPlan(at.xp, at.zp, y, level > SILL_BAND), y);
+  return wallAt(capPlan(at.xp, at.zp, y), y);
 }
 
 /** Where the roof begins above a station: the end of the rounding on a cap, the top of the wall on a side. */

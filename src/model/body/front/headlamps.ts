@@ -14,7 +14,7 @@ export const HEADLAMPS_ID = 'body.headlamps';
 const { headlamp } = frontEnd;
 const GLASS_RADIUS = headlamp.lensMm / 2;
 const BEZEL_RADIUS = headlamp.bezelMm / 2;
-const GLASS_EDGE_MM = 22;
+export const GLASS_EDGE_MM = 22;
 const GLASS_CROWN_MM = 7;
 
 const BEZEL: readonly Pt[] = [

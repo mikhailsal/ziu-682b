@@ -16,7 +16,7 @@ const chord = Math.tan((shape.veeDeg * Math.PI) / 180) * span;
 const blend = cornerBlendFrom(front);
 const sideDepth = cornerDepth(front, half) + shellForm.cornerBlendMm;
 
-export const CAP_HEIGHTS = [...shape.tighten, shape.sillMm, ...shape.brow] as const;
+export const CAP_HEIGHTS = [...shape.tighten, ...shape.glazingTransition, ...shape.brow] as const;
 
 type Section = (z: number) => number;
 
@@ -48,7 +48,7 @@ function glazing(z: number, scale: number): number {
 /**
  * Continue a section with a circular return tangent to both its front and the side. At the brow
  * the turn starts sooner. Beyond each tangent arc all sections use the same depth coordinate:
- * the two rims of the shelf then meet on the side, without a fold or a slit at its end.
+ * the contours then meet on the side, without a fold or a slit.
  */
 function roundedSection(face: Section, start: number, depth: number, z: number): Pt {
   if (depth <= baseDepth + 1e-8) {
@@ -70,29 +70,30 @@ function between(a: Pt, b: Pt, fraction: number): Pt {
   return [a[0] + fraction * (b[0] - a[0]), a[1] + fraction * (b[1] - a[1])];
 }
 
-function sectionAt(depth: number, z: number, y: number, above: boolean): Pt {
-  if (y < shape.sillMm || (y === shape.sillMm && !above)) {
-    const [low, high] = shape.tighten;
-    const bottom: Pt = [depth + lowerCamber(z), z];
-    if (y <= low) return bottom;
-    const belt = roundedSection(rail, tangent, depth, z);
-    if (y >= high) return belt;
-    const t = (y - low) / (high - low);
-    return between(bottom, belt, t * t * (3 - 2 * t));
-  }
+function sectionAt(depth: number, z: number, y: number): Pt {
+  const [low, high] = shape.tighten;
+  const bottom: Pt = [depth + lowerCamber(z), z];
+  const belt = roundedSection(rail, tangent, depth, z);
+  const t = Math.max(0, Math.min(1, (y - low) / (high - low)));
+  const lower = between(bottom, belt, t * t * (3 - 2 * t));
   const [from, to] = shape.brow;
   const scale = wallScale(Math.min(y, from));
   const pane = (width: number): number => glazing(width, scale);
   const glass = roundedSection(pane, tangent, depth, z);
+  const [start, end] = shape.glazingTransition;
+  if (y < end) {
+    const u = Math.max(0, (y - start) / (end - start));
+    return between(lower, glass, u * u * (3 - 2 * u));
+  }
   if (y <= from) return glass;
   const brow = roundedSection(pane, shape.browReturnFromMm, depth, z);
   return between(glass, brow, Math.min(1, (y - from) / (to - from)));
 }
 
-export function capPlan(xp: number, zp: number, y: number, above = false): Pt {
+export function capPlan(xp: number, zp: number, y: number): Pt {
   const depth = front.xMm - xp;
   if (depth >= seam) return [xp, zp];
-  const [d, z] = sectionAt(depth, zp, y, above);
+  const [d, z] = sectionAt(depth, zp, y);
   return [front.xMm - d, z];
 }
 
@@ -129,7 +130,12 @@ export function capLine(): Pt[] {
 }
 
 /** The heights of the four contours of the cap; the third is the contour of the panes. */
-const CONTOUR_HEIGHTS = [shape.tighten[0], shape.sillMm, shape.brow[0], shape.brow[1]];
+const CONTOUR_HEIGHTS = [
+  shape.tighten[0],
+  shape.glazingTransition[1],
+  shape.brow[0],
+  shape.brow[1],
+];
 const PANES = 2;
 /**
  * A bent pane turns little from edge to edge, so the limit of the turn alone would leave it one

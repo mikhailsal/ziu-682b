@@ -7,6 +7,7 @@ import { LOOKS, type Look } from '../look/materials';
 import { element } from './dom';
 import { mountFrontSheet } from './frontSheet';
 import { parseStandOptions, STAND_STAGES, VIEW_PRESETS, type StandOptions } from './options';
+import { mountOverlay } from './overlay/overlay';
 import { mountSheet } from './sheet';
 import {
   countLine,
@@ -41,6 +42,7 @@ function partList(root: HTMLElement, requested: string | null): void {
     stages.append(item);
   }
   main.append(stages);
+  main.append(link('Наложение на фотографии', { overlay: '2078334' }, false));
   // `npm run shots` reads the parts from this list by its class (tools/capture-shots.mjs)
   const list = element('ul', 'stand-parts');
   for (const id of Object.keys(partBuilders).sort()) {
@@ -90,6 +92,8 @@ function toolbar(
   for (const look of LOOKS)
     looks.append(link(look, { ...subject, ...kept, look }, shownLook === look));
   nav.append(row, levels, looks);
+  if (subject.stage === 'front')
+    nav.append(link('Наложение на фото', { overlay: '2078334' }, false));
   return nav;
 }
 
@@ -149,6 +153,8 @@ function show(root: HTMLElement, options: StandOptions, shown: Shown): () => voi
 
 /** Fills the page from its address; returns a function that frees the WebGL resources. */
 export function mountStand(root: HTMLElement, search: string): () => void {
+  const plate = new URLSearchParams(search).get('overlay');
+  if (plate !== null) return mountOverlay(root, plate);
   const options = parseStandOptions(search);
   if (options.sheet !== null) {
     return isFrontSheet(options.sheet)

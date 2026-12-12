@@ -1,0 +1,88 @@
+// Render the current stage once per photograph. The second pass bends its image plane only.
+// Texture coordinates never sample the photograph: it stays an independent, untouched layer.
+import {
+  HalfFloatType,
+  Mesh,
+  MeshBasicMaterial,
+  NoBlending,
+  OrthographicCamera,
+  PlaneGeometry,
+  Scene,
+  ShadowMaterial,
+  UnsignedByteType,
+  WebGLRenderTarget,
+} from 'three';
+import { stageSubject } from '../stage';
+import { buildStandScene } from '../standScene';
+import { makeStandRenderer } from '../viewer';
+import { plateCamera, radial } from './camera';
+import type { Plate } from './plates';
+
+// At k = -0.06 the margin covers even the most off-centre scan (tested on all four edges).
+export const MARGIN = 1.22;
+export const MAX_K = 0.06;
+
+function warp(grid: PlaneGeometry, plate: Plate, k: number): void {
+  const { width, height } = plate;
+  const uv = grid.getAttribute('uv');
+  const position = grid.getAttribute('position');
+  for (let i = 0; i < uv.count; i += 1) {
+    const x = width * (0.5 + MARGIN * (uv.getX(i) - 0.5));
+    const y = height * (0.5 + MARGIN * (0.5 - uv.getY(i)));
+    const pixel = radial(plate, x, y, k);
+    position.setXYZ(i, (2 * pixel.x) / width - 1, 1 - (2 * pixel.y) / height, 0);
+  }
+  position.needsUpdate = true;
+}
+
+export function modelLayer(canvas: HTMLCanvasElement) {
+  const renderer = makeStandRenderer(canvas);
+  const stand = buildStandScene(
+    stageSubject('front', 'high'),
+    { look: 'final', lines: false },
+    renderer,
+  );
+  for (const item of stand.scene.children) {
+    if (item instanceof Mesh && item.material instanceof ShadowMaterial) item.visible = false;
+  }
+  const type = renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType;
+  const target = new WebGLRenderTarget(1, 1, { type, samples: 2 });
+  const screen = new Scene();
+  const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  lens.position.z = 1;
+  const grid = new PlaneGeometry(2, 2, 128, 128);
+  const material = new MeshBasicMaterial({
+    map: target.texture,
+    transparent: true,
+    blending: NoBlending,
+  });
+  const plane = new Mesh(grid, material);
+  plane.frustumCulled = false;
+  screen.add(plane);
+  let previous: Plate | undefined;
+  return {
+    render(plate: Plate, k: number) {
+      if (previous !== plate) {
+        const { width, height } = plate;
+        const scale = Math.min(2.5, 2000 / Math.max(width, height));
+        renderer.setSize(Math.round(width * scale), Math.round(height * scale), false);
+        target.setSize(Math.round(width * scale * MARGIN), Math.round(height * scale * MARGIN));
+        const camera = plateCamera(plate, MARGIN);
+        renderer.setRenderTarget(target);
+        stand.light(camera);
+        renderer.render(stand.scene, camera);
+        renderer.setRenderTarget(null);
+        previous = plate;
+      }
+      warp(grid, plate, k);
+      renderer.render(screen, lens);
+    },
+    dispose() {
+      stand.dispose();
+      material.dispose();
+      grid.dispose();
+      target.dispose();
+      renderer.dispose();
+    },
+  };
+}

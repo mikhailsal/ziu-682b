@@ -37,9 +37,9 @@ const reference = new ReferenceSurface(buildReferenceShell());
  * drawing is not kept (shellForm.frontCap): there the wall keeps the bow of its middle.
  */
 function frontBend(y: number): number {
-  const { tighten, sillMm, veeDeg, bowMm } = shellForm.frontCap;
+  const { tighten, glazingTransition, veeDeg, bowMm } = shellForm.frontCap;
   if (y <= tighten[0]) return drawnBend.end('front') - tolerance;
-  if (y <= sillMm) return bowMm;
+  if (y <= glazingTransition[1]) return bowMm;
   return SAGITTA_SECTIONS.endChordHalfWidthMm * Math.tan((veeDeg * Math.PI) / 180) - tolerance;
 }
 

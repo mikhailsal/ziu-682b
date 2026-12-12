@@ -12,7 +12,6 @@ import {
   roofEdgePoint,
   roofPoint,
   shellGrid,
-  SILL_BAND,
   wallPoint,
   type ShellDensity,
   type ShellGrid,
@@ -36,10 +35,9 @@ function quad(mesh: MeshBuilder, side: Side, corners: readonly [Vec3, Vec3, Vec3
 }
 
 /** The surface of a cell of the wall; `level` is the lower level of its row. */
-function wallSurface(grid: ShellGrid, cell: number, side: Side, level = 0): ShellSurfaceId {
+function wallSurface(grid: ShellGrid, cell: number, side: Side): ShellSurfaceId {
   if (cell < grid.rearSeam) return 'rear';
-  // the sill under the panes is a ledge with a crease along each edge, so it is a surface apart
-  if (cell >= grid.frontSeam) return Math.floor(level) === SILL_BAND ? 'front-sill' : 'front';
+  if (cell >= grid.frontSeam) return 'front';
   return side === 1 ? 'side-right' : 'side-left';
 }
 
@@ -50,7 +48,7 @@ function addWalls(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
     for (let j = 0; j < grid.levels.length - 1; j += 1) {
       const low = nth(grid.levels, j);
       const high = nth(grid.levels, j + 1);
-      quad(surfaces[wallSurface(grid, i, side, low)], side, [
+      quad(surfaces[wallSurface(grid, i, side)], side, [
         wallPoint(from, low),
         wallPoint(to, low),
         wallPoint(to, high),
@@ -167,8 +165,7 @@ function build(density: ShellDensity, rim?: readonly Vec3[]): BuiltPart {
     addBottom(grid, side, surfaces);
   }
   // When the mask supplies the roof boundary it also replaces the front of the shell.
-  const visible =
-    rim === undefined ? ids : ids.filter((id) => id !== 'front' && id !== 'front-sill');
+  const visible = rim === undefined ? ids : ids.filter((id) => id !== 'front');
   const fixed = visible.map((id): PartGeometry => ({
     geometry: surfaces[id].build(),
     material: 'reference',
