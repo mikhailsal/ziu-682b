@@ -94,6 +94,17 @@ code {
   font-size: var(--font-size-dense);
 }
 
+.stand-stats {
+  max-height: 35vh;
+  overflow: auto;
+  font-size: var(--font-size-dense);
+}
+
+.stand-stats summary {
+  color: var(--color-link);
+  cursor: pointer;
+}
+
 .stand-counts {
   border-collapse: collapse;
   font-family: var(--font-instrument);

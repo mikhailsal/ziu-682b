@@ -10,6 +10,8 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  type BufferGeometry,
+  Float32BufferAttribute,
   type Material,
   type Plane,
 } from 'three';
@@ -25,6 +27,7 @@ const MATTE: Readonly<Record<MaterialId, readonly [number, number, number]>> = {
   'paint-dark': [0x8c2a24, 0.55, 0],
   steel: [0x9aa2aa, 0.45, 0.6],
   aluminium: [0xc0c6cc, 0.4, 0.7],
+  reflector: [0xbabec2, 0.3, 0.75],
   chrome: [0xd5d9dd, 0.3, 0.8],
   mirror: [0xb8c0c8, 0.2, 0.9],
   rubber: [0x202224, 0.9, 0],
@@ -33,6 +36,8 @@ const MATTE: Readonly<Record<MaterialId, readonly [number, number, number]>> = {
   plastic: [0x7a7f85, 0.7, 0],
   fabric: [0x5a4a40, 0.95, 0],
   lamp: [0xf2eee0, 0.3, 0],
+  'lamp-glass': [0xdadddc, 0.22, 0],
+  'lamp-amber': [0xa35022, 0.32, 0],
 };
 
 interface Finish {
@@ -54,25 +59,28 @@ interface Finish {
  */
 const FINISHES: Readonly<Record<MaterialId, Finish>> = {
   reference: { color: 0xbfc3c7, roughness: 0.7, metalness: 0 },
-  paint: { color: 0xe6dcc0, roughness: 0.42, metalness: 0, clearcoat: 0.35 },
-  'paint-dark': { color: 0xa83224, roughness: 0.4, metalness: 0, clearcoat: 0.35 },
+  paint: { color: 0xe4dabc, roughness: 0.35, metalness: 0, clearcoat: 0.35 },
+  'paint-dark': { color: 0xae3e25, roughness: 0.33, metalness: 0, clearcoat: 0.35 },
   steel: { color: 0x8d949b, roughness: 0.5, metalness: 0.85 },
   aluminium: { color: 0xc4c9ce, roughness: 0.32, metalness: 0.95 },
+  reflector: { color: 0xe8e4dc, roughness: 0.27, metalness: 0.66, reflection: 1.15 },
   chrome: { color: 0xe8ebee, roughness: 0.1, metalness: 1, reflection: 1.3 },
   mirror: { color: 0xf2f4f6, roughness: 0.02, metalness: 1, reflection: 1.4 },
   rubber: { color: 0x141516, roughness: 0.85, metalness: 0 },
   glass: {
-    color: 0x9db3ad,
-    roughness: 0.04,
+    color: 0x27333a,
+    roughness: 0.016,
     metalness: 0,
     clearcoat: 1,
-    opacity: 0.34,
-    reflection: 1.8,
+    opacity: 0.32,
+    reflection: 6,
   },
   plywood: { color: 0xa07850, roughness: 0.8, metalness: 0 },
   plastic: { color: 0xeeeae0, roughness: 0.6, metalness: 0 },
   fabric: { color: 0x5a4a40, roughness: 0.95, metalness: 0 },
-  lamp: { color: 0xc4ccd0, roughness: 0.16, metalness: 0.6, clearcoat: 1, reflection: 1.4 },
+  'lamp-glass': { color: 0xe7e6dc, roughness: 0.16, metalness: 0, clearcoat: 0.7, opacity: 0.37 },
+  'lamp-amber': { color: 0xa04b1c, roughness: 0.23, metalness: 0, clearcoat: 0.8 },
+  lamp: { color: 0xb3aba0, roughness: 0.28, metalness: 0.35, clearcoat: 1, reflection: 1.4 },
 };
 
 export interface MaterialOptions {
@@ -107,7 +115,7 @@ export function makeMaterial(id: MaterialId, look: Look, options: MaterialOption
     roughness: finish.roughness,
     metalness: finish.metalness,
     clearcoat: finish.clearcoat ?? 0,
-    clearcoatRoughness: 0.12,
+    clearcoatRoughness: id === 'glass' ? 0.016 : 0.12,
     envMapIntensity: finish.reflection ?? 1,
     transparent: translucent,
     opacity: finish.opacity ?? 1,
@@ -120,12 +128,34 @@ export function makeMaterial(id: MaterialId, look: Look, options: MaterialOption
 }
 
 /**
- * The inside of a shell that has no interior yet: what is seen through a window or a gap is a
- * dim grey, as a saloon in daylight is on a photograph taken from the street.
+ * Until the cabin is fitted the shell is a daylight backdrop. Give the inside of the
+ * side walls a diffuse band of light at window height. It is seen in perspective through
+ * the glass and falls away at the roof and below the sill. The unlit underside stays dark.
  */
-export function makeDarkInside(clippingPlanes: readonly Plane[] = []): Material {
+export function makeDarkInside(
+  geometry: BufferGeometry,
+  surface: string | undefined,
+  clippingPlanes: readonly Plane[] = [],
+): Material {
+  const wall = surface === 'side-right' || surface === 'side-left';
+  if (wall) {
+    const vertices = geometry.getAttribute('position');
+    const colours = new Float32Array(vertices.count * 3);
+    const daylight = new Color(surface === 'side-right' ? 0x839096 : 0x687782);
+    const shade = new Color(0x171a1e);
+    for (let i = 0; i < vertices.count; i += 1) {
+      const y = vertices.getY(i);
+      const strength = Math.max(0, Math.min(1, (y - 1.38) / 0.52, (2.63 - y) / 0.23));
+      shade
+        .clone()
+        .lerp(daylight, strength)
+        .toArray(colours, 3 * i);
+    }
+    geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+  }
   return new MeshBasicMaterial({
-    color: new Color(0x2e3438),
+    color: new Color(wall ? 0xffffff : 0x171a1e),
+    vertexColors: wall,
     side: BackSide,
     clippingPlanes: [...clippingPlanes],
   });

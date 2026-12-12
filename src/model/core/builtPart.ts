@@ -12,6 +12,7 @@ export const MATERIALS = [
   'steel',
   'aluminium',
   'chrome',
+  'reflector',
   'mirror',
   'rubber',
   'glass',
@@ -19,6 +20,8 @@ export const MATERIALS = [
   'plastic',
   'fabric',
   'lamp',
+  'lamp-glass',
+  'lamp-amber',
 ] as const;
 export type MaterialId = (typeof MATERIALS)[number];
 

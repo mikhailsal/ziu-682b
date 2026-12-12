@@ -25,6 +25,8 @@ export const SHEETS = {
     'front-end-right',
     'front-end-left',
     'front-end-details',
+    'front-end-above',
+    'front-end-profile',
   ],
 };
 /** The four angles of a part. */

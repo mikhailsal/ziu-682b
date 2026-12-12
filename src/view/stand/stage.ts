@@ -3,21 +3,15 @@
 import { catalogById, lookManifest } from '../../data/index';
 import {
   BODY_SHELL_ID,
-  buildBodyShell,
+  buildFrontBackdrop,
   partBuilders,
   type BuiltPart,
-  type PartGeometry,
   type QualityLevel,
 } from '../../model/index';
 import { isTranslucent, type Look } from '../look/materials';
 import { geometryBytes } from '../render/memory';
 import type { StandStage } from './options';
 import type { StandSubject } from './standScene';
-
-/** The surfaces of the shell that the parts of a stage stand in for. */
-const REPLACED: Readonly<Record<StandStage, readonly string[]>> = {
-  front: ['front', 'front-sill'],
-};
 
 export const STAGE_TITLES: Readonly<Record<StandStage, string>> = {
   front: 'Отделка лобовой части',
@@ -45,15 +39,9 @@ export function partSubject(id: string, quality: QualityLevel): StandSubject {
 /** The parts the manifest names for a stage, and the shell without what they replace. */
 export function stageSubject(stage: StandStage, quality: QualityLevel): StandSubject {
   const ids = lookManifest.find((item) => item.stage === stage)?.parts ?? [];
-  const shell = buildBodyShell(quality);
-  const kept: PartGeometry[] = [];
-  for (const piece of shell.fixed) {
-    if (REPLACED[stage].includes(piece.surface ?? '')) piece.geometry.dispose();
-    else kept.push(piece);
-  }
   return {
     parts: ids.map((id) => build(id, quality)),
-    backdrop: { ...shell, fixed: kept },
+    backdrop: buildFrontBackdrop(quality),
   };
 }
 

@@ -12,6 +12,7 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
+  MeshStandardMaterial,
   Plane,
   Scene,
   Vector3,
@@ -145,7 +146,7 @@ function addPieces(
     mesh.renderOrder = translucent ? 5 : 0;
     mesh.castShadow = look === 'final' && !translucent;
     mesh.receiveShadow = look === 'final' && !translucent;
-    if (backdrop) add(piece, makeDarkInside(planes));
+    if (backdrop) add(piece, makeDarkInside(piece.geometry, piece.surface, planes));
   }
   return built;
 }
@@ -177,6 +178,12 @@ export function buildStandScene(
     prepareRenderer(renderer);
     const environment = makeEnvironment(renderer);
     scene.environment = environment.texture;
+    // With only scene.environment, Three applies one intensity to every finish.
+    for (const child of scene.children) {
+      if (child instanceof Mesh && child.material instanceof MeshStandardMaterial) {
+        child.material.envMap = environment.texture;
+      }
+    }
     const rig = makeSunRig(bounds);
     scene.add(...rig.objects);
     disposables.push(environment, rig);

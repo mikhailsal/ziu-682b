@@ -78,9 +78,17 @@ export function gridLines(
   const fixed = openings.flatMap((opening) => openingLines(opening, axis));
   const low = Math.min(...base);
   const high = Math.max(...base);
+  // Past the last opening there is no arc to clip or sliver to avoid. In particular, keep
+  // the closely spaced stations that round a body corner beside an outer windscreen seal.
+  const first = Math.min(...fixed);
+  const last = Math.max(...fixed);
   const kept = base.filter(
     (line) =>
-      line === low || line === high || fixed.every((other) => Math.abs(other - line) >= NEAR),
+      line === low ||
+      line === high ||
+      line < first - NEAR / 2 + SAME ||
+      line > last + NEAR / 2 - SAME ||
+      fixed.every((other) => Math.abs(other - line) >= NEAR),
   );
   const all = [...kept, ...fixed.filter((line) => line > low - SAME && line < high + SAME)];
   all.sort((a, b) => a - b);

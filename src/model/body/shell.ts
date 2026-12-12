@@ -6,6 +6,8 @@ import { SHELL_SURFACES, type ShellSurfaceId } from '../../data/index';
 import type { BuiltPart, PartBuilder, PartGeometry } from '../core/builtPart';
 import { nth } from '../core/curve';
 import { MeshBuilder, type Vec3 } from '../core/meshBuilder';
+import { FrontLayout } from './front/layout';
+import { skinGrid } from './front/mask';
 import {
   roofEdgePoint,
   roofPoint,
@@ -101,7 +103,7 @@ function zip(
  * every face lies along the straight lines of the arch. Over a cap the roof is cut by the curved
  * edge of the cap; there the faces fan from the seam line to the inner end of its rounding.
  */
-function addRoof(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
+function addRoof(grid: ShellGrid, side: Side, surfaces: Surfaces, rim?: readonly Vec3[]): void {
   const last = grid.stations.length - 1;
   for (let i = grid.rearSeam; i < grid.frontSeam; i += 1) {
     const from = nth(grid.stations, i);
@@ -121,7 +123,8 @@ function addRoof(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
     grid.across.map((share) => roofPoint(nth(grid.stations, i), share));
   const top = (i: number): Vec3 => roofEdgePoint(nth(grid.stations, i));
   const rearEdge = Array.from({ length: grid.rearSeam + 1 }, (_, m) => top(m));
-  const frontEdge = Array.from({ length: last - grid.frontSeam + 1 }, (_, m) => top(last - m));
+  const frontEdge =
+    rim ?? Array.from({ length: last - grid.frontSeam + 1 }, (_, m) => top(last - m));
   zip(surfaces.roof, side, seamLine(grid.rearSeam), rearEdge, false);
   zip(surfaces.roof, side, seamLine(grid.frontSeam), frontEdge, true);
 }
@@ -153,17 +156,20 @@ function addBottom(grid: ShellGrid, side: Side, surfaces: Surfaces): void {
   for (let i = 0; i <= grid.frontFlat; i += 1) fan(frontHub, last - 1 - i);
 }
 
-function build(density: ShellDensity): BuiltPart {
+function build(density: ShellDensity, rim?: readonly Vec3[]): BuiltPart {
   const grid = shellGrid(density);
   const ids = Object.keys(SHELL_SURFACES) as ShellSurfaceId[];
   const surfaces = Object.fromEntries(ids.map((id) => [id, new MeshBuilder()])) as Surfaces;
   for (const side of [1, -1] as const) {
     addWalls(grid, side, surfaces);
     addCrowns(grid, side, surfaces);
-    addRoof(grid, side, surfaces);
+    addRoof(grid, side, surfaces, rim);
     addBottom(grid, side, surfaces);
   }
-  const fixed = ids.map((id): PartGeometry => ({
+  // When the mask supplies the roof boundary it also replaces the front of the shell.
+  const visible =
+    rim === undefined ? ids : ids.filter((id) => id !== 'front' && id !== 'front-sill');
+  const fixed = visible.map((id): PartGeometry => ({
     geometry: surfaces[id].build(),
     material: 'reference',
     matrix: new Matrix4(),
@@ -174,6 +180,16 @@ function build(density: ShellDensity): BuiltPart {
 
 /** Builds the shell at a level of quality: its named surfaces together close one solid. */
 export const buildBodyShell: PartBuilder = (quality) => build(quality);
+
+/** Join the roof to the very same row of vertices used by the perforated skin. The
+ * uncut shell has a different tessellation because it needs no extra rows for the openings. */
+export const buildFrontBackdrop: PartBuilder = (quality) => {
+  const layout = new FrontLayout(quality);
+  const rim = skinGrid(layout)
+    .runs.filter((s) => s >= 0)
+    .map((s) => layout.surface.crown(s, 1));
+  return build(quality, rim);
+};
 
 /** The shell as the reference surface: the same shape, fine enough to measure distances to. */
 export function buildReferenceShell(): BuiltPart {

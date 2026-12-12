@@ -1,5 +1,5 @@
 // The seven parts of the front end (task К.3, part two): every part of the stage is built at every
-// level of quality as a closed body, the skin lies on the accepted shell, the glass sits at its
+// level of quality as a closed body, the skin lies on the revised shell, the glass sits at its
 // depth behind it and is bent as the data say, and the outlines agree with the lines read from
 // the drawing. The last group shows that each check notices a part that is out of place.
 import { Matrix4 } from 'three';
@@ -29,7 +29,9 @@ import { QUALITY_LEVELS, type BuiltPart, type QualityLevel } from '../../core/bu
 import type { Pt } from '../../core/curve';
 import type { Vec3 } from '../../core/meshBuilder';
 import { partBuilders } from '../../registry';
-import { buildBodyShell, buildReferenceShell } from '../shell';
+import { buildBodyShell, buildFrontBackdrop, buildReferenceShell } from '../shell';
+import { FrontLayout } from './layout';
+import { skinGrid } from './mask';
 import { FrontSurface } from './surface';
 
 const reference = new ReferenceSurface(buildReferenceShell());
@@ -123,6 +125,22 @@ it('у каждого узла стадии «отделка лобовой ча
   }
 });
 
+it('у пояса полка расширяется к стойкам, а стекло уходит назад всё круче', () => {
+  const cap = new FrontSurface();
+  const y = shellForm.frontCap.sillMm;
+  const x = (z: number, above: boolean) => cap.wall(cap.runAt(z), y, above)[0];
+  const shelf = (z: number) => x(z, false) - x(z, true);
+  expect(shelf(0)).toBeCloseTo(0);
+  expect(shelf(600)).toBeGreaterThan(shelf(0) + 10);
+  expect(shelf(1200)).toBeGreaterThan(shelf(600) + 10);
+  expect(shelf(1200)).toBeLessThan(85);
+  const fall = (from: number) => x(from, true) - x(from + 300, true);
+  expect(fall(900)).toBeGreaterThan(fall(600));
+  expect(fall(600)).toBeGreaterThan(fall(300));
+  expect(fall(300)).toBeGreaterThan(fall(0));
+  expect(fall(0)).toBeGreaterThan(0);
+});
+
 describe.each(QUALITY_LEVELS)('лобовая часть, уровень качества %s', (quality) => {
   const built = new Map(STAGE_PARTS.map((id) => [id, build(id, quality)]));
   const tris = (id: string): Tri[] => partTriangles(built.get(id) ?? build(id, quality));
@@ -134,7 +152,7 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
     }
   });
 
-  it('тест опорной поверхности: обшивка маски лежит на принятой оболочке', () => {
+  it('тест опорной поверхности: обшивка маски лежит на поверхности кузова', () => {
     const skin = on(tris('body.front-mask'), 'skin-upper', 'skin-lower', 'skin-sill');
     expect(farthest(skin)).toBeLessThanOrEqual(REFERENCE_TOLERANCE_MM[quality]);
     const inner = on(tris('body.front-mask'), 'skin-inner');
@@ -192,15 +210,64 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
   });
 });
 
+describe.each(QUALITY_LEVELS)('проёмы маски и указателя, уровень качества %s', (quality) => {
+  const tris = (id: string) => partTriangles(build(id, quality));
+  it('ниша открыта под оптикой обеих фар, сталь остаётся за ободком', () => {
+    const {
+      centre: [z, y],
+      socketRadiusMm,
+    } = frontEnd.headlamp;
+    const metal = on(tris('body.front-mask'), 'recess', 'recess-back', 'skin-inner', 'skin-lower');
+    // Intersect the horizontal section through the lamp centre. No part of a segment may
+    // enter the aperture, even when both of its ends are outside on opposite sides.
+    const edges = metal.flatMap(({ points }) => {
+      const cuts: number[] = [];
+      points.forEach(([, ay, az], i) => {
+        const b = points[(i + 1) % 3];
+        if (b === undefined || ay > y === b[1] > y) return;
+        cuts.push(az + ((b[2] - az) * (y - ay)) / (b[1] - ay));
+      });
+      return cuts.length === 2 ? [[Math.min(...cuts), Math.max(...cuts)] as const] : [];
+    });
+    for (const axis of [z, -z]) {
+      const clear = Math.min(...edges.map(([lo, hi]) => Math.max(lo - axis, axis - hi, 0)));
+      expect(clear).toBeGreaterThan(socketRadiusMm - 2);
+      expect(clear).toBeLessThan(socketRadiusMm + 1);
+    }
+  });
+
+  it('буквы таблички целиком в световом проёме перед доской и за стеклом', () => {
+    const route = tris('body.route-indicators');
+    const letters = on(route, 'lettering');
+    expect(letters.length).toBeGreaterThan(0);
+    const [front, back] = [span(on(route, 'glass'), 0)[0], span(on(route, 'board'), 0)[1]];
+    const [base, raised] = span(letters, 0);
+    expect(base).toBeLessThanOrEqual(back);
+    expect(raised).toBeGreaterThan(back);
+    expect(raised).toBeLessThan(front);
+    for (const axis of [1, 2] as const) {
+      const [low, high] = span(on(route, 'glass'), axis);
+      const [start, end] = span(letters, axis);
+      expect(start).toBeGreaterThan(low);
+      expect(end).toBeLessThan(high);
+    }
+    expect(on(tris('body.front-mask'), 'badge-type').length).toBeGreaterThan(100);
+  });
+});
+
 describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, уровень качества %s', (quality) => {
   const built = new Map(STAGE_PARTS.map((id) => [id, build(id, quality)]));
   const tris = (id: string): Tri[] => partTriangles(built.get(id) ?? build(id, quality));
 
-  it('фонари стоят на своих местах: подфарники под фарами, габаритные у углов крыши, повторители на бортах', () => {
+  it.each([1, -1])('размеры фонарей, повторителей и мест крепления на стороне %i', (sign) => {
     const { side, marker, repeater } = frontEnd.lamps;
-    const rims = on(tris('body.marker-lamps'), 'rim').filter((tri) =>
-      tri.points.every((point) => point[2] > 0),
-    );
+    const reflect = ([x, y, z]: Vec3): Vec3 => [x, y, z * sign];
+    const rims = on(tris('body.marker-lamps'), 'rim')
+      .filter((tri) => tri.points.every((point) => point[2] * sign > 0))
+      .map(({ surface, points: [a, b, c] }): Tri => ({
+        surface,
+        points: [reflect(a), reflect(b), reflect(c)],
+      }));
     // the same lamps stand on the other side
     const bothSides = on(tris('body.marker-lamps'), 'rim');
     expect(bothSides).toHaveLength(2 * rims.length);
@@ -231,37 +298,67 @@ describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, у
     expect(nearest(lenses)).toBeGreaterThan(2);
   });
 
-  it('буксирные крюки висят под бампером на своих местах', () => {
+  it('буксирные серьги под бампером имеют поперечное отверстие и уходят к лонжеронам', () => {
     const { tow, bottomMm } = frontEnd.bumper;
-    const hooks = on(tris('body.bumper-front'), 'tow');
+    const bumper = tris('body.bumper-front');
+    const hooks = on(bumper, 'tow');
     const [y0] = span(hooks, 1);
     expect(y0).toBeCloseTo(tow.centre[1] - tow.eyeMm / 2, 0);
     expect(y0).toBeLessThan(bottomMm - tow.eyeMm);
     const [z0, z1] = span(hooks, 2);
-    expect(z1).toBeCloseTo(tow.zMm + tow.eyeMm / 2, 0);
+    expect(z1).toBeCloseTo(tow.zMm + tow.widthMm / 2, 0);
     expect(z0).toBeCloseTo(-z1, 3);
     const [x0, x1] = span(hooks, 0);
-    expect(x1 - x0).toBeCloseTo(tow.thickMm, 3);
-    expect((x0 + x1) / 2).toBeCloseTo(tow.centre[0], 3);
+    expect(x1).toBeCloseTo(tow.centre[0] + tow.eyeMm / 2, 2);
+    const rails = on(bumper, 'rail');
+    expect(x0).toBeGreaterThan(span(rails, 0)[0]);
+    expect(x0).toBeLessThan(span(rails, 0)[1]);
+    expect(span(hooks, 1)[1]).toBeGreaterThan(span(rails, 1)[0]);
+    for (const z of [-tow.zMm, tow.zMm]) {
+      const profile = sectionCurve(bumper, 'tow', { axis: 'z', at: z }, 'x', 'y');
+      const radii = profile.map(([x, y]) => Math.hypot(x - tow.centre[0], y - tow.centre[1]));
+      expect(Math.min(...radii)).toBeGreaterThan(tow.holeMm / 2 - 1);
+      expect(Math.min(...radii)).toBeLessThanOrEqual(tow.holeMm / 2);
+    }
   });
 });
 
 describe.each(QUALITY_LEVELS)('стык с оболочкой, уровень качества %s', (quality) => {
+  it('кромка крыши и верхняя кромка обшивки совпадают в каждой точке сетки', () => {
+    const layout = new FrontLayout(quality);
+    const grid = skinGrid(layout);
+    const vertices = (triangles: Tri[]) =>
+      new Set(triangles.flatMap((t) => t.points.map((p) => p.join(','))));
+    const skin = vertices(on(partTriangles(build('body.front-mask', quality)), 'skin-upper'));
+    const roof = vertices(on(partTriangles(buildFrontBackdrop(quality)), 'roof'));
+    for (const run of grid.runs) {
+      const point = layout.surface
+        .crown(run, 1)
+        .map((v) => Math.fround(Math.round(v * 1000) / 1e6) * 1000)
+        .join(',');
+      expect(skin.has(point), point).toBe(true);
+      expect(roof.has(point), point).toBe(true);
+    }
+  });
+
   it('короб маршрутного указателя за кромкой крыши лежит под крышей оболочки своего уровня', () => {
     const box = on(partTriangles(build('body.route-indicators', quality)), 'housing');
     const back = span(box, 0)[0];
     const roof = on(partTriangles(buildBodyShell(quality)), 'roof', 'front').filter((tri) =>
       tri.points.some((point) => point[0] > back - 200),
     );
-    // the box ends 25 mm behind the place where the roof begins; its top is what could show
+    // Check the last 25 mm of the housing, where it must already be underneath both roofs.
     const hidden = alongEdges(box).filter(
       ([x, y]) => x <= back + 25 && y > frontEnd.route.housingShoulderMm,
     );
     expect(hidden.length).toBeGreaterThan(100);
     // the roof is over every such point: a point with no roof over it would say nothing
-    const over = hidden.map(([x, y, z]) => y - (heightOver(roof, x, z) ?? NaN));
-    expect(over.filter(Number.isNaN)).toHaveLength(0);
-    expect(Math.max(...over)).toBeLessThan(-1);
+    const backdrop = on(partTriangles(buildFrontBackdrop(quality)), 'roof');
+    for (const faces of [roof, backdrop]) {
+      const over = hidden.map(([x, y, z]) => y - (heightOver(faces, x, z) ?? NaN));
+      expect(over.filter(Number.isNaN)).toHaveLength(0);
+      expect(Math.max(...over)).toBeLessThan(-1);
+    }
   });
 });
 
@@ -301,6 +398,24 @@ describe.each(QUALITY_LEVELS)('фары, бампер и зеркала, уро�
       tri.points.every((point) => Math.abs(point[2]) < 1000),
     );
     expect(span(skin, 1)[0]).toBeCloseTo(frontEnd.mask.bottomMm, 1);
+  });
+
+  it('на обеих площадках есть выступающие рёбра, кронштейны заходят за полки бампера', () => {
+    const { step, topMm, bottomMm } = frontEnd.bumper;
+    const bumper = tris('body.bumper-front');
+    for (const side of [1, -1]) {
+      const half = bumper.filter((tri) => tri.points.every(([, , z]) => side * z > 0));
+      const steps = on(half, 'steps');
+      const [left, right] = span(steps, 2);
+      expect((left + right) / 2).toBeCloseTo(side * step.centreZMm, 2);
+      expect(right - left).toBeCloseTo(step.widthMm, 2);
+      const tread = on(half, 'tread');
+      expect(tread.length).toBeGreaterThan(48);
+      expect(span(tread, 1)[1]).toBeGreaterThan(span(steps, 1)[1]);
+      const brackets = on(half, 'brackets');
+      expect(span(brackets, 1)[0]).toBeLessThan(bottomMm + 4);
+      expect(span(brackets, 1)[1]).toBeGreaterThan(topMm - 4);
+    }
   });
 });
 

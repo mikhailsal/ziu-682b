@@ -19,24 +19,34 @@ import {
 export const SUN_DIRECTION = new Vector3(0.55, 0.77, 0.33).normalize();
 
 const SKY = {
-  zenith: new Color(0x8ea3b8),
-  horizon: new Color(0xe3e6e4),
+  zenith: new Color(0x7395bd),
+  horizon: new Color(0xe1ebf1),
   ground: new Color(0x34373a),
   /** How much brighter the sky is around the sun than opposite it. */
   glow: 1.6,
 } as const;
 
+// A broken horizon gives curved glass a moving reflection. Broad sky openings between
+// shaded walls supply the vertical highlights. No photograph is used as a texture.
 function skyColour(direction: Vector3): Color {
-  if (direction.y < 0) {
-    return SKY.horizon.clone().lerp(SKY.ground, Math.min(1, -direction.y * 6));
+  const { x, y, z } = direction;
+  if (y < -0.095) return SKY.ground.clone().multiplyScalar(1.2 + y * 0.65);
+  const azimuth = Math.atan2(z, x);
+  const skyline = 0.09 + 0.056 * Math.sin(5 * azimuth) + 0.04 * Math.sin(17 * azimuth);
+  const bay = Math.sin(azimuth * 12 + 1.8);
+  if (y < skyline && bay < 0.67) {
+    const window =
+      y > -0.08 && y < skyline - 0.015 && Math.sin(52 * azimuth) > -0.3 && Math.cos(78 * y) > -0.5;
+    return new Color(window ? 0xacc2d5 : 0x283138);
   }
-  const colour = SKY.horizon.clone().lerp(SKY.zenith, direction.y ** 0.6);
+  const colour = SKY.horizon.clone().lerp(SKY.zenith, Math.max(0, y) ** 0.65);
   const towardsSun = Math.max(0, direction.dot(SUN_DIRECTION));
-  return colour.multiplyScalar(1 + SKY.glow * towardsSun ** 6);
+  const light = y < skyline && bay > 0.67 ? 1.9 : 1;
+  return colour.multiplyScalar(light + SKY.glow * towardsSun ** 6);
 }
 
 function skyDome(): Mesh {
-  const geometry = new SphereGeometry(50, 48, 24);
+  const geometry = new SphereGeometry(50, 256, 128);
   const position = geometry.getAttribute('position');
   const colours = new Float32Array(position.count * 3);
   const direction = new Vector3();
@@ -66,7 +76,7 @@ export function makeEnvironment(renderer: WebGLRenderer): WebGLRenderTarget {
   const parts = [skyDome(), sunDisc()];
   scene.add(...parts);
   const generator = new PMREMGenerator(renderer);
-  const target = generator.fromScene(scene, 0.03);
+  const target = generator.fromScene(scene, 0.01);
   generator.dispose();
   for (const part of parts) {
     part.geometry.dispose();

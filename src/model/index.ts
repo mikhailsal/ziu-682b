@@ -1,4 +1,9 @@
-export { BODY_SHELL_ID, buildBodyShell, buildReferenceShell } from './body/shell';
+export {
+  BODY_SHELL_ID,
+  buildBodyShell,
+  buildFrontBackdrop,
+  buildReferenceShell,
+} from './body/shell';
 export {
   bend,
   drawnOutline,

@@ -1,20 +1,22 @@
 // The mask of the front end (catalogue part body.front-mask): the skin of the front cap from seam
 // to seam with the openings of the two panes and of the two headlamps, the stamped recesses of the
-// headlamps, the belt moulding and the emblem. The skin lies on the accepted shell.
+// headlamps, the belt moulding and the emblem. The skin lies on the revised cap.
 import { frontEnd, shellForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
-import type { Pt } from '../../core/curve';
-import { gridLines, gridTriangles, roundedOpening, triangulate } from '../../core/holedGrid';
+import { nth, type Pt } from '../../core/curve';
+import { gridLines, gridTriangles, triangulate } from '../../core/holedGrid';
 import type { Tri2 } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { addSheet } from '../../core/sheet';
-import { add, circle, facing, slab, sweep, unit, type Frame } from '../../core/sweep';
+import { add, circle, facing } from '../../core/sweep';
 import { faceted, FrontLayout, LEVELS, ring, SPLIT } from './layout';
+
+import { addTrim } from './trim';
 
 export const FRONT_MASK_ID = 'body.front-mask';
 
-const { mask, windscreen, headlamp, beltMoulding, emblem, bumper } = frontEnd;
+const { mask, windscreen, headlamp, bumper } = frontEnd;
 
 /** The skin runs this far under the lip of the seal of a pane. */
 export const SKIN_UNDER_SEAL_MM = 4;
@@ -103,111 +105,79 @@ const SHIFT_BACK: Vec3 = [-1, 0, 0];
 
 /** The plane of the floor of a recess: across the body, behind the shallow side of the opening. */
 export function recessFloorX(layout: FrontLayout): number {
-  const rim = ring(recessOpening(layout, 1), 4).map((point) => skinFace(layout)(point)[0]);
+  const rim = ring(recessOpening(layout, 1), 4)
+    .map(skinFace(layout))
+    .map(([x]) => x);
   return Math.min(...rim) - headlamp.floorBehindMm;
 }
 
-/** One stamped recess: sloping walls from the opening of the skin down to a flat floor. */
+/** The sight line of the reflector runs through the stamping, behind the black bezel. */
+function addSocket(meshes: PartMeshes, side: 1 | -1, floor: Pt[], x: number, count: number): void {
+  const [z, y] = headlamp.centre;
+  const hole = circle(headlamp.socketRadiusMm, count, [side * z, y]);
+  const front = meshes.mesh('recess', 'paint-dark');
+  const back = meshes.mesh('recess-back', 'steel');
+  const face = ([u, v]: Pt): Vec3 => [x, v, u];
+  const inside = (p: Pt): Vec3 => add(face(p), SHIFT_BACK, mask.sheetMm);
+  for (const triangle of triangulate(floor, [hole])) {
+    facing(front, triangle.map(face), [1, 0, 0]);
+    facing(back, triangle.map(inside), SHIFT_BACK);
+  }
+  hole.forEach((a, i) => {
+    const b = nth(hole, (i + 1) % hole.length);
+    facing(back, [face(a), face(b), inside(b), inside(a)], [0, y - a[1], side * z - a[0]]);
+  });
+}
+
+/** Stations across the pressing, from the top tangent to the flat seat. [inset, depth] */
+const DRAW: readonly Pt[] = [
+  [0, 0],
+  [0.1, 0.025],
+  [0.19, 0.11],
+  [0.79, 0.88],
+  [0.89, 0.97],
+  [1, 1],
+];
+
+/** One-piece drawn wall. The lip rolls off the skin, then the wall eases into the flat seat. */
 function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void {
   const front = meshes.mesh('recess', 'paint-dark');
   const back = meshes.mesh('recess-back', 'steel');
   const pieces = layout.density.corner;
-  const edge = ring(recessOpening(layout, side), pieces);
-  const [z0, z1] = headlamp.floor.z;
-  const floorBox = {
-    u0: side === 1 ? z0 : -z1,
-    u1: side === 1 ? z1 : -z0,
-    v0: headlamp.floor.y[0],
-    v1: headlamp.floor.y[1],
-  };
+  const spans = layout.quality === 'mobile' ? 1 : pieces;
+  const edge = ring(recessOpening(layout, side), spans);
   const radius = headlamp.floorCornerMm;
-  const floor = ring(roundedOpening(floorBox, [radius, radius, radius, radius], pieces), pieces);
-  const floorX = recessFloorX(layout);
-  const sheet = mask.sheetMm;
-  // the lip of the recess stands on the faces of the skin, so the two meet without a gap
-  const lip = edge.map(skinFace(layout));
-  const lipBack = edge.map(skinFace(layout, -sheet));
-  const pan = floor.map(([z, y]): Vec3 => [floorX, y, z]);
-  const panBack = pan.map((point) => add(point, SHIFT_BACK, sheet));
-  const centre: Vec3 = [floorX + 20, headlamp.centre[1], side * headlamp.centre[0]];
-  const inwards = (at: Vec3): Vec3 => [centre[0] - at[0], centre[1] - at[1], centre[2] - at[2]];
-  const outwards = (at: Vec3): Vec3 => [at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]];
-  lip.forEach((a, i) => {
-    const next = (i + 1) % lip.length;
-    const [b, c, d] = [lip[next] ?? a, pan[next] ?? a, pan[i] ?? a];
-    facing(front, [a, b, c, d], inwards(a));
-    const [e, f] = [lipBack[i] ?? a, lipBack[next] ?? a];
-    facing(back, [a, b, f, e], outwards(a));
-    facing(back, [e, f, panBack[next] ?? a, panBack[i] ?? a], outwards(a));
-  });
-  for (const tri of triangulate(floor)) {
-    facing(
-      front,
-      tri.map(([z, y]): Vec3 => [floorX, y, z]),
-      [1, 0, 0],
-    );
-    facing(
-      back,
-      tri.map(([z, y]): Vec3 => [floorX - sheet, y, z]),
-      SHIFT_BACK,
-    );
-  }
-}
-
-/** The belt moulding: a rounded strip swept along the plan contour from seam to seam. */
-function addMoulding(layout: FrontLayout, meshes: PartMeshes): void {
-  const [low, high] = beltMoulding.y;
-  const half = (high - low) / 2;
-  const proud = beltMoulding.proudMm;
-  const profile: Pt[] = [
-    [-1, -half],
-    [proud - 4, -half],
-    [proud, -half + 5],
-    [proud, half - 5],
-    [proud - 4, half],
-    [-1, half],
-  ];
-  const middle = (low + high) / 2;
-  const frames = layout.runs().map((run): Frame => {
-    const [nx, , nz] = layout.surface.normal(run, middle);
-    return { origin: layout.surface.wall(run, middle), right: unit([nx, 0, nz]), up: [0, 1, 0] };
-  });
-  sweep(meshes.mesh('moulding', 'paint'), profile, frames);
-}
-
-/** Half the width of the wing at its widest place, in widths of the drawn streak. */
-const WING_SWELL = 0.8;
-
-/** The emblem on the axis: a disc and a slanted streak across it, flat on the wall. */
-function addEmblem(layout: FrontLayout, meshes: PartMeshes): void {
-  const mesh = meshes.mesh('emblem', 'chrome');
-  const wallX = layout.surface.wall(0, emblem.centreY)[0];
-  const plate = (proud: number) => ({
-    near: ([z, y]: Pt): Vec3 => [wallX + proud, y, z],
-    far: ([z, y]: Pt): Vec3 => [wallX - 1, y, z],
-  });
-  const disc = plate(emblem.thickMm);
-  slab(
-    mesh,
-    circle(emblem.discMm / 2, layout.density.round, [0, emblem.centreY]),
-    [],
-    disc.near,
-    disc.far,
+  const floor = ring(layout.opening(headlamp.floor, [radius, radius], side), spans);
+  const x = recessFloorX(layout);
+  const skin = skinFace(layout);
+  const inside = skinFace(layout, -mask.sheetMm);
+  const stations = layout.quality === 'mobile' ? DRAW.filter((_, i) => i === 0 || i === 5) : DRAW;
+  const bands = stations.map(([a, b]) =>
+    edge.map((p, i): Vec3 => {
+      const [u, v] = nth(floor, i);
+      const [start, y, z] = skin(p);
+      return [start + (x - start) * b, y + (v - y) * a, z + (u - z) * a];
+    }),
   );
-  // the streak is a wing: pointed at both ends, widest where it passes the disc
-  const [z0, y0, z1, y1] = emblem.bar;
-  const length = Math.hypot(z1 - z0, y1 - y0);
-  const half = emblem.barWidthMm * WING_SWELL;
-  const across: Pt = [(-(y1 - y0) / length) * half, ((z1 - z0) / length) * half];
-  const widest: Pt = [(z0 + z1) / 2, (y0 + y1) / 2];
-  const bar: Pt[] = [
-    [z0, y0],
-    [widest[0] - across[0], widest[1] - across[1]],
-    [z1, y1],
-    [widest[0] + across[0], widest[1] + across[1]],
-  ];
-  const streak = plate(emblem.thickMm + 3);
-  slab(mesh, bar, [], streak.near, streak.far);
+  const inner = bands.map((band, k) =>
+    band.map((p, i) => (k === 0 ? inside(nth(edge, i)) : add(p, SHIFT_BACK, mask.sheetMm))),
+  );
+  // The rings circle the opening in Z,Y order, clockwise as seen from the road.
+  for (let i = 0; i < edge.length; i += 1) {
+    const j = (i + 1) % edge.length;
+    const lip = nth(bands, 0);
+    const rear = nth(inner, 0);
+    back.quad(nth(lip, i), nth(lip, j), nth(rear, j), nth(rear, i));
+    for (let k = 1; k < bands.length; k += 1) {
+      const a = nth(bands, k - 1),
+        b = nth(bands, k);
+      front.quad(nth(a, j), nth(a, i), nth(b, i), nth(b, j));
+      const c = nth(inner, k - 1),
+        d = nth(inner, k);
+      back.quad(nth(c, i), nth(c, j), nth(d, j), nth(d, i));
+    }
+  }
+  addSocket(meshes, side, floor, x, layout.density.round);
 }
 
 export const buildFrontMask: PartBuilder = (quality): BuiltPart => {
@@ -215,7 +185,6 @@ export const buildFrontMask: PartBuilder = (quality): BuiltPart => {
   const meshes = new PartMeshes();
   addSkin(layout, meshes);
   for (const side of SIDES) addRecess(layout, side, meshes);
-  addMoulding(layout, meshes);
-  addEmblem(layout, meshes);
+  addTrim(layout, meshes);
   return { id: FRONT_MASK_ID, layer: 'skin', fixed: meshes.build() };
 };

@@ -159,7 +159,7 @@ async function fill(root: HTMLElement, options: StandOptions, id: FrontSheetId):
     element(
       'p',
       'sheet-meta',
-      `Коммит ${options.commit} · качество ${options.quality} · узлы стадии на принятой оболочке`,
+      `Коммит ${options.commit} · качество ${options.quality} · узлы стадии на новой лобовой части`,
     ),
   );
   main.append(header);

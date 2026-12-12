@@ -4,7 +4,7 @@
 import type { DrawingViewId } from './drawingViews';
 import { REBUILT_4409_NOTE, type FormSample } from './formSamples';
 
-/** Two sheets against the drawing, four against photographs. */
+/** Two sheets against the drawing, six against photographs. */
 export const FRONT_SHEET_IDS = [
   'front-end-view',
   'front-end-side',
@@ -12,6 +12,8 @@ export const FRONT_SHEET_IDS = [
   'front-end-right',
   'front-end-left',
   'front-end-details',
+  'front-end-above',
+  'front-end-profile',
 ] as const;
 export type FrontSheetId = (typeof FRONT_SHEET_IDS)[number];
 
@@ -155,6 +157,65 @@ export const frontSheets: readonly FrontSheet[] = [
         file: '2078334.jpg',
         machine: 'Челябинск, № 425, 1974',
         shows: 'резкий снимок лобовой части: выштамповка, эмблема, молдинг, зеркало',
+      },
+    ],
+  },
+
+  {
+    id: 'front-end-above',
+    title: 'Сверху. Свод, стёкла, пояс и бампер',
+    kind: 'photos',
+    camera: {
+      kind: 'close',
+      boxMm: [7660, 340, -1340, 8400, 2860, 1340],
+      offAxisDeg: 18,
+      elevationDeg: 36,
+    },
+    samples: [
+      {
+        file: '837876.jpg',
+        machine: 'Краснодар, № 257, 1974',
+        shows: 'сверху справа видны изгиб лба и угол стёкол, полка под ними и линия бампера',
+      },
+      {
+        file: '99890.jpg',
+        machine: 'Херсон, № 171, 1972',
+        shows: 'сверху слева видны переход короба в свод и контур крыши над стёклами',
+        note: early('использован только силуэт'),
+      },
+      {
+        file: '568177.jpg',
+        machine: 'Челябинск, № 416, 1974',
+        shows: 'сверху справа видны кромка крыши, стойка и угол бампера',
+      },
+    ],
+  },
+  {
+    id: 'front-end-profile',
+    title: 'От стекла к борту. Стойка, полка и торец бампера',
+    kind: 'photos',
+    camera: {
+      kind: 'close',
+      boxMm: [7580, 280, -280, 8400, 2870, 1380],
+      offAxisDeg: 68,
+      elevationDeg: 2,
+    },
+    samples: [
+      {
+        file: '511640.jpg',
+        machine: 'Одесса, № 504, 1975',
+        shows: 'справа видны угол стекла, стойка, посадка фары, бампер и серьга',
+      },
+      {
+        file: '1692707.jpg',
+        machine: 'Вологда, № 04, 1975',
+        shows: 'почти в профиль видны выступ указателя, передний свес и проушина под бампером',
+      },
+      {
+        file: '882936.jpg',
+        machine: 'Оренбург, № 61',
+        shows:
+          'с противоположной стороны видны полка, короткий поворот молдинга и кронштейн зеркала',
       },
     ],
   },

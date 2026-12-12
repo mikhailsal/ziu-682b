@@ -101,7 +101,7 @@ export function edgeAlong(
   dense: readonly Pt[],
   seamAt: 'first' | 'last',
 ): (point: Pt) => EdgePlace {
-  const { radiusMm, fadeMm } = shellForm.roofEdge;
+  const { radiusMm, fadeMm, frontFadeMm } = shellForm.roofEdge;
   const last = dense.length - 1;
   const fromStart = [0];
   for (let i = 1; i <= last; i += 1) {
@@ -118,7 +118,7 @@ export function edgeAlong(
     const toSeam = seamAt === 'last' ? nth(fromStart, last) - nth(fromStart, i) : nth(fromStart, i);
     return {
       inward: [(bz - az) / length, -(bx - ax) / length],
-      radiusMm: radiusMm * smoothstep(toSeam / fadeMm),
+      radiusMm: radiusMm * smoothstep(toSeam / (seamAt === 'first' ? frontFadeMm : fadeMm)),
     };
   };
 }

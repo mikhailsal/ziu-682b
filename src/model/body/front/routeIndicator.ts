@@ -1,99 +1,107 @@
-// The front route indicator (catalogue part body.route-indicators; the side and the rear ones come
-// with the outer details): a wide box over the panes whose top runs on from the arch of the roof,
-// with a dark frame, a flat glass and a blank board behind it.
+// Front destination box. The rolled lip, the transition to the roof and the jambs are one
+// hollow pressing. The separate glass and the sign sit inside its dark glazing channel.
 import { frontEnd } from '../../../data/index';
-import type { BuiltPart, PartBuilder, QualityLevel } from '../../core/builtPart';
+import type { PartBuilder, QualityLevel } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';
-import { openingOutline, roundedOpening } from '../../core/holedGrid';
+import { roundedOpening } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { slab } from '../../core/sweep';
 import { roofHeight } from '../shellForm';
-import { DENSITY, type Box } from './layout';
+import { closedRim } from './fittings';
+import { DENSITY, ring, type Box } from './layout';
+import { addRouteLettering } from './routeBoard';
 import { FrontSurface } from './surface';
 
 export const ROUTE_INDICATORS_ID = 'body.route-indicators';
-
 const { route } = frontEnd;
+const face = route.faceXMm;
+const shoulder = route.housingShoulderMm;
+const crown = shoulder + route.housingTopCornerMm;
+const shell: Box = {
+  z: [-route.housingHalfMm, route.housingHalfMm],
+  y: [route.housingBottomMm, crown],
+};
+// The chord of a roof panel falls below the smooth arch. Leave clearance at the hidden end.
+const clearance: Record<QualityLevel, number> = { high: 3, medium: 6, mobile: 11 };
 
-/**
- * The top of the box stands this far under the roof, so the two do not share a surface: the roof
- * covers the box, and the top of the box shows only before the rounded edge of the roof.
- */
-const UNDER_ROOF_MM = 3;
-/** The box ends this far behind the place where the roof begins above its ends. */
-const BEHIND_EDGE_MM = 25;
-/**
- * The roof of the shell is made of flat faces, and a face lies under the arch: by 1 mm at `high`,
- * 2.4 mm at `medium` and 7 mm at `mobile`, which is more than `UNDER_ROOF_MM`. So the top of the
- * box goes down towards its hidden end by this much, and stays under the roof of its level there.
- */
-const REAR_SINK_MM: Readonly<Record<QualityLevel, number>> = { high: 0, medium: 3, mobile: 8 };
-/** The sink is full this far above the shoulder of the box; the sides below it stay upright. */
-const SINK_OVER_MM = 30;
-/** How deep the frame, the glass and the board sit behind the face of the box. */
-const POCKET_MM = 12;
-const TOP_STEP_MM = 60;
-
-/** The outline of the box in the front view, [z, y], counter-clockwise from the lower left. */
-export function housingOutline(pieces: number): Pt[] {
-  const half = route.housingHalfMm;
-  const radius = route.housingCornerMm;
-  const bottom = route.housingBottomMm;
-  const top = (z: number): number => roofHeight(z) - UNDER_ROOF_MM;
-  const arc = (centre: Pt, from: number, across: number, up = across): Pt[] =>
-    Array.from({ length: pieces + 1 }, (_, k): Pt => {
-      const angle = from + (Math.PI / 2) * (k / pieces);
-      return [centre[0] + across * Math.cos(angle), centre[1] + up * Math.sin(angle)];
-    });
-  const wide = route.housingTopCornerMm;
-  const shoulder = route.housingShoulderMm;
-  const rise = top(half - wide) - shoulder;
-  const along: Pt[] = [];
-  const steps = Math.ceil((2 * (half - wide)) / TOP_STEP_MM);
-  for (let k = 1; k < steps; k += 1) {
-    const z = half - wide - (2 * (half - wide) * k) / steps;
-    along.push([z, top(z)]);
-  }
-  return [
-    ...arc([-half + radius, bottom + radius], Math.PI, radius),
-    ...arc([half - radius, bottom + radius], -Math.PI / 2, radius),
-    ...arc([half - wide, shoulder], 0, wide, rise),
-    ...along,
-    ...arc([-half + wide, shoulder], Math.PI / 2, wide, rise),
-  ];
-}
-
-function rounded(box: Box, radius: number, pieces: number): Pt[] {
-  const span = { u0: box.z[0], u1: box.z[1], v0: box.y[0], v1: box.y[1] };
-  return openingOutline(roundedOpening(span, [radius, radius, radius, radius], pieces));
-}
-
-export const buildRouteIndicators: PartBuilder = (quality): BuiltPart => {
+function perimeter(box: Box, low: number, high: number, quality: QualityLevel): Pt[] {
   const pieces = DENSITY[quality].corner;
-  const meshes = new PartMeshes();
-  const face = route.faceXMm;
-  const at =
-    (x: number) =>
-    ([z, y]: Pt): Vec3 => [x, y, z];
-  const outline = housingOutline(pieces);
-  const frame = rounded(route.frame, route.frameCornerMm, pieces);
-  const window = rounded(route.window, route.windowCornerMm, pieces);
-  // the box ends under the roof, behind the rounded edge of the cap; the edge stands farthest
-  // back above the ends of the box, where the planes of the panes have gone back from the axis
+  const span = { u0: box.z[0], u1: box.z[1], v0: box.y[0], v1: box.y[1] };
+  return ring(
+    roundedOpening(span, [low, low, high, high], pieces),
+    quality === 'mobile' ? 2 : pieces * 2,
+  ).reverse();
+}
+
+const at =
+  (x: number) =>
+  ([z, y]: Pt): Vec3 => [x, y, z];
+
+/** At the corners the top is lifted progressively off the flat outline to follow the roof arch. */
+function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
   const surface = new FrontSurface();
-  const roofBegins = (z: number): number => surface.crown(surface.runAt(z), 1)[0];
-  const back = Math.min(roofBegins(0), roofBegins(route.housingHalfMm)) - BEHIND_EDGE_MM;
-  const housing = meshes.mesh('housing', 'paint');
-  slab(housing, outline, [frame], at(face), at(face - POCKET_MM));
-  const sink = REAR_SINK_MM[quality];
-  const rear = ([z, y]: Pt): Vec3 => {
-    const share = Math.min(1, Math.max(0, (y - route.housingShoulderMm) / SINK_OVER_MM));
-    return [back, y - sink * share, z];
-  };
-  slab(housing, outline, [], at(face - POCKET_MM), rear);
-  slab(meshes.mesh('frame', 'rubber'), frame, [window], at(face + 2), at(face - POCKET_MM));
-  slab(meshes.mesh('glass', 'glass'), window, [], at(face - 3), at(face - 7));
-  slab(meshes.mesh('board', 'plastic'), window, [], at(face - 9), at(face - POCKET_MM));
+  const end = surface.crown(surface.runAt(route.housingHalfMm), 1)[0] - 38;
+  const border = perimeter(shell, route.housingCornerMm, route.housingTopCornerMm, quality);
+  const band = (x: number, inset: number, drop: number): Vec3[] =>
+    border.map(([z, y]) => {
+      const rise = Math.max(0, (y - shoulder) / (crown - shoulder));
+      const bottom = Math.max(0, 1 - (y - route.housingBottomMm) / route.housingCornerMm);
+      const side = Math.max(0, 1 - (route.housingHalfMm - Math.abs(z)) / route.housingTopCornerMm);
+      const height = y + rise * (roofHeight(z) - crown - drop) + inset * bottom;
+      return [x, height, z - Math.sign(z) * side * inset];
+    });
+  // The lower and side edges have a small radius. Above the sign the sheet turns over a
+  // broader radius to form the visor. A return behind the board closes the inner wall.
+  const bands = [
+    band(end, 0, clearance[quality]),
+    band(face - 28, 0, 3),
+    band(face - 14, 0, 3),
+    band(face - 7, 0.5, 4),
+    band(face - 3, 2, 5),
+    band(face - 0.6, 5, 7),
+    band(face, 8, 11),
+    frame.map(at(face)),
+    frame.map(at(face - 28)),
+    frame.map(at(end)),
+  ];
+  closedRim(
+    meshes.mesh('housing', 'paint'),
+    quality === 'mobile' ? bands.filter((_, i) => [0, 2, 4, 6, 7, 9].includes(i)) : bands,
+  );
+}
+
+function glazing(meshes: PartMeshes, frame: Pt[], quality: QualityLevel): void {
+  const window = perimeter(route.window, route.windowCornerMm, route.windowCornerMm, quality);
+  const section = (depth: number, t: number) =>
+    frame.map(([z, y], i): Vec3 => {
+      const [u, v] = window[i] ?? [z, y];
+      return [face + depth, y + (v - y) * t, z + (u - z) * t];
+    });
+  const rim = [
+    section(-16, 0),
+    section(0, 0),
+    section(3, 0.13),
+    section(4, 0.36),
+    section(3, 0.58),
+    section(4, 0.78),
+    section(2, 1),
+    section(-16, 1),
+  ];
+  closedRim(
+    meshes.mesh('frame', 'rubber'),
+    quality === 'mobile' ? rim.filter((_, i) => [0, 2, 6, 7].includes(i)) : rim,
+  );
+  slab(meshes.mesh('glass', 'glass'), window, [], at(face - 2), at(face - 6));
+  const board = face - 14;
+  slab(meshes.mesh('board', 'plastic'), frame, [], at(board), at(board - 3));
+  addRouteLettering(meshes, board);
+}
+
+export const buildRouteIndicators: PartBuilder = (quality) => {
+  const meshes = new PartMeshes();
+  const frame = perimeter(route.frame, route.frameCornerMm, route.frameCornerMm, quality);
+  housing(meshes, quality, frame);
+  glazing(meshes, frame, quality);
   return { id: ROUTE_INDICATORS_ID, layer: 'equipment', fixed: meshes.build() };
 };

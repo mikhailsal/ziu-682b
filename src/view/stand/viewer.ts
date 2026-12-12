@@ -80,7 +80,10 @@ export function mountViewer(
     { lines: options.lines, look, ...(preset?.cut === true ? { cutMm: plan } : {}) },
     renderer,
   );
-  let state: TurntableState = { ...(preset ?? FREE_ORBIT), zoom: 1 };
+  // A shallow three-quarter turn shows both panes and the corner on the door side.
+  const start =
+    options.stage === 'front' ? { azimuth: Math.PI * 0.38, elevation: 0.08 } : FREE_ORBIT;
+  let state: TurntableState = { ...(preset ?? start), zoom: 1 };
   const draw = (): void => {
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);

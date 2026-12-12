@@ -102,7 +102,8 @@ function cornerLine(end: ShellEnd): Pt[] {
   const slope = (cornerDepth(end, blendFrom) - cornerDepth(end, blendFrom - 0.01)) / 0.01;
   const control: Pt = [start[0] + slope * (half - blendFrom), half];
   const finish: Pt = [cornerDepth(end, half) + shellForm.cornerBlendMm, half];
-  return [...line, ...quadraticBezier(start, control, finish, 32).slice(1)];
+  // On the front this short arc also parametrises the tight return beside each pane.
+  return [...line, ...quadraticBezier(start, control, finish, end === front ? 96 : 32).slice(1)];
 }
 
 /** Three pieces of the plan contour on the door side, each as points [x, z] from rear to front. */

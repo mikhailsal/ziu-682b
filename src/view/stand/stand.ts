@@ -75,6 +75,7 @@ function toolbar(
   nav.setAttribute('aria-label', 'Ракурс, качество и облик');
   const withoutView = {
     quality: options.quality,
+    ...(options.lines ? {} : { lines: '0' }),
     ...(options.look === null ? {} : { look: options.look }),
   };
   const kept = { ...withoutView, ...(options.view === null ? {} : { view: options.view }) };
@@ -102,7 +103,9 @@ function countTable(counts: readonly PartCount[]): HTMLElement {
   table.append(row(['Узел', 'Счёт узла'], 'th'));
   for (const count of counts) table.append(row([titleOf(count.id), countLine(count)], 'td'));
   table.append(row(['Всего', countLine(sumCounts(counts, 'all'))], 'td'));
-  return table;
+  const details = element('details', 'stand-stats');
+  details.append(element('summary', undefined, 'Счёт узлов'), table);
+  return details;
 }
 
 interface Shown {
@@ -155,7 +158,7 @@ export function mountStand(root: HTMLElement, search: string): () => void {
   if (options.stage !== null) {
     return show(root, options, {
       title: STAGE_TITLES[options.stage],
-      meta: `стадия ${options.stage}, узлы на принятой оболочке`,
+      meta: `стадия ${options.stage}, узлы на новой лобовой части`,
       address: { stage: options.stage },
       subject: stageSubject(options.stage, options.quality),
       look: options.look ?? 'final',

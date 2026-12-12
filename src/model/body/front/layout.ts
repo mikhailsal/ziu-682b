@@ -62,7 +62,7 @@ const deg = Math.PI / 180;
 export const DENSITY: Readonly<Record<QualityLevel, Density>> = {
   high: { turn: 4.5 * deg, lengthMm: 500, edgeRows: 20, flare: 12, corner: 12, round: 48 },
   medium: { turn: 6.5 * deg, lengthMm: 1000, edgeRows: 12, flare: 5, corner: 8, round: 32 },
-  mobile: { turn: 9.5 * deg, lengthMm: 2500, edgeRows: 7, flare: 2, corner: 4, round: 18 },
+  mobile: { turn: 13 * deg, lengthMm: 2500, edgeRows: 5, flare: 2, corner: 3, round: 18 },
 };
 
 export interface Box {
@@ -186,35 +186,6 @@ export function ring(opening: Opening, perSide: number): Pt[] {
     for (let k = 1; k < perSide; k += 1) {
       const t = k / perSide;
       result.push([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
-    }
-  });
-  return result;
-}
-
-/**
- * The outline of an opening for a part that must follow the skin: its straight sides are cut
- * wherever a line of the grid crosses them.
- */
-export function ringOnGrid(
-  opening: Opening,
-  runs: readonly number[],
-  levels: readonly number[],
-): Pt[] {
-  const sparse = ring(opening, 1);
-  const result: Pt[] = [];
-  sparse.forEach((from, i) => {
-    const to = sparse[(i + 1) % sparse.length] ?? from;
-    result.push(from);
-    const axis = Math.abs(to[0] - from[0]) > Math.abs(to[1] - from[1]) ? 0 : 1;
-    // a piece of a corner arc changes both coordinates: only a straight side is cut
-    const other = axis === 0 ? 1 : 0;
-    if (Math.abs(to[other] - from[other]) > 1e-9) return;
-    const [a, b] = [from[axis], to[axis]];
-    const lines = (axis === 0 ? runs : levels).filter(
-      (line) => line > Math.min(a, b) + 1 && line < Math.max(a, b) - 1,
-    );
-    for (const line of a < b ? lines : [...lines].reverse()) {
-      result.push(axis === 0 ? [line, from[1]] : [from[0], line]);
     }
   });
   return result;

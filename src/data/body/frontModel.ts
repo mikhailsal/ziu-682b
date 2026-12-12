@@ -29,7 +29,7 @@ export const frontEnd = {
     /**
      * The outer line of the rubber seal of the door-side pane, by the front view of the drawing.
      * The side view draws its rear edge 200–230 mm from the end of the body, which answers to
-     * panes turned 9,5° in plan; the photographs give 5° (shellForm.frontCap), so of the side
+     * panes turned 9,5° in plan; the photographs give about 5.5° (shellForm.frontCap), so of the side
      * view only the front edge is compared (open question front-windscreen-vee).
      */
     seal: { z: [19, 1222], y: [1476, 2475] } satisfies Box,
@@ -44,13 +44,15 @@ export const frontEnd = {
     glassMm: 5,
   },
   beltMoulding: { fidelity: drawing, y: [1417, 1467], proudMm: 15 },
+  /** The grip is on the lower half of the post on № 425 and № 4004. Projection estimated. */
+  grip: { fidelity: photo, baseY: 1780, heightMm: 192, projectionMm: 55, tubeMm: 16 },
   emblem: {
     /** The disc is 153 mm on the drawing and 115–145 mm on the photographs: the photograph rules. */
     fidelity: photo,
     centreY: 1255,
     discMm: 130,
     /** The streak across the disc, from the door side up to the other side, [z, y]. */
-    bar: [133, 1178, -153, 1261],
+    bar: [143, 1182, -153, 1280],
     barWidthMm: 20,
     thickMm: 5,
   },
@@ -62,7 +64,9 @@ export const frontEnd = {
     floor: { z: [653, 905], y: [848, 1066] } satisfies Box,
     floorCornerMm: 58,
     /** The floor is a plane across the body, this far behind the skin at its shallow side: a guess. */
-    floorBehindMm: 8,
+    floorBehindMm: 12,
+    /** Clearance for the back of the lamp under its bezel, reconstructed. */
+    socketRadiusMm: 84,
     bezelMm: 215,
     /** The lens of the ФГ-122 lamp is 170 mm by the book; the drawing gives 172. */
     lensMm: 170,
@@ -71,7 +75,7 @@ export const frontEnd = {
     fidelity: drawing,
     housingHalfMm: 634,
     housingBottomMm: 2501,
-    housingCornerMm: 30,
+    housingCornerMm: 43,
     /**
      * The sides stand straight up to the shoulder; from there a wide corner, this far across,
      * runs into the line of the roof.
@@ -81,9 +85,9 @@ export const frontEnd = {
     /** The face of the box along the body, side view. */
     faceXMm: 8315,
     frame: { z: [-618, 618], y: [2518, 2797] } satisfies Box,
-    frameCornerMm: 25,
+    frameCornerMm: 39,
     window: { z: [-600, 600], y: [2537, 2779] } satisfies Box,
-    windowCornerMm: 15,
+    windowCornerMm: 21,
   },
   bumper: {
     fidelity: drawing,
@@ -103,26 +107,23 @@ export const frontEnd = {
     bottomMm: 373,
     /** The face leans back from the crease to its upper and lower edge. */
     faceSetbackMm: 16,
-    cornerTopMm: 18,
-    cornerBottomMm: 26,
     /** The lower flange of the open trough: a guess, the drawing shows the bottom line only. */
     lowerFlangeMm: 60,
     /**
      * The towing hooks under the bumper. № 161 (1897121) shows two from the front, and so does
-     * № 408 (1236372): each about 95 mm wide and hanging 105 mm below the bumper, at 0.9 of the
+     * № 408 (1236372): each about 31 px wide for 460 px between centres (48 mm), hanging 105 mm
+     * below the bumper at 0.9 of the
      * half-width of the steps, which is 350 mm off the axis. The side view of the drawing has
-     * one, at this place along the body and at this height. The model has a plate with an eye
-     * across the body; the true shape of the hook is not seen from the side (open question
-     * front-tow-hooks).
+     * one, at this place along the body and at this height. The side view (1692707, 511640) shows the bore of each
+     * eye. The shank slopes back up to the base (book p. 12, fig. 3, item 23).
      */
-    tow: { fidelity: photo, centre: [8265, 315], zMm: 350, eyeMm: 95, holeMm: 45, thickMm: 30 },
+    tow: { fidelity: photo, centre: [8265, 315], zMm: 350, eyeMm: 95, widthMm: 48, holeMm: 45 },
     step: {
       /** ±482 mm on the drawing, ±390 mm (340–424) on four photographs: the photograph rules. */
       fidelity: photo,
       centreZMm: 390,
       widthMm: 150,
       y: [655, 673],
-      overhangMm: 22,
     },
   },
   /**
@@ -157,9 +158,9 @@ export const frontEnd = {
     /**
      * The clamp on the corner post: height and half-width of the place on the wall below the
      * belt. The tube leaves the middle of the back of the head, runs down `dropMm` and turns to
-     * the post (№ 4186 and № 425 close; on № 175 the clamp stands higher).
+     * the post. On № 425 (2078334) the clamp is about 110 mm above the pivot.
      */
-    clampY: 2050,
+    clampY: 2230,
     clampZ: 1240,
     tubeMm: 14,
     dropMm: 70,
