@@ -4,6 +4,7 @@ import { frontEnd, shellForm } from '../../data/index';
 import { GLASS_EDGE_MM } from '../body/front/headlamps';
 import { FrontLayout } from '../body/front/layout';
 import { recessFloorX } from '../body/front/mask';
+import { markerFrame } from '../body/front/roofMarker';
 import type { Vec3 } from '../core/meshBuilder';
 import { add } from '../core/sweep';
 
@@ -17,7 +18,8 @@ export function frontPhotoMarks() {
   const [low, high] = windscreen.seal.y;
   const edge = surface.runAt(windscreen.seal.z[1]);
   const seal = (run: number, y: number): Vec3 => layout.point([run, y], windscreen.sealProudMm - 1);
-  const lamp = (side: number, box: typeof lamps.side | typeof lamps.marker): Vec3 => {
+  const lamp = (side: number): Vec3 => {
+    const box = lamps.side;
     const [run, y] = surface.fromFrontView(side * middle(box.z), middle(box.y));
     return add(surface.wall(run, y), surface.normal(run, y), box.proudMm);
   };
@@ -43,10 +45,12 @@ export function frontPhotoMarks() {
     c: [x, frame.y[0], frame.z[0]],
     d: [x, frame.y[0], frame.z[1]],
     e: add(surface.wall(0, emblem.centreY), [1, 0, 0], emblem.thickMm),
-    ml: lamp(1, lamps.marker),
-    mr: lamp(-1, lamps.marker),
-    sl: lamp(1, lamps.side),
-    sr: lamp(-1, lamps.side),
+    // A mark covers the middle of the whole light including the sloped ends.
+    // Use the bulb axis in fig. 139a. The lens tip is well past it in oblique views.
+    ml: markerFrame(surface, 1).bulb,
+    mr: markerFrame(surface, -1).bulb,
+    sl: lamp(1),
+    sr: lamp(-1),
     k: [face, top, 0],
     j: [face, bottom, 0],
     ul: [end, top, half],

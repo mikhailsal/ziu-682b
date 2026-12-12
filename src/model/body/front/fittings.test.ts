@@ -7,6 +7,7 @@ import { add, cross } from '../../core/sweep';
 import { buildHeadlamps } from './headlamps';
 import { buildMarkerLamps } from './lamps';
 import { buildMirrors } from './mirrors';
+import { markerFrame } from './roofMarker';
 import { FrontSurface } from './surface';
 
 const side = (tri: Tri): boolean => tri.points.every((point) => point[2] > 0);
@@ -98,7 +99,8 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
     const screws = [...surfaces(tris, 'screws'), ...surfaces(tris, 'marker-screws')];
     const finishes = new Map(lamps.fixed.map((piece) => [piece.surface, piece.material]));
     expect(finishes.get('lens')).toBe('lamp-glass');
-    expect(finishes.get('marker-lens')).toBe('lamp-glass');
+    expect(finishes.get('marker-lens')).toBe('opal-glass');
+    expect(finishes.get('marker-rim')).toBe('plastic');
     expect(finishes.get('repeater-lens')).toBe('lamp-amber');
     for (const { y } of [frontEnd.lamps.side, frontEnd.lamps.marker, frontEnd.lamps.repeater]) {
       const within = (point: Vec3): boolean => point[1] > y[0] && point[1] < y[1];
@@ -111,9 +113,17 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
 
   it('основание повторяет угол стенки, а винты утоплены в скосы верхнего фонаря', () => {
     const cap = new FrontSurface();
-    const centre = cap.fromFrontView(1084, 2561);
-    const origin = cap.wall(...centre);
-    const [nx, ny, nz] = cap.normal(...centre);
+    const origin = cap.wall(...cap.fromFrontView(1093, 2561));
+    const {
+      normal: [nx, ny, nz],
+      face,
+      size,
+    } = markerFrame(cap, 1);
+    const [ux, uy, uz] = add(face(0, [1, 0]), origin, -1);
+    const along = (p: Vec3) => {
+      const [x, y, z] = add(p, origin, -1);
+      return x * ux + y * uy + z * uz;
+    };
     const depth = (point: Vec3): number => {
       const [x, y, z] = add(point, origin, -1);
       return nx * x + ny * y + nz * z;
@@ -123,10 +133,30 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
     // The two boundaries of the rubber straddle the wall even at the outer end.
     const offsets = gasket.map(([x, y, z]) => x - cap.wall(...cap.fromFrontView(z, y))[0]);
     expect(Math.max(...offsets.map(Math.abs))).toBeLessThan(4.1);
-    expect(Math.min(...gasket.map(depth))).toBeLessThan(-15);
+    expect(Math.min(...offsets)).toBeCloseTo(-3, 0);
+    expect(Math.max(...offsets)).toBeCloseTo(3, 0);
+    expect(Math.min(...gasket.map(depth))).toBeCloseTo(-14, 0);
     const lens = surfaces(tris, 'marker-lens');
     const screws = surfaces(tris, 'marker-screws');
-    expect(Math.max(...lens.map(depth))).toBeCloseTo(34, 1);
+    const low = Math.min(...lens.map(depth));
+    const high = Math.max(...lens.map(depth));
+    expect(low).toBeCloseTo(8, 1);
+    expect(high).toBeCloseTo(52, 1);
+    // Independent proportions on the horizontal section in [К], fig. 139a.
+    const panel = lens.filter((p) => depth(p) > high - 2.1).map(along);
+    const width = Math.max(...panel) - Math.min(...panel);
+    expect(width / size[0]).toBeCloseTo(448 / 699, 2);
+    expect((high - low) / size[0]).toBeCloseTo(169 / 699, 2);
+    const pitch = 2 * Math.max(...screws.map(along)) - 6.4;
+    expect(pitch / size[0]).toBeCloseTo(608 / 699, 2);
+    if (quality !== 'mobile') {
+      const bulb = surfaces(tris, 'marker-bulb').map(depth);
+      const holder = surfaces(tris, 'marker-holder').map(depth);
+      expect(Math.max(...holder)).toBeLessThan(high - 4);
+      expect(Math.min(...holder)).toBeCloseTo(low, 0);
+      expect(Math.min(...bulb)).toBeGreaterThan(low);
+      expect(Math.max(...bulb)).toBeLessThan(high - 4);
+    }
     expect(Math.max(...screws.map(depth))).toBeLessThan(17);
     for (const sign of [1, -1]) {
       const ear = screws.filter((p) => (p[2] - origin[2]) * sign > 60);

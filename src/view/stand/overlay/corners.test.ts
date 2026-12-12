@@ -292,6 +292,50 @@ it('leaves the thin strip of metal above the windscreen visible from above', () 
   }
 });
 
+// Top, middle and bottom of the arc in the original scans. The middle
+// stands outside the chord even where the upper corner is only 12 px high.
+it('rounds the roof into the post above the marker', () => {
+  for (const [id, rows, xs] of [
+    ['1461072', [48, 55, 62], [696, 702, 705]],
+    ['651969', [245, 251, 257], [887, 892, 894]],
+  ] as const) {
+    const wall = projected(scan(id), upper);
+    const sag = (a: number, b: number, c: number) => b - (a + c) / 2;
+    const [a, b, c] = rows;
+    const at = (y: number) => span(wall, 'y', y)[1];
+    const offset = sag(at(a), at(b), at(c)) - sag(xs[0], xs[1], xs[2]);
+    expect(Math.abs(offset), id + ' roof').toBeLessThan(0.6);
+  }
+});
+
+// Trace every row from the foot of the roof radius to the side of the pane.
+// Compare the lens with the edge on its own row so a shift in registration
+// cannot stand in for the overhang. Only two scans have a clear enough tip here.
+it('carries the far post straight past the projecting lens on oblique views', () => {
+  const lens = surface('body.marker-lamps', 'marker-lens');
+  for (const [id, side, top, bottom, overhang] of [
+    ['1461072', 1, 68, 127, 4],
+    ['651969', 1, 263, 315, 6.5],
+    ['2078334', 1, 345, 427],
+    ['2078335', -1, 485, 543],
+    ['511640', 1, 133, 193],
+  ] as const) {
+    const plate = scan(id);
+    const wall = projected(plate, upper);
+    const at = (y: number) => span(wall, 'y', y)[side > 0 ? 1 : 0];
+    const x0 = at(top),
+      x1 = at(bottom);
+    for (let y = top; y <= bottom; y++) {
+      const chord = x0 + ((x1 - x0) * (y - top)) / (bottom - top);
+      expect(Math.abs(at(y) - chord), id + ' post row ' + String(y)).toBeLessThan(0.45);
+    }
+    if (overhang === undefined) continue;
+    const pixels = projected(plate, lens).flatMap((t) => t.points);
+    const [x, y] = pixels.reduce((a, b) => (side * a[0] > side * b[0] ? a : b));
+    expect(Math.abs(side * (x - at(y)) - overhang), id + ' lens').toBeLessThan(2);
+  }
+});
+
 it('checks the roof markers against all 46 visible centres without moving the cameras', () => {
   const centres = PLATES.flatMap((plate) =>
     compare(plate).filter((mark) => mark.key === 'ml' || mark.key === 'mr'),
@@ -309,7 +353,7 @@ it('turns the marker lamps with the upper corners of the body', () => {
   function slope(side: number) {
     function centre(end: number) {
       const screw = screws.filter((t) =>
-        t.points.every(([, , z]) => z * side > 0 && (Math.abs(z) - 1084) * end > 0),
+        t.points.every(([, , z]) => z * side > 0 && (Math.abs(z) - 1093) * end > 0),
       );
       const pixels = projected(plate, screw).flatMap((t) => t.points);
       expect(pixels.length).toBeGreaterThan(0);

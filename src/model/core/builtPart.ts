@@ -21,6 +21,7 @@ export const MATERIALS = [
   'fabric',
   'lamp',
   'lamp-glass',
+  'opal-glass',
   'lamp-amber',
 ] as const;
 export type MaterialId = (typeof MATERIALS)[number];

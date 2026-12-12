@@ -121,11 +121,11 @@ export const shellForm = {
     pillarHalfMm: 19,
     paneBendMm: 26,
     returnFromMm: 1222,
-    // Turn under the outer ends of the markers, before the edge of the panes.
-    // These are plan coordinates, before the taper of the upper side is applied.
-    browReturnFromMm: 1192,
-    /** Strength of the shoulder above the panes, estimated from the roof markers. */
-    browBendMm: 42,
+    // Plan of the pressing before side taper. The shoulder under the light
+    // meets the arc of the post at the specified angle (1461072, 651969, 511640).
+    browShoulderMm: [1115, 1145],
+    browJoinDeg: 19.5,
+    browScaleMm: 250,
     /** The front pressing ends at the side post by the windows (882936, 511640).
      * At the skirt it runs farther aft, to the seam of the plan. */
     postDepthMm: 195,
@@ -137,7 +137,7 @@ export const shellForm = {
     // The exposed panel has just one continuous transition to the glazing.
     tighten: [550, 672],
     glazingTransition: [672, 1350],
-    brow: [2480, 2590],
+    brow: [2480, 2575],
   },
   /**
    * Where a corner meets the side the drawing shows a crease of about 55°. The machine has a
@@ -158,9 +158,10 @@ export const shellForm = {
    * still agrees with the drawing.
    * Along the side the roof keeps its crease at the gutter, so the radius fades to nothing before
    * the side seam. At the front the roll is still visible above the marker (837876,
-   * 1503104, 2078334). Only the short return into the post loses its radius.
+   * 1503104, 2078334). Taper the roll over the depth of the post. A shorter
+   * transition leaves a flat diagonal above the light on 1461072 and 651969.
    */
-  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 117 },
+  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 195 },
   /**
    * Above the belt both ends lean towards the middle of the body: the shift along the body is
    * slope·(y − fromHeight). Straight-line fits of the two profiles of the side view: 3 mm of

@@ -57,36 +57,17 @@ function glazing(z: number, scale: number): number {
   return slope * (z - pillar / 2) + (curve * (4 * t ** 2 + t ** 6)) / 5;
 }
 
-/**
- * Continue a section with a return tangent to both its front and the side. At the brow
- * the turn starts sooner. The last station is the joint with the side panel. It is
- * closer to the front along the pillar than at the skirt.
- */
-function roundedSection(
-  face: Section,
-  band: 'apron' | 'glass' | 'brow',
-  depth: number,
-  z: number,
-): Pt {
-  const start = band === 'brow' ? shape.browReturnFromMm : tangent;
-  const joint = band === 'apron' ? seam : shape.postDepthMm;
-  if (depth <= baseDepth + 1e-8) {
-    const width = z - (tangent - start) * (z / tangent) ** 6;
-    return [face(width), width];
-  }
-  const a = Math.atan((face(start + 0.1) - face(start - 0.1)) / 0.2);
+/** The arc is tangent to the face at the window post and to the side at its other end. */
+function postArc(face: Section) {
+  const angle = Math.atan((face(tangent + 0.1) - face(tangent - 0.1)) / 0.2);
+  const radius = (half - tangent) / (1 - Math.sin(angle));
+  return { angle, radius, centre: face(tangent) + radius * Math.cos(angle) };
+}
+
+function roundedSection(face: Section, joint: number, depth: number, z: number): Pt {
+  if (depth <= baseDepth + 1e-8) return [face(z), z];
+  const { angle: a, radius, centre: end } = postArc(face);
   const u = (depth - baseDepth) / (seam - baseDepth);
-  // Above the windows the pressing starts to turn under the lamp. Its
-  // radius tightens outboard so the return still meets the straight post.
-  if (band === 'brow') {
-    const width = half - start;
-    const x = face(start);
-    const control = x + width * Math.tan(a);
-    const v = 1 - u;
-    return [x * v * v + 2 * control * u * v + joint * u * u, half - width * v * v];
-  }
-  const radius = (half - start) / (1 - Math.sin(a));
-  const end = face(start) + radius * Math.cos(a);
   const station = shape.returnDatumMm + u * (joint - shape.returnDatumMm);
   if (station >= end) return [station, half];
   const angle =
@@ -102,29 +83,55 @@ function between(a: Pt, b: Pt, fraction: number): Pt {
   return [a[0] + fraction * (b[0] - a[0]), a[1] + fraction * (b[1] - a[1])];
 }
 
+/**
+ * Carry the window post up to the roof. A separate, displaced arc over the glass
+ * gives the silhouette two bends at the lamp (1461072 and 651969). Only the
+ * inner face changes here. Match its depth and tangent to the existing arc.
+ */
+function makeHeader(): (glass: Pt) => Pt {
+  const { radius, centre } = postArc((z) => glazing(z, wallScale(shape.brow[0])));
+  const turn = (shape.browJoinDeg * Math.PI) / 180;
+  const join = half - radius * (1 - Math.sin(turn));
+  const target = centre - radius * Math.cos(turn) - shape.browReliefMm;
+  const [from, to] = shape.browShoulderMm;
+  // The difference of squared ramps adds a constant slope past the shoulder.
+  // Its tangent there crosses zero halfway between the ends of the shoulder.
+  const run = join - (from + to) / 2;
+  const r = shape.browScaleMm;
+  const bow = (z: number) => Math.hypot(z, r) - r;
+  const slope = join / Math.hypot(join, r);
+  const scale = (target - Math.tan(turn) * run) / (bow(join) - slope * run);
+  const bend = (Math.tan(turn) - scale * slope) / (2 * (to - from));
+  return ([depth, width]) => {
+    if (width >= join) {
+      // Cancel the central step on the post. Fade the correction only on the flat side.
+      const t = (shape.postDepthMm - depth) / (shape.postDepthMm - centre);
+      return [depth - shape.browReliefMm * Math.min(1, t), width];
+    }
+    const shoulder = Math.max(0, width - from) ** 2 - Math.max(0, width - to) ** 2;
+    return [scale * bow(width) + bend * shoulder, width];
+  };
+}
+
+const header = makeHeader();
+
 function sectionAt(depth: number, z: number, y: number): Pt {
   const [low, high] = shape.tighten;
   const bottom: Pt = [depth + lowerCamber(z), z];
-  const apron = roundedSection(apronDepth, 'apron', depth, z);
+  const apron = roundedSection(apronDepth, seam, depth, z);
   const t = Math.max(0, Math.min(1, (y - low) / (high - low)));
   const lower = between(bottom, apron, ease(t));
   const [from, to] = shape.brow;
   const scale = wallScale(Math.min(y, from));
   const pane = (width: number): number => glazing(width, scale);
-  const glass = roundedSection(pane, 'glass', depth, z);
+  const glass = roundedSection(pane, shape.postDepthMm, depth, z);
   const [start, end] = shape.glazingTransition;
   if (y < end) {
     const u = Math.max(0, (y - start) / (end - start));
     return between(lower, glass, ease(u));
   }
   if (y <= from) return glass;
-  // Both powers agree on the axis and at the turn. Between them the shoulder
-  // comes forward, then sweeps back more steeply under each marker lamp.
-  const header = (width: number): number => {
-    const w = width / shape.browReturnFromMm;
-    return pane(width) + shape.browBendMm * (w ** 12 - w ** 2);
-  };
-  const brow = roundedSection(header, 'brow', depth, z);
+  const brow = header(glass);
   const tBrow = Math.min(1, (y - from) / (to - from));
   return between(glass, brow, ease(tBrow));
 }

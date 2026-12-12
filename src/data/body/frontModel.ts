@@ -145,7 +145,7 @@ export const frontEnd = {
    * Each is a box with rounded corners, as on № 161 (1897121) and № 425 (2078334). The sidelight
    * with the turn indicator is about 75 mm high on both photographs against 55 mm on
    * the drawing. Registration against the front windows, sign and headlamps places it about
-   * 30 mm lower. The roof markers sit 14 mm lower, 9 mm farther out and turn with the
+   * 30 mm lower. The roof markers sit 14 mm lower, 18 mm farther out and turn with the
    * shoulder above the panes (837876, 882936, 2078334 and 511640).
    * The turn repeater lies on the side between the
    * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
@@ -158,12 +158,17 @@ export const frontEnd = {
     fidelity: photo,
     side: { z: [673, 877], y: [695, 770], proudMm: 30 },
     marker: {
-      z: [999, 1169],
+      // Placement and projected base width from 2078334/35, 1461072 and 651969.
+      z: [1006, 1180],
       y: [2527, 2595],
-      proudMm: 34,
-      // The stepped cover and recessed screws are visible from both sides on № 425.
-      panelMm: [116, 43],
-      screwPitchMm: 146,
+      // [К], pp. 163–164, fig. 139a (front). No dimension lines. Scale the
+      // section by the ~180 mm housing: glass depth 169/699, face 448/699,
+      // screw spacing 608/699. The depth includes the seat on the curved wall.
+      proudMm: 52,
+      seatMm: 8,
+      panelMm: [116, 48],
+      screwPitchMm: 156,
+      bulbDepthMm: 24,
     },
     /** On the side wall: its ends along the body and its heights. */
     repeater: { x: [7930, 8050], y: [855, 925], proudMm: 30 },
