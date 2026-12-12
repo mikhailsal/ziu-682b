@@ -154,6 +154,7 @@ function wallLevels(sampling: Sampling): number[] {
     const height = nth(bounds, band + 1) - nth(bounds, band);
     const rows = Math.max(
       Math.ceil(height / sampling.bandMm),
+      nth(bounds, band) === shellForm.frontCap.brow[0] ? sampling.flareRows : 1,
       FLARE_BANDS.includes(band) ? sampling.flareRows : 1,
     );
     for (let i = 0; i < rows; i += 1) levels.push(band + i / rows);

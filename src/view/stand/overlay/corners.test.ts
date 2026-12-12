@@ -2,7 +2,7 @@
 // vehicle. Measure its intersection with the same image rows on both sides of the bus.
 import { expect, it } from 'vitest';
 import { extent, partBuilders, partTriangles, type Tri, type Vec3 } from '../../../model/index';
-import { plateCamera, project } from './camera';
+import { compare, plateCamera, project, rms } from './camera';
 import { PLATES, type Plate } from './plates';
 
 type Reading = readonly [row: number, x: number];
@@ -195,10 +195,10 @@ const samples: readonly Sample[] = [
   ],
 ];
 
-function surface(id: string, name: string) {
+function surface(id: string, ...names: string[]) {
   const build = partBuilders[id];
   if (!build) throw new Error(id);
-  return partTriangles(build('high')).filter((t) => t.surface === name);
+  return partTriangles(build('high')).filter((t) => !names.length || names.includes(t.surface));
 }
 
 const skin = surface('body.front-mask', 'skin-lower');
@@ -232,8 +232,7 @@ it('keeps the far corner straight and both outlines close to the original scans'
   const panelErrors: number[] = [];
   const bumperErrors: number[] = [];
   for (const [id, side, panel, bumper] of samples) {
-    const plate = PLATES.find((p) => p.file === id + '.jpg');
-    if (!plate) throw new Error(id);
+    const plate = scan(id);
     const edge = trace(plate, side, skin, panel);
     const lip = trace(plate, side, trough, bumper);
     panelErrors.push(...edge.map((point) => point.error));
@@ -257,4 +256,98 @@ it('keeps the far corner straight and both outlines close to the original scans'
     const sum = group.reduce((n, v) => n + v * v, 0);
     expect(Math.sqrt(sum / group.length)).toBeLessThan(2.5);
   }
+});
+
+function scan(id: string) {
+  const plate = PLATES.find((p) => p.file === id + '.jpg');
+  if (!plate) throw new Error(id);
+  return plate;
+}
+
+const seal = surface('body.windscreen', 'seal');
+const trim = surface('body.front-mask', 'moulding');
+const upper = surface('body.front-mask', 'skin-upper');
+
+function span(faces: readonly Tri[], axis: 'x' | 'y', at: number) {
+  const bounds = extent(faces, axis, axis === 'x' ? 'y' : 'x', at);
+  if (!bounds) throw new Error('No intersection at ' + axis + '=' + String(at));
+  return bounds;
+}
+
+it('leaves the thin strip of metal above the windscreen visible from above', () => {
+  const box = surface('body.route-indicators', 'housing', 'frame');
+  for (const id of ['837876', '441163']) {
+    const plate = scan(id);
+    const glass = projected(plate, seal);
+    const sign = projected(plate, box);
+    const xs = sign.flatMap((t) => t.points.map((p) => p[0]));
+    const gaps: number[] = [];
+    const end = Math.max(...xs);
+    for (let x = Math.ceil(Math.min(...xs)); x < end; x += 0.5) {
+      const rubber = extent(glass, 'x', 'y', x);
+      if (rubber) gaps.push(rubber[0] - span(sign, 'x', x)[1]);
+    }
+    expect(gaps.length, id).toBeGreaterThan(100);
+    expect(Math.min(...gaps), id).toBeGreaterThan(0.2);
+  }
+});
+
+// Approximate axes on the high view of № 257. Use the fasteners, since the
+// apparent outline of each lens includes its depth and the rounded corners.
+it('turns the marker lamps with the upper corners of the body', () => {
+  const screws = surface('body.marker-lamps', 'screws');
+  const plate = scan('837876');
+  function slope(side: number) {
+    function centre(end: number) {
+      const screw = screws.filter((t) =>
+        t.points.every(([, y, z]) => y > 2500 && z * side > 0 && (Math.abs(z) - 1085) * end > 0),
+      );
+      const pixels = projected(plate, screw).flatMap((t) => t.points);
+      expect(pixels.length).toBeGreaterThan(0);
+      function mid(axis: 0 | 1) {
+        const values = pixels.map((p) => p[axis]);
+        return (Math.max(...values) + Math.min(...values)) / 2;
+      }
+      return { x: mid(0), y: mid(1) };
+    }
+    const a = centre(1),
+      b = centre(-1);
+    return (Math.atan((b.y - a.y) / (b.x - a.x)) * 180) / Math.PI;
+  }
+  expect(Math.abs(slope(1) + 4)).toBeLessThan(3);
+  expect(Math.abs(slope(-1) + 21)).toBeLessThan(4);
+});
+
+it('keeps both pillars narrow and the moulding clear of the lower seal', () => {
+  for (const [id, edge, row, x, column] of [
+    ['882936', 1, 310, 265, 217],
+    ['511640', 0, 215, 752, 840],
+  ] as const) {
+    const plate = scan(id);
+    const glass = projected(plate, seal);
+    const rail = projected(plate, trim);
+    const rubber = span(glass, 'y', row)[edge];
+    const joint = span(projected(plate, upper), 'y', row)[edge];
+    expect(Math.abs(rubber - x), id).toBeLessThan(4);
+    expect(Math.abs(joint - rubber), id).toBeGreaterThan(8);
+    expect(Math.abs(joint - rubber), id).toBeLessThan(18);
+    const gap = span(rail, 'x', column)[0] - span(glass, 'x', column)[1];
+    expect(gap, id).toBeGreaterThan(5);
+    expect(gap, id).toBeLessThan(10);
+    if (id === '882936') {
+      const tip = Math.max(...rail.flatMap((t) => t.points.map((p) => p[0])));
+      expect(Math.abs(tip - 270)).toBeLessThan(3);
+    }
+  }
+});
+
+it('registers the distant side of № 4107 as well as the landmarks on the front', () => {
+  const plate = scan('tp650917');
+  const shell = projected(plate, surface('body.shell'));
+  for (const row of [360, 415, 475, 505]) {
+    expect(Math.abs(span(shell, 'y', row)[0] - 212)).toBeLessThan(3);
+  }
+  const marks = compare(plate);
+  expect(rms(marks.filter((m) => !m.check))).toBeLessThan(2.1);
+  expect(rms(marks.filter((m) => m.check))).toBeLessThan(2.6);
 });

@@ -1,6 +1,6 @@
 // The rolled rail and the enamel badge. Coordinates of the lettering are mm on the face
 // of the badge, rightwards and upwards from the centre (2078334, 1897121 and 1408715).
-import { frontEnd } from '../../../data/index';
+import { frontEnd, shellForm } from '../../../data/index';
 import type { Pt } from '../../core/curve';
 import type { Vec3 } from '../../core/meshBuilder';
 import type { PartMeshes } from '../../core/partMeshes';
@@ -33,9 +33,10 @@ function addRail(layout: FrontLayout, meshes: PartMeshes): void {
     [-2, half],
   ];
   const coarse = layout.quality === 'mobile';
-  const runs = layout.runs();
+  const end = layout.surface.runAtX(rail.endXMm, centre);
+  const runs = [-end, ...layout.runs().filter((u) => Math.abs(u) < end), end];
   const path = coarse
-    ? runs.filter((u, i) => i % 2 === 0 || Math.abs(u) === frontEnd.windscreen.seal.z[1])
+    ? runs.filter((u, i) => i % 2 === 0 || Math.abs(u) >= shellForm.frontCap.returnFromMm)
     : runs;
   const strip: Pt[] = [
     [-2, -half],
@@ -52,7 +53,19 @@ function addRail(layout: FrontLayout, meshes: PartMeshes): void {
     [11.8, 3],
     [9, 3],
   ];
-  sweep(hardware, recess, layout.runs().map(frame));
+  sweep(hardware, recess, runs.map(frame));
+  // Small end pieces close the two beads at the post (882936).
+  for (const side of [-1, 1]) {
+    const cap: Pt[] = [
+      [-1, -half],
+      [e - 3, -half],
+      [e + 1, -half + 4],
+      [e + 1, half - 4],
+      [e - 3, half],
+      [-1, half],
+    ];
+    sweep(hardware, cap, [frame(side * (end - 5)), frame(side * (end + 1))]);
+  }
   for (let n = -7; n <= 7; n += 1) {
     const { origin, right, up } = frame(162 * n);
     revolve(

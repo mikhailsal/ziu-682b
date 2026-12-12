@@ -62,7 +62,14 @@ export function endLean(xp: number, y: number): number {
   const near = (distance: number): number =>
     1 - smoothstep(shellForm.capSeamMm, shellForm.capSeamMm + LEAN_FADE_MM, distance);
   const rearShift = lean.rear.slope * Math.max(0, y - lean.rear.fromHeightMm);
-  const frontShift = lean.front.slope * Math.max(0, y - lean.front.fromHeightMm);
+  const [from, to] = shellForm.frontCap.brow;
+  const relief =
+    y < from
+      ? Math.max(0, (y - wall.beltHeightMm) / (from - wall.beltHeightMm))
+      : 1 - smoothstep(from, to, y);
+  const frontShift =
+    lean.front.slope * Math.max(0, y - lean.front.fromHeightMm) +
+    shellForm.frontCap.browReliefMm * relief;
   return rearShift * near(xp - rear.xMm) + frontShift * near(front.xMm - xp);
 }
 

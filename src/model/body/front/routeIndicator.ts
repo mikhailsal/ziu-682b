@@ -49,7 +49,11 @@ function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
       const bottom = Math.max(0, 1 - (y - route.housingBottomMm) / route.housingCornerMm);
       const side = Math.max(0, 1 - (route.housingHalfMm - Math.abs(z)) / route.housingTopCornerMm);
       const height = y + rise * (roofHeight(z) - crown - drop) + inset * bottom;
-      return [x, height, z - Math.sign(z) * side * inset];
+      // The lip rolls back below the flat glass. Its rear edge already lies inside the cap.
+      const [middle, outer] = route.lowerReturnMm;
+      const roll = middle + (outer - middle) * (z / route.housingHalfMm) ** 2;
+      const returnMm = x === end ? 0 : bottom * roll;
+      return [x - returnMm, height, z - Math.sign(z) * side * inset];
     });
   // The lower and side edges have a small radius. Above the sign the sheet turns over a
   // broader radius to form the visor. A return behind the board closes the inner wall.

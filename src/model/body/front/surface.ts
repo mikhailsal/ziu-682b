@@ -153,7 +153,10 @@ export class FrontSurface {
 
   /** The run and the height of the wall point that is seen at (z, y) in the front view. */
   fromFrontView(z: number, y: number): Pt {
-    return [this.runAt(z / wallScale(y)), y];
+    // The brow and the apron both depart from the plan contour. Solve on the
+    // actual section so the lamp and its registration landmark share a centre.
+    const run = this.where(([xp, zp]) => capPlan(xp, zp, y)[1] * wallScale(y) >= Math.abs(z));
+    return [Math.sign(z) * run, y];
   }
 
   /** The unit normal of the wall, pointing out of the body. */

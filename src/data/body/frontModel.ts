@@ -12,6 +12,10 @@ interface Box {
 const drawing = 'drawing' satisfies Fidelity;
 const photo = 'photo' satisfies Fidelity;
 
+// The lower bead determines the colour break on 1408715. Clearance under the
+// seal and the short ends at the posts are read from 882936, 511640 and 2078334.
+const beltMoulding = { fidelity: photo, y: [1407, 1451], proudMm: 15, endXMm: 8130 } as const;
+
 export const frontEnd = {
   mask: {
     fidelity: drawing,
@@ -22,28 +26,29 @@ export const frontEnd = {
     bottomMm: 672,
     sheetMm: 1,
     /** The colour changes at the lower edge of the belt moulding (Moscow № 4004, 1408715). */
-    paintSplitMm: 1417,
+    paintSplitMm: beltMoulding.y[0],
   },
   windscreen: {
-    fidelity: drawing,
+    fidelity: photo,
     /**
-     * The outer line of the rubber seal of the door-side pane, by the front view of the drawing.
+     * The outer line of the rubber seal of the door-side pane, from the front view adjusted
+     * at the top and the outer post by 837876, 882936 and 511640.
      * The side view draws its rear edge 200–230 mm from the end of the body, which answers to
-     * panes turned 9,5° in plan; the photographs give about 5.5° (shellForm.frontCap), so of the side
+     * panes turned 9.5° in plan. The photo fit gives about 7° (shellForm.frontCap), so of the side
      * view only the front edge is compared (open question front-windscreen-vee).
      */
-    seal: { z: [19, 1222], y: [1476, 2475] } satisfies Box,
+    seal: { z: [19, 1229], y: [1476, 2466] } satisfies Box,
     /** Corner radii of the seal line, top and bottom; the photographs read 100–150 mm. */
-    cornerTopMm: 112,
-    cornerBottomMm: 108,
-    sealWidthMm: 20,
+    cornerTopMm: 108,
+    cornerBottomMm: 120,
+    sealWidthMm: 22,
     /** How far the seal stands out of the skin and how deep the glass sits: a guess. */
-    sealProudMm: 4,
+    sealProudMm: 5,
     glassInsetMm: 6,
     /** Tempered glass «сталинит», book p. 8. */
     glassMm: 5,
   },
-  beltMoulding: { fidelity: drawing, y: [1417, 1467], proudMm: 15 },
+  beltMoulding,
   /** The grip is on the lower half of the post on № 425 and № 4004. Projection estimated. */
   grip: { fidelity: photo, baseY: 1780, heightMm: 192, projectionMm: 55, tubeMm: 16 },
   emblem: {
@@ -73,9 +78,11 @@ export const frontEnd = {
   },
   route: {
     fidelity: drawing,
+    /** The rolled lower edge and lower corners are refined from 837876 and 99890. */
+    lipFidelity: photo,
     housingHalfMm: 634,
-    housingBottomMm: 2501,
-    housingCornerMm: 43,
+    housingBottomMm: 2509,
+    housingCornerMm: 34,
     /**
      * The sides stand straight up to the shoulder; from there a wide corner, this far across,
      * runs into the line of the roof.
@@ -84,10 +91,12 @@ export const frontEnd = {
     housingTopCornerMm: 80,
     /** The face of the box along the body, side view. */
     faceXMm: 8315,
-    frame: { z: [-618, 618], y: [2518, 2797] } satisfies Box,
-    frameCornerMm: 39,
-    window: { z: [-600, 600], y: [2537, 2779] } satisfies Box,
-    windowCornerMm: 21,
+    /** Rearward sweep of the rolled lip under the sign. */
+    lowerReturnMm: [9, 22],
+    frame: { z: [-618, 618], y: [2526, 2797] } satisfies Box,
+    frameCornerMm: 28,
+    window: { z: [-600, 600], y: [2544, 2779] } satisfies Box,
+    windowCornerMm: 16,
   },
   bumper: {
     fidelity: drawing,
@@ -134,7 +143,8 @@ export const frontEnd = {
    * Each is a box with rounded corners, as on № 161 (1897121) and № 425 (2078334). The sidelight
    * with the turn indicator is about 75 mm high on both photographs against 55 mm on
    * the drawing. Registration against the front windows, sign and headlamps places it about
-   * 30 mm lower, and the roof markers about 15 mm lower and further out (docs/acceptance.md).
+   * 30 mm lower. The roof markers sit 15 mm lower, 10 mm farther out and turn with the
+   * shoulder above the panes (837876, 882936, 2078334 and 511640).
    * The turn repeater lies on the side between the
    * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
    * of the drawing has a narrow upright line on the corner instead. How far a lamp stands out, its rim
@@ -145,7 +155,7 @@ export const frontEnd = {
   lamps: {
     fidelity: photo,
     side: { z: [673, 877], y: [695, 770], proudMm: 30 },
-    marker: { z: [1005, 1175], y: [2525, 2595], proudMm: 30 },
+    marker: { z: [994, 1176], y: [2525, 2595], proudMm: 42 },
     /** On the side wall: its ends along the body and its heights. */
     repeater: { x: [7930, 8050], y: [855, 925], proudMm: 30 },
     cornerMm: 18,

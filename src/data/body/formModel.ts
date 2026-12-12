@@ -98,7 +98,7 @@ export const shellForm = {
    * Separate transverse sections of the front cap. Photographs 837876 and 99890 from above,
    * 2078334, 511640 and 882936 from the two sides (docs/acceptance.md, stage 2). The amount
    * of bend between the visible edges is a reconstruction, not a measured glass specification.
-   * Lower bow measured at 690 mm half-width. The upper turn begins at the outside of the seal.
+   * Lower bow measured at 690 mm half-width. The upper turn starts under the outer seal.
    * returnDatumMm is a grid coordinate used only to distribute stations around the returns.
    */
   frontCap: {
@@ -106,17 +106,25 @@ export const shellForm = {
     bowMm: 10,
     /** Depth at the outer end of the exposed apron, from the silhouettes in 2078334 and 568177. */
     apronDepthMm: 132,
-    veeDeg: 5.5,
+    veeDeg: 7,
     pillarHalfMm: 19,
-    paneBendMm: 20,
+    paneBendMm: 26,
     returnFromMm: 1222,
-    browReturnFromMm: 1217,
+    browReturnFromMm: 1221,
+    /** Strength of the shoulder above the panes, estimated from the roof markers. */
+    browBendMm: 42,
+    /** The front pressing ends at the side post by the windows (882936, 511640).
+     * At the skirt it runs farther aft, to the seam of the plan. */
+    postDepthMm: 195,
+    /** The drawing shows a 16 mm break under the brow. A shallow change of lean
+     * keeps the edge of the panes forward of the slope above the lamps. */
+    browReliefMm: 12,
     returnDatumMm: 37,
     // The change from the drawn underbody to the apron is hidden behind the bumper.
     // The exposed panel has just one continuous transition to the glazing.
     tighten: [550, 672],
     glazingTransition: [672, 1350],
-    brow: [2500, 2620],
+    brow: [2480, 2590],
   },
   /**
    * Where a corner meets the side the drawing shows a crease of about 55°. The machine has a
@@ -124,7 +132,7 @@ export const shellForm = {
    * stays within 10 mm of the drawn crease. Reconstruction by the photographs.
    */
   cornerBlendMm: 30,
-  /** The seam of the end cap with the side, measured from the end (drawing, side view). */
+  /** The cap seam at the skirt, measured from the end (drawing, side view). */
   capSeamMm: 240,
   /**
    * The edge where the roof meets an end cap. The drawing gives it as one line and hides its
@@ -142,8 +150,8 @@ export const shellForm = {
   /**
    * Above the belt both ends lean towards the middle of the body: the shift along the body is
    * slope·(y − fromHeight). Straight-line fits of the two profiles of the side view: 3 mm of
-   * error at most at the rear, 8 mm at the front, where the 16 mm step under the brow of the
-   * windscreen is smoothed out until the front is finished in detail.
+   * error at most at the rear. The front also has a smooth change of lean below the brow
+   * (frontCap.browReliefMm) where the side view has a 16 mm step.
    */
   lean: {
     rear: { fromHeightMm: 1481, slope: 0.0287 },

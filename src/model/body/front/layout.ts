@@ -6,7 +6,7 @@ import type { QualityLevel } from '../../core/builtPart';
 import type { Pt } from '../../core/curve';
 import { roundedOpening, type Opening } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
-import { add } from '../../core/sweep';
+import { add, unit } from '../../core/sweep';
 import { flareShares } from '../frontCap';
 import { skirtHeight } from '../shellForm';
 import { FrontSurface, surfaceNormal } from './surface';
@@ -99,13 +99,20 @@ export class FrontLayout {
     return out === 0 ? at : add(at, this.normal([run, w]), out);
   }
 
-  normal([run, w]: Pt): Vec3 {
-    // by the seam the roof edge has no rounding: all its rows are one point, and the skin there
-    // is as thick as the wall below it
-    const [from, to] = [this.lift(run, LEVELS.wallTop), this.lift(run, LEVELS.roofEdge)];
-    const plain = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) < 1e-6;
-    const level = plain ? Math.min(w, LEVELS.wallTop - 1) : w;
-    return surfaceNormal((s, v) => this.lift(s, v), run, level);
+  /** The inner skin cannot follow a parallel arc smaller than its own thickness.
+   * As the roof roll dies away at the post, carry the wall offset around the arc.
+   * This also leaves all coincident stations at the gutter coincident inside. */
+  private normal([run, w]: Pt): Vec3 {
+    const at = (h: number) => surfaceNormal((s, v) => this.lift(s, v), run, h);
+    if (w < LEVELS.wallTop) return at(w);
+    const from = this.lift(run, LEVELS.wallTop);
+    const to = this.lift(run, LEVELS.roofEdge);
+    const chord = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const fraction = Math.min(1, chord / (3 * frontEnd.mask.sheetMm));
+    if (fraction === 1) return at(w);
+    const wall = at(LEVELS.wallTop - 1);
+    if (fraction < 1e-6) return wall;
+    return unit(add(add([0, 0, 0], wall, 1 - fraction), at(w), fraction));
   }
 
   /** Lines of the grid across the cap, both sides, with the lines the parts ask for. */
@@ -125,7 +132,12 @@ export class FrontLayout {
     const glazing = flareShares(this.quality === 'mobile' ? 3 : this.density.flare).map(
       (part) => start + (end - start) * part,
     );
-    return [...glazing, LEVELS.sillEnd, LEVELS.brow];
+    const bands = this.quality === 'mobile' ? 1 : this.quality === 'medium' ? 4 : 7;
+    const brow = Array.from(
+      { length: bands },
+      (_, i) => SPLIT + ((i + 1) * (LEVELS.brow - SPLIT)) / bands,
+    );
+    return [...glazing, LEVELS.sillEnd, ...brow];
   }
 
   /** Rows of the rounded roof edge, from the top of the wall. */

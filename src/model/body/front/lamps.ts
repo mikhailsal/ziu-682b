@@ -25,6 +25,8 @@ interface Lamp {
   readonly face: Face;
   readonly size: Pt;
   readonly proudMm: number;
+  /** A flat foot must reach the curved shoulder even at its outer corners. */
+  readonly seatMm: number;
   readonly amber: boolean;
   /** Viewed from the road, the outer chamber of each lower lamp is darker (1408715). */
   readonly turnSide?: 1 | -1;
@@ -33,22 +35,24 @@ interface Lamp {
 /** The die-cast base rolls in under the lens. A separate black gasket seals it to the skin. */
 function addBase(lamp: Lamp, pieces: number, meshes: PartMeshes): void {
   const { face, size } = lamp;
+  const back = -lamp.seatMm;
   const at = (depth: number, inset: number): Vec3[] =>
     section(face, depth, roundedContour(size, lamps.cornerMm, pieces, inset));
   cappedMolding(
     meshes.mesh('seal', 'rubber'),
-    [at(-8, 2), at(-1, 0.5), at(3, 2)],
-    face(-8, [0, 0]),
+    [at(back, 2), at(-1, 0.5), at(3, 2)],
+    face(back, [0, 0]),
     face(3, [0, 0]),
   );
+  const lip = lamp.proudMm - 11;
   closedRim(meshes.mesh('rim', 'steel'), [
     at(-5, 1),
     at(1, 0),
-    at(10, 0.5),
-    at(15, 2.5),
-    at(19, 5),
-    at(19, lamps.rimMm),
-    at(13, lamps.rimMm + 0.7),
+    at(lip - 9, 0.5),
+    at(lip - 4, 2.5),
+    at(lip, 5),
+    at(lip, lamps.rimMm),
+    at(lip - 6, lamps.rimMm + 0.7),
     at(-5, lamps.rimMm + 1),
   ]);
 }
@@ -145,11 +149,13 @@ function addMobileLamp(lamp: Lamp, meshes: PartMeshes): void {
   const { face, size, proudMm, amber } = lamp;
   const at = (depth: number, inset: number): Vec3[] =>
     section(face, depth, roundedContour(size, lamps.cornerMm, 1, inset));
+  const lip = proudMm - 11;
+  const back = -lamp.seatMm;
   cappedMolding(
     meshes.mesh('rim', 'steel'),
-    [at(-6, 0), at(19, 5)],
-    face(-6, [0, 0]),
-    face(19, [0, 0]),
+    [at(back, 0), at(lip, 5)],
+    face(back, [0, 0]),
+    face(lip, [0, 0]),
   );
   cappedMolding(
     amber ? meshes.mesh('repeater-lens', 'lamp-amber') : meshes.mesh('lens', 'lamp-glass'),
@@ -182,18 +188,12 @@ const middle = ([from, to]: readonly [number, number]): number => (from + to) / 
 
 /** Place the lamp on the skin at the midpoint of its outline in the front view. */
 function onFront(surface: FrontSurface, side: 1 | -1, box: Box, proudMm: number): Lamp {
-  const y = middle(box.y);
-  let [low, high] = [0, surface.halfSpan];
-  for (let i = 0; i < 40; i += 1) {
-    const mid = (low + high) / 2;
-    if (surface.wall(mid, y)[2] >= middle(box.z)) high = mid;
-    else low = mid;
-  }
-  const run = (side * (low + high)) / 2;
+  const [run, y] = surface.fromFrontView(side * middle(box.z), middle(box.y));
   return {
     face: fittingFace(surface.wall(run, y), surface.normal(run, y)),
     size: [box.z[1] - box.z[0], box.y[1] - box.y[0]],
     proudMm,
+    seatMm: box === lamps.marker ? 13 : 8,
     amber: false,
     ...(box === lamps.side ? { turnSide: side } : {}),
   };
@@ -212,6 +212,7 @@ function onSide(surface: FrontSurface, side: 1 | -1): Lamp {
     face: fittingFace([middle(x), height, side * z], [0, -lean, side * rise]),
     size: [x[1] - x[0], y[1] - y[0]],
     proudMm,
+    seatMm: 8,
     amber: true,
   };
 }
