@@ -58,19 +58,35 @@ function glazing(z: number, scale: number): number {
 }
 
 /**
- * Continue a section with a circular return tangent to both its front and the side. At the brow
+ * Continue a section with a return tangent to both its front and the side. At the brow
  * the turn starts sooner. The last station is the joint with the side panel. It is
  * closer to the front along the pillar than at the skirt.
  */
-function roundedSection(face: Section, start: number, depth: number, z: number, joint: number): Pt {
+function roundedSection(
+  face: Section,
+  band: 'apron' | 'glass' | 'brow',
+  depth: number,
+  z: number,
+): Pt {
+  const start = band === 'brow' ? shape.browReturnFromMm : tangent;
+  const joint = band === 'apron' ? seam : shape.postDepthMm;
   if (depth <= baseDepth + 1e-8) {
     const width = z - (tangent - start) * (z / tangent) ** 6;
     return [face(width), width];
   }
   const a = Math.atan((face(start + 0.1) - face(start - 0.1)) / 0.2);
+  const u = (depth - baseDepth) / (seam - baseDepth);
+  // Above the windows the pressing starts to turn under the lamp. Its
+  // radius tightens outboard so the return still meets the straight post.
+  if (band === 'brow') {
+    const width = half - start;
+    const x = face(start);
+    const control = x + width * Math.tan(a);
+    const v = 1 - u;
+    return [x * v * v + 2 * control * u * v + joint * u * u, half - width * v * v];
+  }
   const radius = (half - start) / (1 - Math.sin(a));
   const end = face(start) + radius * Math.cos(a);
-  const u = (depth - baseDepth) / (seam - baseDepth);
   const station = shape.returnDatumMm + u * (joint - shape.returnDatumMm);
   if (station >= end) return [station, half];
   const angle =
@@ -89,13 +105,13 @@ function between(a: Pt, b: Pt, fraction: number): Pt {
 function sectionAt(depth: number, z: number, y: number): Pt {
   const [low, high] = shape.tighten;
   const bottom: Pt = [depth + lowerCamber(z), z];
-  const apron = roundedSection(apronDepth, tangent, depth, z, seam);
+  const apron = roundedSection(apronDepth, 'apron', depth, z);
   const t = Math.max(0, Math.min(1, (y - low) / (high - low)));
   const lower = between(bottom, apron, ease(t));
   const [from, to] = shape.brow;
   const scale = wallScale(Math.min(y, from));
   const pane = (width: number): number => glazing(width, scale);
-  const glass = roundedSection(pane, tangent, depth, z, shape.postDepthMm);
+  const glass = roundedSection(pane, 'glass', depth, z);
   const [start, end] = shape.glazingTransition;
   if (y < end) {
     const u = Math.max(0, (y - start) / (end - start));
@@ -106,9 +122,9 @@ function sectionAt(depth: number, z: number, y: number): Pt {
   // comes forward, then sweeps back more steeply under each marker lamp.
   const header = (width: number): number => {
     const w = width / shape.browReturnFromMm;
-    return pane(width) + shape.browBendMm * (w ** 10 - w ** 2);
+    return pane(width) + shape.browBendMm * (w ** 12 - w ** 2);
   };
-  const brow = roundedSection(header, shape.browReturnFromMm, depth, z, shape.postDepthMm);
+  const brow = roundedSection(header, 'brow', depth, z);
   const tBrow = Math.min(1, (y - from) / (to - from));
   return between(glass, brow, ease(tBrow));
 }

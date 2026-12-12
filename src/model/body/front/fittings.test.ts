@@ -7,6 +7,7 @@ import { add, cross } from '../../core/sweep';
 import { buildHeadlamps } from './headlamps';
 import { buildMarkerLamps } from './lamps';
 import { buildMirrors } from './mirrors';
+import { FrontSurface } from './surface';
 
 const side = (tri: Tri): boolean => tri.points.every((point) => point[2] > 0);
 
@@ -54,21 +55,6 @@ describe.each(QUALITY_LEVELS)('оптика и крепления лобовых
     expect(front(reflector) - Math.min(...reflector.map((point) => point[0]))).toBeGreaterThan(50);
   });
 
-  it('повторители янтарные, а винты лежат в плечах всех шести рассеивателей', () => {
-    const tris = partTriangles(lamps);
-    const lens = surfaces(tris, 'lens');
-    const repeater = surfaces(tris, 'repeater-lens');
-    const screws = surfaces(tris, 'screws');
-    const finishes = new Map(lamps.fixed.map((piece) => [piece.surface, piece.material]));
-    expect(finishes.get('lens')).toBe('lamp-glass');
-    expect(finishes.get('repeater-lens')).toBe('lamp-amber');
-    for (const { y } of [frontEnd.lamps.side, frontEnd.lamps.marker, frontEnd.lamps.repeater]) {
-      const within = (point: Vec3): boolean => point[1] > y[0] && point[1] < y[1];
-      expect([...lens, ...repeater].filter(within).length).toBeGreaterThan(0);
-      expect(screws.filter(within).length).toBeGreaterThan(0);
-    }
-  });
-
   it('наружная секция подфарника темнее внутренней с обеих сторон', () => {
     const tris = partTriangles(lamps);
     const { y } = frontEnd.lamps.side;
@@ -100,5 +86,51 @@ describe.each(QUALITY_LEVELS)('оптика и крепления лобовых
     expect(Math.max(...bracket.map((point) => point[1]))).toBeGreaterThan(centreY + 80);
     expect(Math.min(...mount.map((point) => point[1]))).toBeGreaterThan(centreY + 60);
     expect(Math.min(...bracket.map((point) => point[1]))).toBeLessThan(centreY - 60);
+  });
+});
+
+describe.each(QUALITY_LEVELS)('крепления и рассеиватели фонарей, уровень %s', (quality) => {
+  const lamps = buildMarkerLamps(quality);
+  it('повторители янтарные, а винты лежат в плечах всех шести рассеивателей', () => {
+    const tris = partTriangles(lamps);
+    const lens = surfaces(tris, 'lens');
+    const repeater = surfaces(tris, 'repeater-lens');
+    const screws = [...surfaces(tris, 'screws'), ...surfaces(tris, 'marker-screws')];
+    const finishes = new Map(lamps.fixed.map((piece) => [piece.surface, piece.material]));
+    expect(finishes.get('lens')).toBe('lamp-glass');
+    expect(finishes.get('marker-lens')).toBe('lamp-glass');
+    expect(finishes.get('repeater-lens')).toBe('lamp-amber');
+    for (const { y } of [frontEnd.lamps.side, frontEnd.lamps.marker, frontEnd.lamps.repeater]) {
+      const within = (point: Vec3): boolean => point[1] > y[0] && point[1] < y[1];
+      expect(
+        [...lens, ...repeater, ...surfaces(tris, 'marker-lens')].filter(within).length,
+      ).toBeGreaterThan(0);
+      expect(screws.filter(within).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('основание повторяет угол стенки, а винты утоплены в скосы верхнего фонаря', () => {
+    const cap = new FrontSurface();
+    const centre = cap.fromFrontView(1084, 2561);
+    const origin = cap.wall(...centre);
+    const [nx, ny, nz] = cap.normal(...centre);
+    const depth = (point: Vec3): number => {
+      const [x, y, z] = add(point, origin, -1);
+      return nx * x + ny * y + nz * z;
+    };
+    const tris = partTriangles(lamps);
+    const gasket = surfaces(tris, 'marker-gasket');
+    // The two boundaries of the rubber straddle the wall even at the outer end.
+    const offsets = gasket.map(([x, y, z]) => x - cap.wall(...cap.fromFrontView(z, y))[0]);
+    expect(Math.max(...offsets.map(Math.abs))).toBeLessThan(4.1);
+    expect(Math.min(...gasket.map(depth))).toBeLessThan(-15);
+    const lens = surfaces(tris, 'marker-lens');
+    const screws = surfaces(tris, 'marker-screws');
+    expect(Math.max(...lens.map(depth))).toBeCloseTo(34, 1);
+    expect(Math.max(...screws.map(depth))).toBeLessThan(17);
+    for (const sign of [1, -1]) {
+      const ear = screws.filter((p) => (p[2] - origin[2]) * sign > 60);
+      expect(ear.length).toBeGreaterThan(0);
+    }
   });
 });

@@ -56,17 +56,23 @@ function placeScan(target: HTMLCanvasElement, plate: Plate, sample: LoadedSample
 
 function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
   const controls = measurements();
-  const { lens, k, reset, marks, bumper, legend, summary } = controls;
+  const { lens, k, reset, marks, bumper, markers, legend, summary } = controls;
   let current: Plate | undefined;
   let activeLens = 0;
   let showBumper = true;
+  let showMarkers = true;
+  function drawMarks(rows: ReturnType<typeof compare>): void {
+    const points = showMarkers ? rows : rows.filter((m) => m.key !== 'ml' && m.key !== 'mr');
+    view.mark(points, !legend.hidden);
+  }
   function paint(plate: Plate, coefficient: number, first = false): void {
     const rows = compare(plate, coefficient);
     activeLens = coefficient;
     if (first) view.show(plate, rows);
     bumper.setAttribute('aria-pressed', String(showBumper));
-    model.render(plate, coefficient, showBumper);
-    view.mark(rows, !legend.hidden);
+    markers.setAttribute('aria-pressed', String(showMarkers));
+    model.render(plate, coefficient, { bumper: showBumper, markers: showMarkers });
+    drawMarks(rows);
     k.value =
       (coefficient * 100).toLocaleString('ru-RU', {
         minimumFractionDigits: 1,
@@ -86,6 +92,10 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
     showBumper = !showBumper;
     if (current) paint(current, activeLens);
   };
+  markers.onclick = () => {
+    showMarkers = !showMarkers;
+    if (current) paint(current, activeLens);
+  };
   lens.oninput = () => {
     if (current) paint(current, lens.valueAsNumber / 100);
   };
@@ -95,7 +105,7 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
   marks.onclick = () => {
     legend.hidden = !legend.hidden;
     marks.setAttribute('aria-pressed', String(!legend.hidden));
-    if (current) view.mark(compare(current, activeLens), !legend.hidden);
+    if (current) drawMarks(compare(current, activeLens));
   };
   return {
     row: controls.row,

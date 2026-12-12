@@ -33,7 +33,7 @@ export function roundedContour(
 type Section = readonly Vec3[];
 
 /** Join corresponding points of two counter-clockwise contours, with the rear section first. */
-function join(mesh: MeshBuilder, rear: Section, front: Section): void {
+export function join(mesh: MeshBuilder, rear: Section, front: Section): void {
   for (let i = 0; i < rear.length; i += 1) {
     const j = (i + 1) % rear.length;
     mesh.quad(nth(rear, i), nth(rear, j), nth(front, j), nth(front, i));

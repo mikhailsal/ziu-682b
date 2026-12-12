@@ -35,15 +35,24 @@ function warp(grid: PlaneGeometry, plate: Plate, k: number): void {
   position.needsUpdate = true;
 }
 
+interface Visibility {
+  readonly bumper: boolean;
+  readonly markers: boolean;
+}
+
 export function modelLayer(canvas: HTMLCanvasElement) {
   const renderer = makeStandRenderer(canvas);
   const subject = stageSubject('front', 'high');
   const stand = buildStandScene(subject, { look: 'final', lines: false }, renderer);
-  const bumper = subject.parts.find((part) => part.id === 'body.bumper-front');
-  const bumperMeshes = stand.scene.children.filter(
-    (item) =>
-      item instanceof Mesh && bumper?.fixed.some((piece) => piece.geometry === item.geometry),
-  );
+  function meshesFor(id: string, prefix = '') {
+    const part = subject.parts.find((item) => item.id === id);
+    const pieces = part?.fixed.filter((piece) => !prefix || piece.surface?.startsWith(prefix));
+    return stand.scene.children.filter(
+      (item) => item instanceof Mesh && pieces?.some((piece) => piece.geometry === item.geometry),
+    );
+  }
+  const bumperMeshes = meshesFor('body.bumper-front');
+  const markerMeshes = meshesFor('body.marker-lamps', 'marker-');
   for (const item of stand.scene.children) {
     if (item instanceof Mesh && item.material instanceof ShadowMaterial) item.visible = false;
   }
@@ -62,12 +71,21 @@ export function modelLayer(canvas: HTMLCanvasElement) {
   plane.frustumCulled = false;
   screen.add(plane);
   let previous: Plate | undefined;
-  let bumperVisible = true;
+  let visible: Visibility = { bumper: true, markers: true };
   return {
-    render(plate: Plate, k: number, showBumper: boolean) {
-      if (previous !== plate || showBumper !== bumperVisible) {
-        bumperVisible = showBumper;
-        for (const mesh of bumperMeshes) mesh.visible = bumperVisible;
+    render(plate: Plate, k: number, show: Visibility) {
+      if (
+        previous !== plate ||
+        visible.bumper !== show.bumper ||
+        visible.markers !== show.markers
+      ) {
+        // The stand normally caches the first shadow map. Removing a fitting
+        // must also remove its shadow, even when the camera stays in place.
+        if (visible.bumper !== show.bumper || visible.markers !== show.markers)
+          renderer.shadowMap.needsUpdate = true;
+        visible = show;
+        for (const mesh of bumperMeshes) mesh.visible = show.bumper;
+        for (const mesh of markerMeshes) mesh.visible = show.markers;
         const { width, height } = plate;
         const scale = Math.min(2.5, 2000 / Math.max(width, height));
         renderer.setSize(Math.round(width * scale), Math.round(height * scale), false);

@@ -292,15 +292,24 @@ it('leaves the thin strip of metal above the windscreen visible from above', () 
   }
 });
 
+it('checks the roof markers against all 46 visible centres without moving the cameras', () => {
+  const centres = PLATES.flatMap((plate) =>
+    compare(plate).filter((mark) => mark.key === 'ml' || mark.key === 'mr'),
+  );
+  expect(centres).toHaveLength(46);
+  expect(centres.every((mark) => mark.check)).toBe(true);
+  expect(rms(centres)).toBeLessThan(3);
+});
+
 // Approximate axes on the high view of № 257. Use the fasteners, since the
 // apparent outline of each lens includes its depth and the rounded corners.
 it('turns the marker lamps with the upper corners of the body', () => {
-  const screws = surface('body.marker-lamps', 'screws');
+  const screws = surface('body.marker-lamps', 'marker-screws');
   const plate = scan('837876');
   function slope(side: number) {
     function centre(end: number) {
       const screw = screws.filter((t) =>
-        t.points.every(([, y, z]) => y > 2500 && z * side > 0 && (Math.abs(z) - 1085) * end > 0),
+        t.points.every(([, , z]) => z * side > 0 && (Math.abs(z) - 1084) * end > 0),
       );
       const pixels = projected(plate, screw).flatMap((t) => t.points);
       expect(pixels.length).toBeGreaterThan(0);

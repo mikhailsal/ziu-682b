@@ -14,7 +14,8 @@ import {
   section,
   slottedScrew,
 } from './fittings';
-import { DENSITY, type Box } from './layout';
+import { DENSITY } from './layout';
+import { addRoofMarker } from './roofMarker';
 import { FrontSurface } from './surface';
 
 export const MARKER_LAMPS_ID = 'body.marker-lamps';
@@ -164,14 +165,6 @@ function addMobileLamp(lamp: Lamp, meshes: PartMeshes): void {
     face(proudMm, [0, 0]),
   );
   if (lamp.turnSide !== undefined) addChambers(lamp, meshes, 0);
-  else if (!amber) {
-    cappedMolding(
-      meshes.mesh('prisms', 'lamp'),
-      [at(proudMm - 7, 14)],
-      face(proudMm - 11, [0, 0]),
-      face(proudMm - 6, [0, 0]),
-    );
-  }
   for (const end of [-1, 1]) {
     const u = end * (size[0] / 2 - 12);
     const shoulder: Face = (depth, [x, y]) => face(depth - end * x * 0.57, [u + x, y]);
@@ -187,15 +180,16 @@ function addMobileLamp(lamp: Lamp, meshes: PartMeshes): void {
 const middle = ([from, to]: readonly [number, number]): number => (from + to) / 2;
 
 /** Place the lamp on the skin at the midpoint of its outline in the front view. */
-function onFront(surface: FrontSurface, side: 1 | -1, box: Box, proudMm: number): Lamp {
+function onFront(surface: FrontSurface, side: 1 | -1): Lamp {
+  const box = lamps.side;
   const [run, y] = surface.fromFrontView(side * middle(box.z), middle(box.y));
   return {
     face: fittingFace(surface.wall(run, y), surface.normal(run, y)),
     size: [box.z[1] - box.z[0], box.y[1] - box.y[0]],
-    proudMm,
-    seatMm: box === lamps.marker ? 13 : 8,
+    proudMm: box.proudMm,
+    seatMm: 8,
     amber: false,
-    ...(box === lamps.side ? { turnSide: side } : {}),
+    turnSide: side,
   };
 }
 
@@ -222,11 +216,8 @@ export const buildMarkerLamps: PartBuilder = (quality): BuiltPart => {
   const meshes = new PartMeshes();
   const pieces = Math.max(2, DENSITY[quality].corner / 2 - 1);
   for (const side of [1, -1] as const) {
-    const fixtures = [
-      onFront(surface, side, lamps.side, lamps.side.proudMm),
-      onFront(surface, side, lamps.marker, lamps.marker.proudMm),
-      onSide(surface, side),
-    ];
+    addRoofMarker(surface, side, meshes, quality === 'mobile' ? 1 : pieces);
+    const fixtures = [onFront(surface, side), onSide(surface, side)];
     for (const lamp of fixtures) {
       if (quality === 'mobile') {
         addMobileLamp(lamp, meshes);
@@ -235,7 +226,6 @@ export const buildMarkerLamps: PartBuilder = (quality): BuiltPart => {
       addBase(lamp, pieces, meshes);
       addCover(lamp, pieces, meshes);
       if (lamp.turnSide !== undefined) addChambers(lamp, meshes, pieces + 1);
-      else if (!lamp.amber) addPrisms(meshes.mesh('prisms', 'lamp'), lamp, 2 * pieces + 2);
     }
   }
   return { id: MARKER_LAMPS_ID, layer: 'equipment', fixed: meshes.build() };

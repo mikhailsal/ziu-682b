@@ -121,7 +121,9 @@ export const shellForm = {
     pillarHalfMm: 19,
     paneBendMm: 26,
     returnFromMm: 1222,
-    browReturnFromMm: 1221,
+    // Turn under the outer ends of the markers, before the edge of the panes.
+    // These are plan coordinates, before the taper of the upper side is applied.
+    browReturnFromMm: 1192,
     /** Strength of the shoulder above the panes, estimated from the roof markers. */
     browBendMm: 42,
     /** The front pressing ends at the side post by the windows (882936, 511640).
@@ -154,10 +156,11 @@ export const shellForm = {
    * That is 15–40 mm at the front and 30–50 mm at the rear; one radius is taken for both. It
    * takes 12 mm off the drawn corner, less than the tolerance of the digitization, so the outline
    * still agrees with the drawing.
-   * Along the side the roof keeps its crease at the gutter, so the radius fades to nothing over
-   * `fadeMm` of the plan contour before the seam of the cap.
+   * Along the side the roof keeps its crease at the gutter, so the radius fades to nothing before
+   * the side seam. At the front the roll is still visible above the marker (837876,
+   * 1503104, 2078334). Only the short return into the post loses its radius.
    */
-  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 245 },
+  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 117 },
   /**
    * Above the belt both ends lean towards the middle of the body: the shift along the body is
    * slope·(y − fromHeight). Straight-line fits of the two profiles of the side view: 3 mm of

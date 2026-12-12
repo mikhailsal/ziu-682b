@@ -152,6 +152,20 @@ it('обшивка плавно подходит к нижней кромке г
   expect(fall(0)).toBeGreaterThan(0);
 });
 
+it.each(QUALITY_LEVELS)('верхние углы закругляются под обоими фонарями, уровень %s', (quality) => {
+  const skin = partTriangles(build('body.front-mask', quality));
+  const cut = sectionCurve(skin, 'skin-upper', { axis: 'y', at: 2561 }, 'z', 'x');
+  for (const side of [1, -1]) {
+    // The old pressing bowed only 5.7 mm on this 168 mm span. Read the
+    // actual skin, independently of the model's analytical section.
+    const x = (z: number) => valueAt(cut, side * z);
+    const sag = x(1084) - (x(1000) + x(1168)) / 2;
+    expect(sag).toBeGreaterThan(8);
+    expect(sag).toBeLessThan(10);
+    expect(x(1084) - x(1168)).toBeGreaterThan(x(1000) - x(1084));
+  }
+});
+
 describe.each(QUALITY_LEVELS)('лобовая часть, уровень качества %s', (quality) => {
   const built = new Map(STAGE_PARTS.map((id) => [id, build(id, quality)]));
   const tris = (id: string): Tri[] => partTriangles(built.get(id) ?? build(id, quality));
@@ -272,14 +286,14 @@ describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, у
   it.each([1, -1])('размеры фонарей, повторителей и мест крепления на стороне %i', (sign) => {
     const { side, marker, repeater } = frontEnd.lamps;
     const reflect = ([x, y, z]: Vec3): Vec3 => [x, y, z * sign];
-    const rims = on(tris('body.marker-lamps'), 'rim')
+    const rims = on(tris('body.marker-lamps'), 'rim', 'marker-rim')
       .filter((tri) => tri.points.every((point) => point[2] * sign > 0))
       .map(({ surface, points: [a, b, c] }): Tri => ({
         surface,
         points: [reflect(a), reflect(b), reflect(c)],
       }));
     // the same lamps stand on the other side
-    const bothSides = on(tris('body.marker-lamps'), 'rim');
+    const bothSides = on(tris('body.marker-lamps'), 'rim', 'marker-rim');
     expect(bothSides).toHaveLength(2 * rims.length);
     expect(span(bothSides, 2)[0]).toBeCloseTo(-span(bothSides, 2)[1], 3);
     const between = ([from, to]: readonly [number, number]): Tri[] =>
@@ -303,7 +317,7 @@ describe.each(QUALITY_LEVELS)('фонари и буксирные крюки, у
     expect(span(onSide, 2)[1]).toBeGreaterThan(halfWidth + repeater.proudMm - 12);
     expect(span(onSide, 2)[1]).toBeLessThan(halfWidth + repeater.proudMm + 1);
     // every lens stands out of the shell, none is sunk into it
-    const lenses = on(tris('body.marker-lamps'), 'lens');
+    const lenses = on(tris('body.marker-lamps'), 'lens', 'marker-lens');
     expect(lenses.length).toBeGreaterThan(0);
     expect(nearest(lenses)).toBeGreaterThan(2);
   });

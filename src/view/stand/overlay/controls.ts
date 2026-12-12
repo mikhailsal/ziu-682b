@@ -109,6 +109,8 @@ export function measurements() {
   marks.setAttribute('aria-pressed', 'false');
   const bumper = button('Бампер');
   bumper.title = 'Показать или скрыть передний бампер с креплениями';
+  const markers = button('Верхние фонари');
+  markers.title = 'Показать или скрыть оба габаритных фонаря над стёклами';
   const legend = element('div', 'match-key');
   legend.append(
     element('span', undefined, '○ Опора'),
@@ -119,6 +121,6 @@ export function measurements() {
   const summary = element('span', 'match-metadata');
   const label = element('label', 'match-row match-lens', 'Дисторсия');
   label.append(lens, k);
-  row.append(label, reset, marks, bumper, summary);
-  return { row, lens, k, reset, marks, bumper, legend, summary };
+  row.append(label, reset, marks, bumper, markers, summary);
+  return { row, lens, k, reset, marks, bumper, markers, legend, summary };
 }
