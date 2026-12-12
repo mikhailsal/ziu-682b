@@ -159,9 +159,11 @@ describe.each(QUALITY_LEVELS)('оболочка кузова, уровень к�
   });
 
   it('тест опорной поверхности: вершины лежат на опорной оболочке', () => {
-    const far = Math.max(
-      ...tris.flatMap((tri) => tri.points.map((point) => reference.distanceMm(point))),
-    );
+    // Dense roof sections can exceed the argument limit of Math.max(...points).
+    let far = 0;
+    for (const tri of tris) {
+      for (const point of tri.points) far = Math.max(far, reference.distanceMm(point));
+    }
     expect(far).toBeLessThanOrEqual(REFERENCE_TOLERANCE_MM[quality]);
   });
 

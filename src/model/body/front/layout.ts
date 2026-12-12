@@ -20,6 +20,7 @@ import { FrontSurface, surfaceNormal } from './surface';
  */
 export const BAND = 100;
 const [SPLIT, BROW_TOP] = shellForm.frontCap.brow;
+export const OUTER_BROW = shellForm.frontCap.outerBrowStartMm;
 export { SPLIT };
 const BOTTOM = frontEnd.mask.bottomMm;
 export const LEVELS = {
@@ -65,6 +66,23 @@ export interface Box {
   readonly y: readonly [number, number];
 }
 
+/** Lift the upper outer edge only. The seal, opening and bent glass share
+ * this coordinate map. The sill and the first row above the pane stay put. */
+function paneHeight(run: number, w: number): number {
+  const {
+    seal,
+    outerRiseMm,
+    riseSpanMm: [start, end],
+  } = frontEnd.windscreen;
+  const high = seal.y[1];
+  const t = Math.min(1, Math.max(0, (Math.abs(run) - start) / (end - start)));
+  const rise = Math.max(
+    0,
+    Math.min((w - OUTER_BROW) / (high - OUTER_BROW), (SPLIT - w) / (SPLIT - high)),
+  );
+  return w + outerRiseMm * t * t * (3 - 2 * t) * rise;
+}
+
 export class FrontLayout {
   readonly surface = new FrontSurface();
   readonly density: Density;
@@ -84,7 +102,7 @@ export class FrontLayout {
     if (w > SPLIT) {
       return surface.wall(run, SPLIT + ((w - SPLIT) / (LEVELS.brow - SPLIT)) * (BROW_TOP - SPLIT));
     }
-    if (w >= BOTTOM) return surface.wall(run, w);
+    if (w >= BOTTOM) return surface.wall(run, paneHeight(run, w));
     // The side cut for the bumper is vertical. Following a single grid column down
     // the changing corner would pull its upper end across the bumper return.
     const [x] = surface.wall(run, BOTTOM);
@@ -137,7 +155,9 @@ export class FrontLayout {
       { length: bands },
       (_, i) => SPLIT + ((i + 1) * (LEVELS.brow - SPLIT)) / bands,
     );
-    return [...glazing, LEVELS.sillEnd, ...brow];
+    // Split the tall cells either side of the top corner of each opening.
+    const corner = this.quality === 'high' ? [2335, 2410] : [];
+    return [...glazing, LEVELS.sillEnd, OUTER_BROW, ...corner, ...brow];
   }
 
   /** Rows of the rounded roof edge, from the top of the wall. */

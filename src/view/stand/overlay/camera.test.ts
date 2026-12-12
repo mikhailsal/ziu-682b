@@ -29,6 +29,18 @@ describe('registration in original photo pixels', () => {
     }
   });
 
+  it('resolves the rim and rubber in the depth buffer even on distant views', () => {
+    for (const plate of PLATES) {
+      const { near, far } = plateCamera(plate);
+      const metres = plate.pose[5] / 1000;
+      // A 24-bit depth step at the front panel, in millimetres.
+      const step = (1000 * metres ** 2 * (1 / near - 1 / far)) / (2 ** 24 - 1);
+      expect(step, plate.file).toBeLessThan(0.1);
+      expect(metres - near, plate.file).toBeGreaterThan(2);
+      expect(far - metres, plate.file).toBeGreaterThan(12);
+    }
+  });
+
   it('preserves the principal point, depth and handedness with or without overscan', () => {
     for (const plate of PLATES) {
       const camera = plateCamera(plate);

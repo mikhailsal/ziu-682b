@@ -16,7 +16,12 @@ const chord = Math.tan((shape.veeDeg * Math.PI) / 180) * span;
 const blend = cornerBlendFrom(front);
 const sideDepth = cornerDepth(front, half) + shellForm.cornerBlendMm;
 
-export const CAP_HEIGHTS = [...shape.tighten, ...shape.glazingTransition, ...shape.brow] as const;
+export const CAP_HEIGHTS = [
+  ...shape.tighten,
+  ...shape.glazingTransition,
+  shape.outerBrowStartMm,
+  ...shape.brow,
+] as const;
 
 type Section = (z: number) => number;
 
@@ -83,37 +88,52 @@ function between(a: Pt, b: Pt, fraction: number): Pt {
   return [a[0] + fraction * (b[0] - a[0]), a[1] + fraction * (b[1] - a[1])];
 }
 
+const topPane: Section = (width) => glazing(width, wallScale(shape.brow[0]));
+
 /**
- * Carry the window post up to the roof. A separate, displaced arc over the glass
- * gives the silhouette two bends at the lamp (1461072 and 651969). Only the
- * inner face changes here. Match its depth and tangent to the existing arc.
+ * Wrap the whole seat around the corner. Match the post in position and
+ * tangent. Ramp the curvature in over a short interval so the inner end
+ * of the pressing leaves no crease in the roof roll.
  */
 function makeHeader(): (glass: Pt) => Pt {
-  const { radius, centre } = postArc((z) => glazing(z, wallScale(shape.brow[0])));
+  const { radius, centre } = postArc(topPane);
   const turn = (shape.browJoinDeg * Math.PI) / 180;
   const join = half - radius * (1 - Math.sin(turn));
-  const target = centre - radius * Math.cos(turn) - shape.browReliefMm;
+  const target = centre - radius * Math.cos(turn);
   const [from, to] = shape.browShoulderMm;
-  // The difference of squared ramps adds a constant slope past the shoulder.
-  // Its tangent there crosses zero halfway between the ends of the shoulder.
-  const run = join - (from + to) / 2;
+  // The mean of parabolas starting between 'from' and 'to'.
+  const shoulder = (z: number) =>
+    (Math.max(0, z - from) ** 3 - Math.max(0, z - to) ** 3) / (3 * (to - from));
+  const rise = 2 * join - from - to;
+  const run = shoulder(join) / rise;
   const r = shape.browScaleMm;
   const bow = (z: number) => Math.hypot(z, r) - r;
   const slope = join / Math.hypot(join, r);
   const scale = (target - Math.tan(turn) * run) / (bow(join) - slope * run);
-  const bend = (Math.tan(turn) - scale * slope) / (2 * (to - from));
+  const bend = (Math.tan(turn) - scale * slope) / rise;
   return ([depth, width]) => {
-    if (width >= join) {
-      // Cancel the central step on the post. Fade the correction only on the flat side.
-      const t = (shape.postDepthMm - depth) / (shape.postDepthMm - centre);
-      return [depth - shape.browReliefMm * Math.min(1, t), width];
-    }
-    const shoulder = Math.max(0, width - from) ** 2 - Math.max(0, width - to) ** 2;
-    return [scale * bow(width) + bend * shoulder, width];
+    if (width >= join) return [depth, width];
+    return [scale * bow(width) + bend * shoulder(width), width];
   };
 }
 
 const header = makeHeader();
+
+/** The post and the centre finish on the same header. Start the outer
+ * transition lower. Move the 12 mm change of lean with it, retaining a
+ * convex section across the top of the glass. The bow dies out on the post. */
+function upperSection(glass: Pt, depth: number, z: number, y: number): Pt {
+  const [start, end] = shape.brow;
+  const [inner, outer] = shape.outerBrowSpanMm;
+  const brow = header(roundedSection(topPane, shape.postDepthMm, depth, z));
+  const centre = ease(Math.min(1, Math.max(0, (y - start) / (end - start))));
+  const corner = ease(Math.min(1, (y - shape.outerBrowStartMm) / (end - shape.outerBrowStartMm)));
+  const across = ease(Math.min(1, Math.max(0, (z - inner) / (outer - inner))));
+  const advance = across * (corner - centre);
+  const bow = across * corner * (1 - corner) * ease(Math.min(1, (half - z) / shape.postBlendMm));
+  const [x, width] = between(glass, brow, centre + advance);
+  return [x + shape.browReliefMm * (advance - bow), width];
+}
 
 function sectionAt(depth: number, z: number, y: number): Pt {
   const [low, high] = shape.tighten;
@@ -121,8 +141,7 @@ function sectionAt(depth: number, z: number, y: number): Pt {
   const apron = roundedSection(apronDepth, seam, depth, z);
   const t = Math.max(0, Math.min(1, (y - low) / (high - low)));
   const lower = between(bottom, apron, ease(t));
-  const [from, to] = shape.brow;
-  const scale = wallScale(Math.min(y, from));
+  const scale = wallScale(Math.min(y, shape.brow[0]));
   const pane = (width: number): number => glazing(width, scale);
   const glass = roundedSection(pane, shape.postDepthMm, depth, z);
   const [start, end] = shape.glazingTransition;
@@ -130,10 +149,7 @@ function sectionAt(depth: number, z: number, y: number): Pt {
     const u = Math.max(0, (y - start) / (end - start));
     return between(lower, glass, ease(u));
   }
-  if (y <= from) return glass;
-  const brow = header(glass);
-  const tBrow = Math.min(1, (y - from) / (to - from));
-  return between(glass, brow, ease(tBrow));
+  return y <= shape.outerBrowStartMm ? glass : upperSection(glass, depth, z, y);
 }
 
 export function capPlan(xp: number, zp: number, y: number): Pt {
@@ -179,6 +195,7 @@ export function capLine(): Pt[] {
 const CONTOUR_HEIGHTS = [
   ...shape.tighten,
   shape.glazingTransition[1],
+  shape.outerBrowStartMm,
   shape.brow[0],
   shape.brow[1],
 ];
@@ -210,7 +227,10 @@ export function capStations(
   const run = contours.map(() => 0);
   for (let i = 1; i < line.length - 1; i += 1) {
     const zp = nth(line, i)[1];
-    const limit = Math.min(maxLength(zp), zp >= middle && zp < 1020 ? 80 : 210) + 1e-9;
+    // Follow the roof arch too. A shallow plan turn can still give a long
+    // straight facet in the outline of an oblique view above the lamp.
+    const step = zp >= 940 && maxTurn < 0.1 ? 10 : Infinity;
+    const limit = Math.min(maxLength(zp), step, zp >= middle && zp < 1020 ? 80 : 210) + 1e-9;
     // the edge of the drawn flat middle and the beginning of the upper corners are lines of the cap
     let cut = zp === middle || zp === tangent || zp === pillar;
     contours.forEach((contour, k) => {

@@ -13,10 +13,12 @@ const { roof, wall, rear, front, lean } = shellForm;
 /** Height of the roof above the road at the distance `z` from the plane of symmetry. */
 export function roofHeight(z: number): number {
   const across = Math.abs(z);
+  const t = across / roof.gutterHalfWidthMm;
   return (
     roof.apexHeightMm -
     (across * across) / (2 * roof.mainRadiusMm) -
-    roof.shoulderDropMm * (across / roof.gutterHalfWidthMm) ** roof.shoulderPower
+    roof.shoulderDropMm * t ** roof.shoulderPower -
+    roof.gutterDropMm * t ** roof.gutterPower
   );
 }
 

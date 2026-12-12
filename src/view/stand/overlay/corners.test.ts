@@ -305,6 +305,14 @@ it('rounds the roof into the post above the marker', () => {
     const at = (y: number) => span(wall, 'y', y)[1];
     const offset = sag(at(a), at(b), at(c)) - sag(xs[0], xs[1], xs[2]);
     expect(Math.abs(offset), id + ' roof').toBeLessThan(0.6);
+    // Three points can miss a straight facet and a kink between them.
+    // Follow the tangent down to the post in half-pixel steps on the scan.
+    const slope = (y: number) => (Math.atan2(0.5, at(y + 0.5) - at(y)) * 180) / Math.PI;
+    for (let y = a - 5; y <= c + 2; y += 0.5) {
+      const turn = slope(y) - slope(y - 0.5);
+      expect(turn, id + ' roof reversal').toBeGreaterThan(-0.25);
+      expect(turn, id + ' roof kink').toBeLessThan(7.5);
+    }
   }
 });
 
@@ -353,7 +361,7 @@ it('turns the marker lamps with the upper corners of the body', () => {
   function slope(side: number) {
     function centre(end: number) {
       const screw = screws.filter((t) =>
-        t.points.every(([, , z]) => z * side > 0 && (Math.abs(z) - 1093) * end > 0),
+        t.points.every(([, , z]) => z * side > 0 && (Math.abs(z) - 1088) * end > 0),
       );
       const pixels = projected(plate, screw).flatMap((t) => t.points);
       expect(pixels.length).toBeGreaterThan(0);
@@ -369,6 +377,57 @@ it('turns the marker lamps with the upper corners of the body', () => {
   }
   expect(Math.abs(slope(1) + 4)).toBeLessThan(3);
   expect(Math.abs(slope(-1) + 21)).toBeLessThan(4);
+});
+
+// The registration marks are virtual intersections of straight lines.
+// These readings follow the visible rubber itself, including the corner.
+it('follows the seal under the marker on the overhead and street views', () => {
+  for (const [id, tolerance, readings] of [
+    [
+      '441163',
+      1.1,
+      [
+        [315.5, 442],
+        [319.5, 443],
+        [324.5, 443.5],
+        [328.5, 444],
+        [331.5, 445],
+        [332.5, 446],
+        [333.5, 447.5],
+      ],
+    ],
+    [
+      '2078335',
+      3.5,
+      [
+        [705.5, 478],
+        [732.5, 476.5],
+        [741.5, 475.5],
+        [750.5, 476],
+        [760.5, 479],
+        [766.5, 483.5],
+        [770.5, 488],
+      ],
+    ],
+    [
+      '511640',
+      3,
+      [
+        [780.5, 62],
+        [785.5, 61],
+        [790.5, 61],
+        [799.5, 62.5],
+        [806.5, 65],
+      ],
+    ],
+  ] as const) {
+    const rubber = projected(scan(id), seal);
+    for (const [x, y] of readings) {
+      expect(Math.abs(span(rubber, 'x', x)[0] - y), id + ' column ' + String(x)).toBeLessThan(
+        tolerance,
+      );
+    }
+  }
 });
 
 it('keeps both pillars narrow and the moulding clear of the lower seal', () => {

@@ -24,7 +24,11 @@ export function plateCamera(plate: Plate, margin = 1): PerspectiveCamera {
     .addScaledVector(forward, -depth);
   const w = width * margin,
     h = height * margin;
-  const camera = new PerspectiveCamera((360 / Math.PI) * Math.atan(h / (2 * fy)), w / h, 0.04, 230);
+  // Set the depth range from the distance to the nose. With a fixed 4 cm
+  // near plane the distant scans (441163, 99890) lose millimetres of depth
+  // precision and the rubber flickers through the rim at high magnification.
+  const near = (depth * 0.001) / 4;
+  const camera = new PerspectiveCamera((360 / Math.PI) * Math.atan(h / (2 * fy)), w / h, near, 230);
   camera.setViewOffset(w, h, width / 2 - cx, height / 2 - cy, w, h);
   // setViewOffset restores the frame's aspect. Apply the scan pixel ratio afterwards.
   camera.aspect = (w * fy) / (h * f);

@@ -113,12 +113,18 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
 
   it('основание повторяет угол стенки, а винты утоплены в скосы верхнего фонаря', () => {
     const cap = new FrontSurface();
-    const origin = cap.wall(...cap.fromFrontView(1093, 2561));
+    const origin = cap.wall(...cap.fromFrontView(1088, 2561));
     const {
       normal: [nx, ny, nz],
       face,
       size,
     } = markerFrame(cap, 1);
+    // A rigid base about 180 mm across. The original scans show the end
+    // faces from above and the opposite side of the light at street level.
+    expect(size[0]).toBeCloseTo(180, 0);
+    const yaw = (Math.atan2(nz, nx) * 180) / Math.PI;
+    expect(yaw).toBeGreaterThan(20);
+    expect(yaw).toBeLessThan(23);
     const [ux, uy, uz] = add(face(0, [1, 0]), origin, -1);
     const along = (p: Vec3) => {
       const [x, y, z] = add(p, origin, -1);
@@ -135,7 +141,7 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
     expect(Math.max(...offsets.map(Math.abs))).toBeLessThan(4.1);
     expect(Math.min(...offsets)).toBeCloseTo(-3, 0);
     expect(Math.max(...offsets)).toBeCloseTo(3, 0);
-    expect(Math.min(...gasket.map(depth))).toBeCloseTo(-14, 0);
+    expect(Math.min(...gasket.map(depth))).toBeCloseTo(-12, 0);
     const lens = surfaces(tris, 'marker-lens');
     const screws = surfaces(tris, 'marker-screws');
     const low = Math.min(...lens.map(depth));

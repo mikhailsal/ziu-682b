@@ -8,7 +8,7 @@ import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { addSheet } from '../../core/sheet';
 import { closedRim } from './fittings';
-import { FrontLayout, ring } from './layout';
+import { FrontLayout, OUTER_BROW, ring } from './layout';
 import { paneOpening } from './mask';
 
 export const WINDSCREEN_ID = 'body.windscreen';
@@ -29,7 +29,7 @@ function sheet(layout: FrontLayout, side: Side, inset: number) {
     { length: columns + 1 },
     (_, i) => edge.u0 + ((edge.u1 - edge.u0) * i) / columns,
   );
-  const vLines = [edge.v0, (edge.v0 + edge.v1) / 2, edge.v1];
+  const vLines = [edge.v0, (edge.v0 + edge.v1) / 2, OUTER_BROW, edge.v1];
   return gridTriangles({ uLines, vLines, within: edge, holes: [] });
 }
 

@@ -126,9 +126,10 @@ function flatStations(edge: Station, across: readonly number[], rounding: Roundi
 function roofShares(sampling: Sampling, maxTurn: number): number[] {
   const half = shellForm.roof.gutterHalfWidthMm;
   const dense: Pt[] = [];
-  for (let z = 0; z < half; z += 4) dense.push([z, roofHeight(z)]);
+  for (let z = 0; z < half; z += 2) dense.push([z, roofHeight(z)]);
   dense.push([half, roofHeight(half)]);
-  return resample(dense, maxTurn, sampling.acrossMm).map(([z]) => z / half);
+  // Allow for the diagonal faces where the gutter meets the cap.
+  return resample(dense, maxTurn * 0.9, sampling.acrossMm).map(([z]) => z / half);
 }
 
 /**
@@ -157,6 +158,7 @@ function wallLevels(sampling: Sampling): number[] {
     const height = nth(bounds, band + 1) - nth(bounds, band);
     const rows = Math.max(
       Math.ceil(height / sampling.bandMm),
+      nth(bounds, band) === shellForm.frontCap.outerBrowStartMm ? 4 : 1,
       nth(bounds, band) === shellForm.frontCap.brow[0] ? sampling.flareRows : 1,
       nth(bounds, band) === shellForm.frontCap.glazingTransition[0] ? 3 : 1,
       FLARE_BANDS.includes(band) ? sampling.flareRows : 1,
@@ -171,7 +173,9 @@ export function shellGrid(density: ShellDensity): ShellGrid {
   const maxTurn = (sampling.turnDeg * Math.PI) / 180;
   const across = roofShares(sampling, maxTurn);
   const pieces = planPieces();
-  const rear = resample(pieces.rear, maxTurn, sampling.lengthMm);
+  // Above the rear post both the plan and the transverse roof roll turn
+  // within a single cell. Bound the plan turn more tightly at this end.
+  const rear = resample(pieces.rear, maxTurn * 0.75, sampling.lengthMm);
   const side = splitLong(pieces.side, sampling.lengthMm);
   const front = frontStations(sampling, maxTurn);
   const faces = sampling.edgeFaces;

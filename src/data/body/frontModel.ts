@@ -37,9 +37,13 @@ export const frontEnd = {
      * panes turned 9.5° in plan. The photo fit gives about 7° (shellForm.frontCap), so of the side
      * view only the front edge is compared (open question front-windscreen-vee).
      */
-    seal: { z: [19, 1229], y: [1476, 2466] } satisfies Box,
-    /** Corner radii of the seal line, top and bottom; the photographs read 100–150 mm. */
-    cornerTopMm: 108,
+    seal: { z: [19, 1230], y: [1476, 2466] } satisfies Box,
+    // Above each outer corner the top edge climbs towards the marker.
+    // The sign still clears the rubber on both overhead views, 837876 and 441163.
+    outerRiseMm: 12,
+    riseSpanMm: [635, 1125],
+    /** Corner radii of the seal line, top and bottom, about 100–150 mm on the photographs. */
+    cornerTopMm: 99,
     cornerBottomMm: 120,
     sealWidthMm: 22,
     /** How far the seal stands out of the skin and how deep the glass sits: a guess. */
@@ -145,7 +149,7 @@ export const frontEnd = {
    * Each is a box with rounded corners, as on № 161 (1897121) and № 425 (2078334). The sidelight
    * with the turn indicator is about 75 mm high on both photographs against 55 mm on
    * the drawing. Registration against the front windows, sign and headlamps places it about
-   * 30 mm lower. The roof markers sit 14 mm lower, 18 mm farther out and turn with the
+   * 30 mm lower. The roof markers sit 14 mm lower, 13 mm farther out and turn with the
    * shoulder above the panes (837876, 882936, 2078334 and 511640).
    * The turn repeater lies on the side between the
    * corner and the front door, over the end of the bumper (№ 425; № 326, 427871); the side view
@@ -159,7 +163,7 @@ export const frontEnd = {
     side: { z: [673, 877], y: [695, 770], proudMm: 30 },
     marker: {
       // Placement and projected base width from 2078334/35, 1461072 and 651969.
-      z: [1006, 1180],
+      z: [1004, 1172],
       y: [2527, 2595],
       // [К], pp. 163–164, fig. 139a (front). No dimension lines. Scale the
       // section by the ~180 mm housing: glass depth 169/699, face 448/699,

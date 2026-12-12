@@ -71,14 +71,18 @@ export const shellForm = {
   fidelity: 'drawing' satisfies Fidelity,
   /**
    * The roof in cross-section, the same along the whole body:
-   * y(z) = apex − z² / (2·mainRadius) − shoulderDrop·(|z| / gutterHalfWidth)^shoulderPower.
+   * Separate the broad shoulder and the tighter roll into the gutter. The two
+   * drops add up to 71.3 mm at the same gutter height. At Z 955–1154 mm the
+   * section stays within 2 mm of the six drawing ordinates. See 1461072, 651969.
    * The gutter follows the top of the window pillars. The arch is fitted to the drawing.
    */
   roof: {
     apexHeightMm: 2857,
     mainRadiusMm: 6700,
-    shoulderDropMm: 71.3,
-    shoulderPower: 12,
+    shoulderDropMm: 52,
+    shoulderPower: 10,
+    gutterDropMm: 19.3,
+    gutterPower: 56,
     gutterHalfWidthMm: 1191,
   },
   /**
@@ -123,9 +127,14 @@ export const shellForm = {
     returnFromMm: 1222,
     // Plan of the pressing before side taper. The shoulder under the light
     // meets the arc of the post at the specified angle (1461072, 651969, 511640).
-    browShoulderMm: [1115, 1145],
-    browJoinDeg: 19.5,
+    browShoulderMm: [966, 1058],
+    browJoinDeg: 31.5,
     browScaleMm: 250,
+    // The outer sheet starts turning at the corner of the glazing, below
+    // the destination box. The centre only changes section above the panes.
+    outerBrowStartMm: 2280,
+    outerBrowSpanMm: [630, 975],
+    postBlendMm: 60,
     /** The front pressing ends at the side post by the windows (882936, 511640).
      * At the skirt it runs farther aft, to the seam of the plan. */
     postDepthMm: 195,
@@ -137,7 +146,7 @@ export const shellForm = {
     // The exposed panel has just one continuous transition to the glazing.
     tighten: [550, 672],
     glazingTransition: [672, 1350],
-    brow: [2480, 2575],
+    brow: [2480, 2620],
   },
   /**
    * Where a corner meets the side the drawing shows a crease of about 55°. The machine has a
@@ -158,10 +167,10 @@ export const shellForm = {
    * still agrees with the drawing.
    * Along the side the roof keeps its crease at the gutter, so the radius fades to nothing before
    * the side seam. At the front the roll is still visible above the marker (837876,
-   * 1503104, 2078334). Taper the roll over the depth of the post. A shorter
-   * transition leaves a flat diagonal above the light on 1461072 and 651969.
+   * 1503104, 2078334). The lengths of the fades are inferred from the arc over
+   * the marker on 1461072 and 651969 and the rear corner on 884032.
    */
-  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 195 },
+  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 140 },
   /**
    * Above the belt both ends lean towards the middle of the body: the shift along the body is
    * slope·(y − fromHeight). Straight-line fits of the two profiles of the side view: 3 mm of
