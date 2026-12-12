@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DRAWING_VIEW_IDS,
   formCurve,
+  frontEnd,
   param,
   REFERENCE_TOLERANCE_MM,
   SAGITTA_SECTIONS,
@@ -37,8 +38,8 @@ const reference = new ReferenceSurface(buildReferenceShell());
  * drawing is not kept (shellForm.frontCap): there the wall keeps the bow of its middle.
  */
 function frontBend(y: number): number {
-  const { tighten, glazingTransition, veeDeg, bowMm } = shellForm.frontCap;
-  if (y <= tighten[0]) return drawnBend.end('front') - tolerance;
+  const { glazingTransition, veeDeg, bowMm } = shellForm.frontCap;
+  if (y <= frontEnd.mask.bottomMm) return drawnBend.end('front') - tolerance;
   if (y <= glazingTransition[1]) return bowMm;
   return SAGITTA_SECTIONS.endChordHalfWidthMm * Math.tan((veeDeg * Math.PI) / 180) - tolerance;
 }
@@ -184,7 +185,12 @@ describe.each(QUALITY_LEVELS)('изгиб оболочки кузова, уро�
 
   it('середина лобовой части нигде не плоская: стрела не меньше заданной выпуклости', () => {
     const half = shellForm.front.flatHalfWidthMm;
-    const heights = [...withMidpoints(SAGITTA_SECTIONS.heightsMm), ...shellForm.frontCap.tighten];
+    const heights = [
+      ...withMidpoints(SAGITTA_SECTIONS.heightsMm),
+      ...shellForm.frontCap.tighten,
+      ...shellForm.frontCap.glazingTransition,
+      frontEnd.mask.paintSplitMm,
+    ];
     for (const at of heights) {
       const curve = sectionCurve(tris, 'front', { axis: 'y', at }, 'z', 'x');
       expect(bend(curve, -half, half), String(at)).toBeGreaterThanOrEqual(

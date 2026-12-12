@@ -104,16 +104,18 @@ export const shellForm = {
   frontCap: {
     fidelity: 'photo' satisfies Fidelity,
     bowMm: 10,
-    railBowMm: 13,
-    railTurnMm: 20,
+    /** Depth at the outer end of the exposed apron, from the silhouettes in 2078334 and 568177. */
+    apronDepthMm: 132,
     veeDeg: 5.5,
     pillarHalfMm: 19,
     paneBendMm: 20,
     returnFromMm: 1222,
     browReturnFromMm: 1217,
     returnDatumMm: 37,
-    tighten: [672, 1417],
-    glazingTransition: [800, 1350],
+    // The change from the drawn underbody to the apron is hidden behind the bumper.
+    // The exposed panel has just one continuous transition to the glazing.
+    tighten: [550, 672],
+    glazingTransition: [672, 1350],
     brow: [2500, 2620],
   },
   /**

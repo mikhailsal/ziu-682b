@@ -1,10 +1,11 @@
-// The open bumper pressing. The shallow crown across the middle carries through the big
-// corner into the short side return visible on № 504 and № 105 (511640 and 1461072).
+// The open bumper pressing. The two views of № 425 (2078334 and 2078335) show the
+// corner standing clear of the apron. The straight side return is visible on № 504 (511640).
 import { frontEnd, shellForm } from '../../../data/index';
 import type { PartBuilder } from '../../core/builtPart';
-import { nth, resample, type Pt } from '../../core/curve';
+import { nth, type Pt } from '../../core/curve';
 import { PartMeshes } from '../../core/partMeshes';
 import { sweep, unit, type Frame } from '../../core/sweep';
+import { apronDepth, apronSlope } from '../frontCap';
 import { addBumperMounts, addBumperSteps } from './bumperHardware';
 import { DENSITY } from './layout';
 
@@ -16,46 +17,73 @@ const UPPER_FLANGE_MM = 56;
 const FACE_X = shellForm.front.xMm + bumper.reachMm;
 const CROWN_HALF_MM = shellForm.front.flatHalfWidthMm;
 const CROWN_DEPTH_MM = shellForm.frontCap.bowMm;
-const CORNER_FINISH_X = bumper.endXMm + 12;
 
 /** The shallow central portion of the crease, including the points underneath the steps. */
 function bumperCentreX(z: number): number {
   return FACE_X - CROWN_DEPTH_MM * (z / CROWN_HALF_MM) ** 2;
 }
 
-/** The crease in plan, [x, z], from one return to the other. */
-export function bumperPath(maxTurn: number, maxLength = 320): Pt[] {
-  const shoulderX = bumperCentreX(CROWN_HALF_MM);
-  const shoulderSlope = (2 * CROWN_DEPTH_MM) / CROWN_HALF_MM;
-  const controlZ = 1010;
-  const controlX = shoulderX - shoulderSlope * (controlZ - CROWN_HALF_MM);
-  const halfWidth = bumper.halfWidthMm;
-  const across = Array.from({ length: 13 }, (_, index): Pt => {
-    const z = (CROWN_HALF_MM * index) / 12;
-    return [bumperCentreX(z), z];
+/** Offset the lower lip along its normal. Keep the exact normal next to the tight turn:
+ * estimating it across a long face and a short curved piece folds the inner flanges. */
+function onApron(z: number): Frame {
+  const a = Math.atan(apronSlope(z));
+  const x = shellForm.front.xMm - apronDepth(z) + bumper.reachMm * Math.cos(a);
+  const width = z + bumper.reachMm * Math.sin(a);
+  return {
+    origin: [x, bumper.creaseMm, width],
+    right: [Math.cos(a), 0, Math.sin(a)],
+    up: [0, 1, 0],
+  };
+}
+
+/** Circular bend tangent to the offset face and to the straight side return. */
+function returnFrames(start: Frame, maxTurn: number): Frame[] {
+  const [x, y, z] = start.origin;
+  const [nx, , nz] = start.right;
+  const a = Math.atan2(nz, nx);
+  const radius = (bumper.halfWidthMm - z) / (1 - nz);
+  const centre = x - radius * nx;
+  const count = Math.ceil((Math.PI / 2 - a) / maxTurn);
+  const bend = Array.from({ length: count }, (_, i): Frame => {
+    const angle = a + ((Math.PI / 2 - a) * (i + 1)) / count;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    return {
+      origin: [centre + radius * dx, y, bumper.halfWidthMm - radius * (1 - dz)],
+      right: [dx, 0, dz],
+      up: [0, 1, 0],
+    };
   });
-  const corner = Array.from({ length: 64 }, (_, index): Pt => {
-    const t = (index + 1) / 64;
-    const u = 1 - t;
-    return [
-      u ** 3 * shoulderX +
-        3 * u ** 2 * t * controlX +
-        3 * u * t ** 2 * 8208 +
-        t ** 3 * CORNER_FINISH_X,
-      u ** 3 * CROWN_HALF_MM + 3 * u ** 2 * t * controlZ + (3 * u * t ** 2 + t ** 3) * halfWidth,
-    ];
-  });
-  const side = [
-    ...resample([...across, ...corner], maxTurn, maxLength),
-    [bumper.endXMm, halfWidth] as Pt,
-  ];
   return [
-    ...side
-      .slice(1)
-      .reverse()
-      .map(([x, z]): Pt => [x, -z]),
-    ...side,
+    ...bend,
+    { origin: [bumper.endXMm, y, bumper.halfWidthMm], right: [0, 0, 1], up: [0, 1, 0] },
   ];
+}
+
+/** One continuous pressing from the blind side to the door side. */
+function bumperFrames(maxTurn: number, maxLength = 320): Frame[] {
+  const start = bumper.turn.fromMm;
+  const centre = Math.ceil(CROWN_HALF_MM / maxLength);
+  const angle = Math.atan(apronSlope(start)) - Math.atan(apronSlope(CROWN_HALF_MM));
+  const shoulder = Math.max(
+    Math.ceil(angle / maxTurn),
+    Math.ceil((start - CROWN_HALF_MM) / maxLength),
+  );
+  const end = onApron(start);
+  const side = [
+    ...Array.from({ length: centre }, (_, i) => onApron((CROWN_HALF_MM * i) / centre)),
+    ...Array.from({ length: shoulder }, (_, i) =>
+      onApron(CROWN_HALF_MM + ((start - CROWN_HALF_MM) * i) / shoulder),
+    ),
+    end,
+    ...returnFrames(end, maxTurn),
+  ];
+  const mirror = ({ origin: [x, y, z], right: [nx, , nz], up }: Frame): Frame => ({
+    origin: [x, y, -z],
+    right: [nx, 0, -nz],
+    up,
+  });
+  return [...side.slice(1).reverse().map(mirror), ...side];
 }
 
 function roll(centre: Pt, radii: Pt, start: number, pieces: number): Pt[] {
@@ -106,13 +134,7 @@ export const buildBumperFront: PartBuilder = (quality) => {
   const density = DENSITY[quality];
   const meshes = new PartMeshes();
   const simple = quality === 'mobile';
-  // The opening is broad enough to retain both curved ends and their short straight returns.
-  const path = simple ? bumperPath(1.65 * density.turn, 410) : bumperPath(density.turn);
-  const frames = path.map(([x, z], i): Frame => {
-    const [ax, az] = nth(path, Math.max(i - 1, 0));
-    const [bx, bz] = nth(path, Math.min(i + 1, path.length - 1));
-    return { origin: [x, bumper.creaseMm, z], right: unit([bz - az, 0, ax - bx]), up: [0, 1, 0] };
-  });
+  const frames = simple ? bumperFrames(1.65 * density.turn, 410) : bumperFrames(density.turn);
   const rolls = Math.max(2, Math.ceil(density.corner / 3));
   sweep(meshes.mesh('trough', 'paint'), bumperProfile(rolls, simple), frames);
   addBumperSteps(meshes, bumperCentreX, simple);

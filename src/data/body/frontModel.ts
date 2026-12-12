@@ -100,6 +100,9 @@ export const frontEnd = {
      * line and the edges of the face 12 mm narrower.
      */
     halfWidthMm: 1233,
+    /** Estimated on 2078334, 2078335 and 568177. Half-width on the apron where the
+     * bumper stops following the skin and turns into a straight end along the side. */
+    turn: { fidelity: photo, fromMm: 1160 },
     /** Where the bumper ends on the side, along the body. */
     endXMm: 8096,
     topMm: 655,

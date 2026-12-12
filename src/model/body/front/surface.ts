@@ -97,9 +97,13 @@ export class FrontSurface {
     return Math.sign(zp) * this.where(([, z]) => z >= target);
   }
 
-  /** The run of the door side at which the drawn contour, round its corner, stands at `x`. */
-  runAtX(x: number): number {
-    return this.where(([at]) => at <= x);
+  /** Run at X on the drawn plan, or on a horizontal section of the wall below the belt. */
+  runAtX(x: number, height?: number): number {
+    return this.where(([xp, zp]) => {
+      if (height === undefined) return xp <= x;
+      const [at] = capPlan(xp, zp, height);
+      return at + endLean(at, height) <= x;
+    });
   }
 
   private column(run: number): Column {

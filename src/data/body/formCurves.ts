@@ -208,7 +208,7 @@ export const formCurves: readonly FormCurve[] = [
       // read at the bumper: higher up the corner of the front draws in (shellForm.frontCap)
       heightMm: 600,
       wallLine: 'outer',
-      note: 'допущение: разрез принят на уровне бампера, где угол лобовой части скруглён шире всего',
+      note: 'допущение — разрез за передним бампером, ниже открытой части маски',
     },
     // Half of the contour on the door side, from the rear centre to the front centre; the mean of
     // both sides of the view.

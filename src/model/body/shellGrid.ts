@@ -5,15 +5,7 @@ import { formCurve, shellForm } from '../../data/index';
 import type { QualityLevel } from '../core/builtPart';
 import { nth, resample, splitLong, type Pt } from '../core/curve';
 import type { Vec3 } from '../core/meshBuilder';
-import {
-  CAP_HEIGHTS,
-  capEdgeLine,
-  capLine,
-  capPlan,
-  capStations,
-  capTop,
-  flareShares,
-} from './frontCap';
+import { CAP_HEIGHTS, capEdgeLine, capLine, capPlan, capStations, capTop } from './frontCap';
 import { edgeAlong, roofEdge, type EdgePlace } from './shellEdge';
 import {
   endLean,
@@ -34,8 +26,8 @@ interface Sampling {
   /** The greatest height of a row of faces of the wall, millimetres. */
   readonly bandMm: number;
   /**
-   * Rows where the corner of the front draws in: the wall is curved up its height there, and a
-   * row turns by its share of the difference between the two contours.
+   * Minimum number of equal height rows in each change of the front section. The
+   * curvature of the shorter transition is greatest near the ends, even behind the bumper.
    */
   readonly flareRows: number;
   /**
@@ -53,9 +45,8 @@ const SAMPLING: Readonly<Record<ShellDensity, Sampling>> = {
   high: { turnDeg: 4.5, lengthMm: 500, acrossMm: 300, bandMm: 600, flareRows: 14, edgeFaces: 20 },
   medium: { turnDeg: 8, lengthMm: 1000, acrossMm: 450, bandMm: 1200, flareRows: 9, edgeFaces: 12 },
   mobile: { turnDeg: 12, lengthMm: 2500, acrossMm: 650, bandMm: 3000, flareRows: 5, edgeFaces: 7 },
-  // rows of 40 mm: the wall bends where an end begins to lean and where the corner of the front
-  // draws in, and the skin of the finished body has vertices in between
-  reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, bandMm: 40, flareRows: 1, edgeFaces: 24 },
+  // Keep the reference fine enough in the short transition behind the bumper as well.
+  reference: { turnDeg: 2, lengthMm: 150, acrossMm: 150, bandMm: 40, flareRows: 16, edgeFaces: 24 },
 };
 
 /** Heights where the front cap changes its plan contour, plus the side belt. */
@@ -161,19 +152,11 @@ function wallLevels(sampling: Sampling): number[] {
   const levels: number[] = [];
   for (let band = 0; band < WALL_TOP; band += 1) {
     const height = nth(bounds, band + 1) - nth(bounds, band);
-    const transition = shellForm.frontCap.glazingTransition;
-    const withinTransition =
-      nth(bounds, band) >= transition[0] && nth(bounds, band + 1) <= transition[1];
-    const transitionStep = (transition[1] - transition[0]) / sampling.flareRows;
     const rows = Math.max(
       Math.ceil(height / sampling.bandMm),
-      withinTransition ? Math.ceil(height / transitionStep) : 1,
+      FLARE_BANDS.includes(band) ? sampling.flareRows : 1,
     );
-    const flared = FLARE_BANDS.includes(band) && rows < sampling.flareRows;
-    const shares = flared
-      ? flareShares(sampling.flareRows).slice(0, -1)
-      : Array.from({ length: rows }, (_, k) => k / rows);
-    levels.push(...shares.map((part) => band + part));
+    for (let i = 0; i < rows; i += 1) levels.push(band + i / rows);
   }
   return [...levels, WALL_TOP];
 }

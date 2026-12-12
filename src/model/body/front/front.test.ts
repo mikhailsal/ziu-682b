@@ -17,6 +17,7 @@ import {
 } from '../../../data/index';
 import {
   bend,
+  extent,
   maxFaceAngle,
   openEdges,
   partTriangles,
@@ -407,6 +408,17 @@ describe.each(QUALITY_LEVELS)('фары, бампер и зеркала, уро�
       tri.points.every((point) => Math.abs(point[2]) < 1000),
     );
     expect(span(skin, 1)[0]).toBeCloseTo(frontEnd.mask.bottomMm, 1);
+  });
+
+  it('обе кромки выреза за бампером стоят вертикально у его торцов', () => {
+    const { endXMm, topMm, bottomMm } = frontEnd.bumper;
+    const mask = on(tris('body.front-mask'), 'skin-lower');
+    for (const side of [-1, 1]) {
+      const cheek = mask.filter((t) => t.points.every(([, , z]) => side * z > 0));
+      for (const y of [bottomMm + 10, (topMm + bottomMm) / 2, topMm - 1]) {
+        expect(extent(cheek, 'y', 'x', y)?.[1]).toBeCloseTo(endXMm, 1);
+      }
+    }
   });
 
   it('на обеих площадках есть выступающие рёбра, кронштейны заходят за полки бампера', () => {

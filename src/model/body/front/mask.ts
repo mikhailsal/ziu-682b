@@ -34,18 +34,13 @@ export function recessOpening(layout: FrontLayout, side: 1 | -1) {
   return layout.opening(headlamp.recess, [radius, radius], side);
 }
 
-/** The run of the plan contour where the bumper ends: beyond it the skin goes down to the skirt. */
-function bumperEndRun(layout: FrontLayout): number {
-  return layout.surface.runAtX(bumper.endXMm);
-}
-
 /** The grid of the skin: its lines across and up, and the openings cut out of it. */
 export function skinGrid(layout: FrontLayout) {
   const holes = SIDES.flatMap((side) => [
     paneOpening(layout, side, SKIN_UNDER_SEAL_MM),
     recessOpening(layout, side),
   ]);
-  const end = bumperEndRun(layout);
+  const end = layout.surface.runAtX(bumper.endXMm, LEVELS.bottom);
   const wall = [
     LEVELS.bottom,
     ...layout.capLevels(),
@@ -58,26 +53,48 @@ export function skinGrid(layout: FrontLayout) {
   return {
     holes,
     end,
-    runs: gridLines(layout.runs([end, -end]), holes, 0),
+    runs: gridLines(layout.runs(), holes, 0),
     levels: gridLines(wall, holes, 1),
   };
 }
 
+// Split only the lower edge at the end of the bumper. Running that cut to the roof
+// would put an extra column where the diminishing roof radius meets the sheet thickness.
+function splitLip(tri: Tri2, end: number): Tri2[] {
+  if (!tri.some((p) => p[1] === LEVELS.bottom)) return [tri];
+  for (let i = 0; i < 3; i += 1) {
+    const a = nth(tri, i);
+    const b = nth(tri, (i + 1) % 3);
+    if (a[1] !== LEVELS.bottom || b[1] !== LEVELS.bottom) continue;
+    const cut = Math.sign(a[0] + b[0]) * end;
+    if (cut <= Math.min(a[0], b[0]) || cut >= Math.max(a[0], b[0])) continue;
+    const at: Pt = [cut, LEVELS.bottom];
+    const c = nth(tri, (i + 2) % 3);
+    return [
+      [a, at, c],
+      [at, b, c],
+    ];
+  }
+  return [tri];
+}
+
 function skinTriangles(layout: FrontLayout): Tri2[] {
   const { holes, end, runs, levels } = skinGrid(layout);
-  const cheek = (keep: (run: number) => boolean): Tri2[] =>
-    gridTriangles({ uLines: runs.filter(keep), vLines: [LEVELS.skirt, LEVELS.bottom], holes: [] });
+  const wall = gridTriangles({ uLines: runs, vLines: levels, holes });
+  const cheek = (uLines: number[]): Tri2[] =>
+    gridTriangles({ uLines, vLines: [LEVELS.skirt, LEVELS.bottom], holes: [] });
   return [
-    ...gridTriangles({ uLines: runs, vLines: levels, holes }),
-    ...cheek((run) => run >= end - 1e-6),
-    ...cheek((run) => run <= -end + 1e-6),
+    ...wall.flatMap((tri) => splitLip(tri, end)),
+    ...cheek([end, ...runs.filter((run) => run > end)]),
+    ...cheek([...runs.filter((run) => run < -end), -end]),
   ];
 }
 
 /** The outer face of the skin (or a face `out` millimetres off it) as the grid makes it. */
 export function skinFace(layout: FrontLayout, out = 0): (point: Pt) => Vec3 {
   const { runs, levels } = skinGrid(layout);
-  return faceted(layout, runs, [LEVELS.skirt, ...levels], out);
+  const face = faceted(layout, runs, [LEVELS.skirt, ...levels], out);
+  return (p) => (p[1] <= LEVELS.bottom ? layout.point(p, out) : face(p));
 }
 
 function addSkin(layout: FrontLayout, meshes: PartMeshes): void {

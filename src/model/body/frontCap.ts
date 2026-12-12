@@ -1,4 +1,4 @@
-// The lower seam, belt rail, glazing and brow are four separate sections. An input station is a
+// The skirt, apron, glazing and brow are separate sections. An input station is a
 // point on the plan of [Ч]. Only its first section follows that plan, with the central camber
 // visible in 837876. All the dimensions below are in mm. Depth increases towards the saloon.
 import { shellForm } from '../../data/index';
@@ -27,9 +27,21 @@ function lowerCamber(z: number): number {
   return shape.bowMm * (1 - t) ** 2 * (1 + (2 * blend * t) / middle);
 }
 
-/** Gentle curvature right across the rail, tightening only as it runs out to each pillar. */
-const rail: Section = (z) =>
-  shape.railBowMm * (z / middle) ** 2 + shape.railTurnMm * (z / tangent) ** 6;
+// The outer strip of the lower lip turns more sharply than the middle. A tangent
+// cubic carries the shallow crown out past each lamp to the start of the corner.
+const crown = shape.bowMm / middle ** 2;
+const shoulder = shape.apronDepthMm - crown * tangent ** 2;
+const shoulderWidth = tangent - middle;
+
+export function apronDepth(z: number): number {
+  const t = Math.max(0, z - middle) / shoulderWidth;
+  return crown * z ** 2 + (shoulder * t ** 2 * (2 + t)) / 3;
+}
+
+export function apronSlope(z: number): number {
+  const t = Math.max(0, z - middle) / shoulderWidth;
+  return 2 * crown * z + (shoulder * t * (4 + 3 * t)) / (3 * shoulderWidth);
+}
 
 /**
  * A shallow bow with a stronger return towards the outer seal. The quadratic and the sixth power
@@ -73,9 +85,9 @@ function between(a: Pt, b: Pt, fraction: number): Pt {
 function sectionAt(depth: number, z: number, y: number): Pt {
   const [low, high] = shape.tighten;
   const bottom: Pt = [depth + lowerCamber(z), z];
-  const belt = roundedSection(rail, tangent, depth, z);
+  const apron = roundedSection(apronDepth, tangent, depth, z);
   const t = Math.max(0, Math.min(1, (y - low) / (high - low)));
-  const lower = between(bottom, belt, t * t * (3 - 2 * t));
+  const lower = between(bottom, apron, t * t * (3 - 2 * t));
   const [from, to] = shape.brow;
   const scale = wallScale(Math.min(y, from));
   const pane = (width: number): number => glazing(width, scale);
@@ -129,21 +141,21 @@ export function capLine(): Pt[] {
   return line;
 }
 
-/** The heights of the four contours of the cap; the third is the contour of the panes. */
+/** Sample both ends of each transition, including the lip over the bumper. */
 const CONTOUR_HEIGHTS = [
-  shape.tighten[0],
+  ...shape.tighten,
   shape.glazingTransition[1],
   shape.brow[0],
   shape.brow[1],
 ];
-const PANES = 2;
+const PANES = 3;
 /**
  * A bent pane turns little from edge to edge, so the limit of the turn alone would leave it one
  * flat face: across a pane a piece may turn this share of the limit.
  */
 const PANE_TURN_SHARE = 1 / 3;
 
-/** The four contours of the cap above a line of the drawn contour, point for point. */
+/** The contours of the cap above a line of the drawn contour, point for point. */
 export function capContours(line: readonly Pt[]): Pt[][] {
   return CONTOUR_HEIGHTS.map((y) => line.map(([x, z]) => capPlan(x, z, y)));
 }

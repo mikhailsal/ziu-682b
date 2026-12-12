@@ -8,6 +8,7 @@ import { roundedOpening, type Opening } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
 import { add } from '../../core/sweep';
 import { flareShares } from '../frontCap';
+import { skirtHeight } from '../shellForm';
 import { FrontSurface, surfaceNormal } from './surface';
 
 /**
@@ -84,8 +85,12 @@ export class FrontLayout {
       return surface.wall(run, SPLIT + ((w - SPLIT) / (LEVELS.brow - SPLIT)) * (BROW_TOP - SPLIT));
     }
     if (w >= BOTTOM) return surface.wall(run, w);
-    const low = surface.bottom(run);
-    return surface.wall(run, low + ((w - LEVELS.skirt) / BAND) * (BOTTOM - low));
+    // The side cut for the bumper is vertical. Following a single grid column down
+    // the changing corner would pull its upper end across the bumper return.
+    const [x] = surface.wall(run, BOTTOM);
+    const low = skirtHeight(x);
+    const y = low + ((w - LEVELS.skirt) / BAND) * (BOTTOM - low);
+    return surface.wall(Math.sign(run) * surface.runAtX(x, y), y);
   }
 
   /** A point of the skin, moved `out` millimetres along the normal (inwards when negative). */
@@ -104,9 +109,9 @@ export class FrontLayout {
   }
 
   /** Lines of the grid across the cap, both sides, with the lines the parts ask for. */
-  runs(extra: readonly number[] = []): number[] {
+  runs(): number[] {
     const half = this.surface.runsFor(this.density.turn, this.density.lengthMm);
-    const all = [...half, ...half.map((run) => -run), ...extra];
+    const all = [...half, ...half.map((run) => -run)];
     return [...new Set(all.map((run) => Math.round(run * 1000) / 1000))].sort((a, b) => a - b);
   }
 
@@ -115,15 +120,12 @@ export class FrontLayout {
    * in, the transition into the glazing and the brow.
    */
   capLevels(): number[] {
-    const { tighten } = shellForm.frontCap;
-    const flare = flareShares(this.density.flare).map(
-      (part) => tighten[0] + (tighten[1] - tighten[0]) * part,
-    );
+    // The lower change of section is behind the bumper, below the visible sheet.
     const [start, end] = shellForm.frontCap.glazingTransition;
     const glazing = flareShares(this.quality === 'mobile' ? 3 : this.density.flare).map(
       (part) => start + (end - start) * part,
     );
-    return [...flare, ...glazing, LEVELS.sillEnd, LEVELS.brow];
+    return [...glazing, LEVELS.sillEnd, LEVELS.brow];
   }
 
   /** Rows of the rounded roof edge, from the top of the wall. */
