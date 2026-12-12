@@ -121,23 +121,30 @@ export const shellForm = {
     bowMm: 10,
     /** Depth at the outer end of the exposed apron, from the silhouettes in 2078334 and 568177. */
     apronDepthMm: 132,
-    veeDeg: 7,
+    // Unscaled chord from the flat of the centre post to the 1100 mm station.
+    // The pane turns faster beyond it. On 511640 its shoulder hides the distant vertical seal.
+    veeDeg: 4.96,
+    /** Setback at the outer tangent, measured from the centre nose in the base section. */
+    paneDepthMm: 147,
+    /** Amplitude of the vertical parabola before trimming the aperture and tapering the wall. */
+    paneCrownMm: 19,
+    // The return and centre tangent are estimates from the oblique views.
+    paneReturnPower: 9.25,
+    paneSlope: 0.024,
+    // Transition from bent glass to the pressing above the aperture.
+    paneBlendMm: [2466, 2604],
     pillarHalfMm: 19,
-    paneBendMm: 26,
     returnFromMm: 1222,
-    // Plan of the pressing before side taper. The shoulder under the light
-    // meets the arc of the post at the specified angle (1461072, 651969, 511640).
-    browShoulderMm: [966, 1058],
-    browJoinDeg: 31.5,
+    // The pressing under the lamp is tangent to the post (1461072, 651969, 511640).
+    browShoulderMm: [975, 1075],
     browScaleMm: 250,
     // The outer sheet starts turning at the corner of the glazing, below
     // the destination box. The centre only changes section above the panes.
     outerBrowStartMm: 2280,
-    outerBrowSpanMm: [630, 975],
-    postBlendMm: 60,
+    outerBrowSpanMm: [680, 1155],
     /** The front pressing ends at the side post by the windows (882936, 511640).
      * At the skirt it runs farther aft, to the seam of the plan. */
-    postDepthMm: 195,
+    postDepthMm: 201,
     /** The drawing shows a 16 mm break under the brow. A shallow change of lean
      * keeps the edge of the panes forward of the slope above the lamps. */
     browReliefMm: 12,
@@ -170,7 +177,7 @@ export const shellForm = {
    * 1503104, 2078334). The lengths of the fades are inferred from the arc over
    * the marker on 1461072 and 651969 and the rear corner on 884032.
    */
-  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 140 },
+  roofEdge: { fidelity: 'photo' satisfies Fidelity, radiusMm: 30, fadeMm: 120, frontFadeMm: 114 },
   /**
    * Above the belt both ends lean towards the middle of the body: the shift along the body is
    * slope·(y − fromHeight). Straight-line fits of the two profiles of the side view: 3 mm of

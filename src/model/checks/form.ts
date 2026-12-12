@@ -65,6 +65,10 @@ export function extent(
   let low = Infinity;
   let high = -Infinity;
   for (const tri of tris) {
+    // Most faces of the rounded cap miss any given scan. Reject them before
+    // allocating edge pairs, keeping both endpoints on the scan inclusive.
+    const [p, q, r] = tri.points;
+    if (Math.min(p[iu], q[iu], r[iu]) > at || Math.max(p[iu], q[iu], r[iu]) < at) continue;
     for (const [a, b] of edges(tri)) {
       if (Math.min(a[iu], b[iu]) > at || Math.max(a[iu], b[iu]) < at) continue;
       const t = a[iu] === b[iu] ? 0 : (at - a[iu]) / (b[iu] - a[iu]);

@@ -34,21 +34,21 @@ export const frontEnd = {
      * The outer line of the rubber seal of the door-side pane, from the front view adjusted
      * at the top and the outer post by 837876, 882936 and 511640.
      * The side view draws its rear edge 200–230 mm from the end of the body, which answers to
-     * panes turned 9.5° in plan. The photo fit gives about 7° (shellForm.frontCap), so of the side
+     * panes turned 9.5° in plan. The full chord to the post is about 7° (shellForm.frontCap). Of the side
      * view only the front edge is compared (open question front-windscreen-vee).
      */
-    seal: { z: [19, 1230], y: [1476, 2466] } satisfies Box,
+    seal: { z: [19, 1237], y: [1476, 2466] } satisfies Box,
     // Above each outer corner the top edge climbs towards the marker.
     // The sign still clears the rubber on both overhead views, 837876 and 441163.
-    outerRiseMm: 12,
-    riseSpanMm: [635, 1125],
+    outerRiseMm: 7,
+    riseSpanMm: [160, 1110],
     /** Corner radii of the seal line, top and bottom, about 100–150 mm on the photographs. */
-    cornerTopMm: 99,
+    cornerTopMm: 106,
     cornerBottomMm: 120,
     sealWidthMm: 22,
     /** How far the seal stands out of the skin and how deep the glass sits: a guess. */
-    sealProudMm: 5,
-    glassInsetMm: 6,
+    sealProudMm: 4,
+    glassInsetMm: 5,
     /** Tempered glass «сталинит», book p. 8. */
     glassMm: 5,
   },
@@ -87,7 +87,7 @@ export const frontEnd = {
     /** The rolled lower edge and lower corners are refined from 837876 and 99890. */
     lipFidelity: photo,
     housingHalfMm: 634,
-    housingBottomMm: 2509,
+    housingBottomMm: 2502,
     housingCornerMm: 34,
     /**
      * The sides stand straight up to the shoulder; from there a wide corner, this far across,
@@ -98,7 +98,9 @@ export const frontEnd = {
     /** The face of the box along the body, side view. */
     faceXMm: 8315,
     /** Rearward sweep of the rolled lip under the sign. */
-    lowerReturnMm: [9, 22],
+    lowerReturnMm: [12, 25],
+    /** Overlap at the joint with the curved header, estimated from 511640. */
+    lowerLapMm: 7,
     frame: { z: [-618, 618], y: [2526, 2797] } satisfies Box,
     frameCornerMm: 28,
     window: { z: [-600, 600], y: [2544, 2779] } satisfies Box,

@@ -321,15 +321,18 @@ it('rounds the roof into the post above the marker', () => {
 // cannot stand in for the overhang. Only two scans have a clear enough tip here.
 it('carries the far post straight past the projecting lens on oblique views', () => {
   const lens = surface('body.marker-lamps', 'marker-lens');
-  for (const [id, side, top, bottom, overhang] of [
+  for (const [id, side, top, bottom, overhang, uncut] of [
     ['1461072', 1, 68, 127, 4],
     ['651969', 1, 263, 315, 6.5],
     ['2078334', 1, 345, 427],
     ['2078335', -1, 485, 543],
-    ['511640', 1, 133, 193],
+    ['511640', 1, 133, 155],
+    ['511640', 1, 133, 193, undefined, true],
   ] as const) {
     const plate = scan(id);
-    const wall = projected(plate, upper);
+    // On № 504 the sight line enters the aperture just below the marker.
+    // Check the metal above it, then the same section of the uncut body.
+    const wall = projected(plate, uncut ? surface('body.shell', 'front') : upper);
     const at = (y: number) => span(wall, 'y', y)[side > 0 ? 1 : 0];
     const x0 = at(top),
       x1 = at(bottom);
@@ -341,6 +344,53 @@ it('carries the far post straight past the projecting lens on oblique views', ()
     const pixels = projected(plate, lens).flatMap((t) => t.points);
     const [x, y] = pixels.reduce((a, b) => (side * a[0] > side * b[0] ? a : b));
     expect(Math.abs(side * (x - at(y)) - overhang), id + ' lens').toBeLessThan(2);
+  }
+});
+
+it('keeps the vertical seal behind the curve of the distant pane on both oblique views', () => {
+  const pane = surface('body.windscreen', 'glass');
+  for (const [id, side, top, bottom] of [
+    ['511640', 1, 173, 345],
+    ['882936', -1, 247, 431],
+  ] as const) {
+    const plate = scan(id);
+    const outer = (faces: readonly Tri[]) => {
+      const view = projected(
+        plate,
+        faces.filter((t) => t.points.every((p) => side * p[2] < 0)),
+      );
+      return (y: number) => side * span(view, 'y', y)[side === 1 ? 1 : 0];
+    };
+    const glass = outer(pane),
+      rubber = outer(seal);
+    for (let y = top; y <= bottom; y++) {
+      expect(glass(y) - rubber(y), id + ' row ' + String(y)).toBeGreaterThan(0);
+    }
+  }
+});
+
+it('follows the upper bead on the far pane of № 504 without a reverse turn below the box', () => {
+  const rubber = projected(scan('511640'), seal);
+  const top = (x: number) => span(rubber, 'x', x)[0];
+  // Outer edge read at pixel centres on the original scan, before magnification.
+  for (const [x, y] of [
+    [948.5, 125],
+    [956.5, 128],
+    [966.5, 133.5],
+    [976.5, 138],
+    [984.5, 143],
+    [990.5, 147],
+    [996.5, 151],
+    [1000.5, 154],
+    [1003.5, 158],
+  ] as const) {
+    expect(Math.abs(top(x) - y), String(x)).toBeLessThan(1.25);
+  }
+  const slope = (x: number) => (Math.atan2(top(x + 1) - top(x - 1), 2) * 180) / Math.PI;
+  for (let x = 956; x <= 999; x++) {
+    const turn = slope(x) - slope(x - 1);
+    expect(turn).toBeGreaterThan(-0.15);
+    expect(turn).toBeLessThan(2.5);
   }
 });
 

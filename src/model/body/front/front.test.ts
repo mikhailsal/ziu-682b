@@ -196,21 +196,31 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
     expect(farthest(inner)).toBeLessThanOrEqual(glassInsetMm + glassMm + tolerance);
   });
 
-  it('стекло гнутое: поперёк проёма оно выгнуто на стрелу из данных', () => {
-    const { seal, sealWidthMm } = frontEnd.windscreen;
-    const { paneBendMm } = shellForm.frontCap;
-    const [from, to] = [seal.z[0] + sealWidthMm, seal.z[1] - sealWidthMm];
-    for (const at of [1700, 2000, 2300]) {
-      const glass = sectionCurve(tris('body.windscreen'), 'glass', { axis: 'y', at }, 'z', 'x');
-      expect(bend(glass, from, to), String(at)).toBeGreaterThan(paneBendMm - 2.5);
-      expect(bend(glass, from, to), String(at)).toBeLessThan(paneBendMm + 1);
-      // bowed out of the body, not into it: well inside the pane of the door side its middle
-      // stands in front of the chord
-      const pane = glass.filter(([z]) => z > 0);
-      const across = pane.map(([z]) => z);
-      const [low, high] = [Math.min(...across) + 20, Math.max(...across) - 20];
-      const chord = (valueAt(pane, low) + valueAt(pane, high)) / 2;
-      expect(valueAt(pane, (low + high) / 2) - chord, String(at)).toBeGreaterThan(paneBendMm - 4);
+  it('каждое стекло выпукло поперёк и по высоте проёма', () => {
+    const faces = tris('body.windscreen');
+    for (const side of [1, -1]) {
+      // The glass narrows towards the roof. Trim the lap at the actual ends of each
+      // section. The sill dimensions would extrapolate past the edge of the glass.
+      for (const [at, sag] of [
+        [1700, 63],
+        [2000, 66],
+        [2300, 61],
+      ] as const) {
+        const pane = sectionCurve(faces, 'glass', { axis: 'y', at }, 'z', 'x').filter(
+          ([z]) => z * side > 0,
+        );
+        const across = pane.map(([z]) => z);
+        const low = Math.min(...across) + 8;
+        const high = Math.max(...across) - 8;
+        expect(Math.abs(bend(pane, low, high) - sag), String(at)).toBeLessThan(1);
+        const chord = (valueAt(pane, low) + valueAt(pane, high)) / 2;
+        expect(valueAt(pane, (low + high) / 2) - chord, String(at)).toBeGreaterThan(52);
+      }
+      const upright = sectionCurve(faces, 'glass', { axis: 'z', at: side * 620 }, 'y', 'x');
+      const chord = (valueAt(upright, 1550) + valueAt(upright, 2400)) / 2;
+      const rise = valueAt(upright, 1975) - chord;
+      expect(rise).toBeGreaterThan(8);
+      expect(rise).toBeLessThan(9);
     }
   });
 
@@ -362,6 +372,21 @@ describe.each(QUALITY_LEVELS)('стык с оболочкой, уровень к
         .join(',');
       expect(skin.has(point), point).toBe(true);
       expect(roof.has(point), point).toBe(true);
+    }
+  });
+
+  it('нижняя кромка короба МУ заходит под обшивку по всей ширине', () => {
+    const box = on(partTriangles(build('body.route-indicators', quality)), 'housing');
+    const cap = new FrontSurface();
+    const { housingBottomMm, housingHalfMm, housingCornerMm } = frontEnd.route;
+    for (const z of [0, 300, 500, housingHalfMm - housingCornerMm - 1]) {
+      const bottom = sectionCurve(box, 'housing', { axis: 'z', at: z }, 'y', 'x').filter(
+        ([y]) => Math.abs(y - housingBottomMm) < 0.1,
+      );
+      const back = Math.min(...bottom.map(([, x]) => x));
+      const lap = cap.wall(...cap.fromFrontView(z, housingBottomMm))[0] - back;
+      expect(lap).toBeGreaterThan(2);
+      expect(lap).toBeLessThan(14);
     }
   });
 

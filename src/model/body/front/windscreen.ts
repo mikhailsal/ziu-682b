@@ -21,15 +21,23 @@ const {
 const lap = 8;
 type Side = 1 | -1;
 
-/** Use evenly spaced generators of the curved glass, independent of the divisions of the metalwork. */
+/** Follow the vertical bow and concentrate columns where the glass wraps round to the post. */
 function sheet(layout: FrontLayout, side: Side, inset: number) {
   const edge = paneOpening(layout, side, inset);
   const columns = layout.quality === 'mobile' ? 10 : layout.density.corner * 3;
-  const uLines = Array.from(
-    { length: columns + 1 },
-    (_, i) => edge.u0 + ((edge.u1 - edge.u0) * i) / columns,
+  const uLines = Array.from({ length: columns + 1 }, (_, i) => {
+    const t = i / columns;
+    const station = t + side * 0.48 * t * (1 - t);
+    return edge.u0 + (edge.u1 - edge.u0) * station;
+  });
+  const rows = layout.quality === 'mobile' ? 3 : layout.density.corner;
+  const vLines = Array.from(
+    { length: rows },
+    (_, i) => edge.v0 + ((OUTER_BROW - edge.v0) * i) / rows,
   );
-  const vLines = [edge.v0, (edge.v0 + edge.v1) / 2, OUTER_BROW, edge.v1];
+  // Put a row through the crown even on the coarse pane.
+  if (layout.quality === 'mobile') vLines[2] = (edge.v0 + edge.v1) / 2;
+  vLines.push(OUTER_BROW, edge.v1);
   return gridTriangles({ uLines, vLines, within: edge, holes: [] });
 }
 
@@ -39,12 +47,12 @@ function gasket(layout: FrontLayout, side: Side, meshes: PartMeshes): void {
   const section: Pt[] = [
     [0, -3],
     [0, lip - 1],
-    [3, lip + 1],
-    [7, lip + 1.5],
-    [9, lip],
-    [11, lip + 2],
-    [width - 3, lip + 2],
-    [width, lip - 1],
+    [3, lip],
+    [7, lip],
+    [9, lip - 1],
+    [11, lip],
+    [width - 6, lip - 1],
+    [width, -seat + 2],
     [width, -seat + 0.5],
     [width - lap - 1, -seat + 0.5],
     [width - lap - 1, back - 0.5],
@@ -64,7 +72,7 @@ function gasket(layout: FrontLayout, side: Side, meshes: PartMeshes): void {
   const loops = (coarse ? simple : section).map(([inset, out]) => {
     const line = paneOpening(layout, side, inset);
     // The run axis is towards the door side, left as seen looking at the vehicle.
-    return ring(line, coarse ? 4 : layout.density.corner * 2)
+    return ring(line, coarse ? 3 : layout.density.corner * 2)
       .reverse()
       .map((pt) => layout.point(pt, out));
   });

@@ -136,7 +136,9 @@ export class FrontLayout {
   /** Lines of the grid across the cap, both sides, with the lines the parts ask for. */
   runs(): number[] {
     const half = this.surface.runsFor(this.density.turn, this.density.lengthMm);
-    const all = [...half, ...half.map((run) => -run)];
+    // Keep the small triangles at the inner corner on the curved central post.
+    const inner = this.quality === 'high' ? [-55, 55] : [];
+    const all = [...inner, ...half, ...half.map((run) => -run)];
     return [...new Set(all.map((run) => Math.round(run * 1000) / 1000))].sort((a, b) => a - b);
   }
 
@@ -150,13 +152,19 @@ export class FrontLayout {
     const glazing = flareShares(this.quality === 'mobile' ? 3 : this.density.flare).map(
       (part) => start + (end - start) * part,
     );
-    const bands = this.quality === 'mobile' ? 1 : this.quality === 'medium' ? 4 : 7;
+    const bands = this.quality === 'mobile' ? 2 : this.quality === 'medium' ? 4 : 7;
     const brow = Array.from(
       { length: bands },
       (_, i) => SPLIT + ((i + 1) * (LEVELS.brow - SPLIT)) / bands,
     );
+    // Place the one intermediate mobile row through the centre of the marker seat.
+    if (this.quality === 'mobile') {
+      const [low, high] = frontEnd.lamps.marker.y;
+      const share = ((low + high) / 2 - SPLIT) / (BROW_TOP - SPLIT);
+      brow[0] = SPLIT + (LEVELS.brow - SPLIT) * share;
+    }
     // Split the tall cells either side of the top corner of each opening.
-    const corner = this.quality === 'high' ? [2335, 2410] : [];
+    const corner = this.quality === 'high' ? [2335, 2400, 2430] : [];
     return [...glazing, LEVELS.sillEnd, OUTER_BROW, ...corner, ...brow];
   }
 

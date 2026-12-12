@@ -43,6 +43,14 @@ function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
   const surface = new FrontSurface();
   const end = surface.crown(surface.runAt(route.housingHalfMm), 1)[0] - 38;
   const border = perimeter(shell, route.housingCornerMm, route.housingTopCornerMm, quality);
+  // Bring both faces of the lower return back to the pressing. A constant
+  // depth leaves a shelf visible through the windscreen on the oblique views.
+  const join = ([x, y, z]: Vec3): Vec3 => {
+    const share = Math.max(0, Math.min(1, (shoulder - y) / (shoulder - route.window.y[0])));
+    if (share === 0) return [x, y, z];
+    const back = surface.wall(...surface.fromFrontView(z, y))[0] - route.lowerLapMm;
+    return [x + share * (back - x), y, z];
+  };
   const band = (x: number, inset: number, drop: number): Vec3[] =>
     border.map(([z, y]) => {
       const rise = Math.max(0, (y - shoulder) / (crown - shoulder));
@@ -58,7 +66,7 @@ function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
   // The lower and side edges have a small radius. Above the sign the sheet turns over a
   // broader radius to form the visor. A return behind the board closes the inner wall.
   const bands = [
-    band(end, 0, clearance[quality]),
+    band(end, 0, clearance[quality]).map(join),
     band(face - 28, 0, 3),
     band(face - 14, 0, 3),
     band(face - 7, 0.5, 4),
@@ -67,7 +75,7 @@ function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
     band(face, 8, 11),
     frame.map(at(face)),
     frame.map(at(face - 28)),
-    frame.map(at(end)),
+    frame.map(at(end)).map(join),
   ];
   closedRim(
     meshes.mesh('housing', 'paint'),

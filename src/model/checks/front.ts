@@ -78,7 +78,7 @@ const RULES: Readonly<Record<FrontOutlineId, Rule>> = {
     keepPoint: ([x]) => x >= SIDE_VIEW_FRONT_MM,
     left:
       'задняя кромка стекла на виде сбоку чертежа отвечает стёклам под 9,5° в плане, в модели ' +
-      'по снимкам принято 7° (вопрос front-windscreen-vee)',
+      'хорда до стойки наклонена примерно на 7° (вопрос front-windscreen-vee)',
   },
 };
 

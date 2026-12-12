@@ -1,7 +1,7 @@
 // The skirt, apron, glazing and brow are separate sections. An input station is a
 // point on the plan of [Ч]. Only its first section follows that plan, with the central camber
 // visible in 837876. All the dimensions below are in mm. Depth increases towards the saloon.
-import { shellForm } from '../../data/index';
+import { SAGITTA_SECTIONS, shellForm } from '../../data/index';
 import { distance, nth, turnAt, type Pt } from '../core/curve';
 import { cornerBlendFrom, cornerDepth, planPieces, wallScale } from './shellForm';
 
@@ -12,7 +12,7 @@ const tangent = shape.returnFromMm;
 const baseDepth = cornerDepth(front, tangent);
 const pillar = shape.pillarHalfMm;
 const span = tangent - pillar;
-const chord = Math.tan((shape.veeDeg * Math.PI) / 180) * span;
+
 const blend = cornerBlendFrom(front);
 const sideDepth = cornerDepth(front, half) + shellForm.cornerBlendMm;
 
@@ -48,18 +48,30 @@ export function apronSlope(z: number): number {
   return 2 * crown * z + (shoulder * t * (4 + 3 * t)) / (3 * shoulderWidth);
 }
 
-/**
- * A shallow bow with a stronger return towards the outer seal. The quadratic and the sixth power
- * both agree with the chord at the ends. Their weights make the pane stand out by exactly the
- * prescribed sag at mid-span at the sill. The sections narrow towards the roof. The pillar is round-nosed and tangent to both panes.
- */
-function glazing(z: number, scale: number): number {
-  const run = chord * scale;
-  const curve = (shape.paneBendMm * scale) / (0.5 - (4 * 0.5 ** 2 + 0.5 ** 6) / 5);
-  const slope = (run - curve) / span;
-  if (z <= pillar) return (slope * z * z) / (2 * pillar);
-  const t = (z - pillar) / span;
-  return slope * (z - pillar / 2) + (curve * (4 * t ** 2 + t ** 6)) / 5;
+// Decompose the horizontal section into the centre tangent, a gentle bow and
+// a faster return to the post. Fix the two coefficients by the two measured
+// stations: the chord at 1100 mm and the outer tangent at the end of the pane.
+const station = SAGITTA_SECTIONS.endChordHalfWidthMm;
+const innerRun = station - pillar;
+const checkFraction = innerRun / span;
+const centreSlope = shape.paneSlope;
+const power = shape.paneReturnPower;
+const bowDepth = shape.paneDepthMm - centreSlope * (tangent - pillar / 2);
+const innerBow =
+  (Math.tan((shape.veeDeg * Math.PI) / 180) * innerRun -
+    centreSlope * (station - pillar / 2) -
+    bowDepth * checkFraction ** power) /
+  (checkFraction ** 2 - checkFraction ** power);
+
+/** The vertical crown dies away at both posts. Weight it towards the shoulder.
+ * Using the rounded nose's distance keeps the tangent continuous at the central seal. */
+function glazing(z: number, scale: number, bend = 0): number {
+  const distance = z <= pillar ? z ** 2 / (2 * pillar) : z - pillar / 2;
+  const u = Math.max(0, z - pillar) / span;
+  const s = distance / (tangent - pillar / 2);
+  const depth = centreSlope * distance + innerBow * u ** 2 + (bowDepth - innerBow) * u ** power;
+  const crownWeight = 4 * s * (1 - s) * (0.37 + 1.06 * s + 0.25 * s ** 2);
+  return scale * (depth - bend * crownWeight);
 }
 
 /** The arc is tangent to the face at the window post and to the side at its other end. */
@@ -96,10 +108,9 @@ const topPane: Section = (width) => glazing(width, wallScale(shape.brow[0]));
  * of the pressing leaves no crease in the roof roll.
  */
 function makeHeader(): (glass: Pt) => Pt {
-  const { radius, centre } = postArc(topPane);
-  const turn = (shape.browJoinDeg * Math.PI) / 180;
-  const join = half - radius * (1 - Math.sin(turn));
-  const target = centre - radius * Math.cos(turn);
+  const { angle: turn } = postArc(topPane);
+  const join = tangent;
+  const target = topPane(join);
   const [from, to] = shape.browShoulderMm;
   // The mean of parabolas starting between 'from' and 'to'.
   const shoulder = (z: number) =>
@@ -119,20 +130,20 @@ function makeHeader(): (glass: Pt) => Pt {
 
 const header = makeHeader();
 
-/** The post and the centre finish on the same header. Start the outer
- * transition lower. Move the 12 mm change of lean with it, retaining a
- * convex section across the top of the glass. The bow dies out on the post. */
+function transition(value: number, from: number, to: number): number {
+  return ease(Math.min(1, Math.max(0, (value - from) / (to - from))));
+}
+
+// Start the change of lean at the outside, but retain one continuous pane
+// section across the top bead until the opening meets the header (511640).
 function upperSection(glass: Pt, depth: number, z: number, y: number): Pt {
   const [start, end] = shape.brow;
-  const [inner, outer] = shape.outerBrowSpanMm;
   const brow = header(roundedSection(topPane, shape.postDepthMm, depth, z));
-  const centre = ease(Math.min(1, Math.max(0, (y - start) / (end - start))));
-  const corner = ease(Math.min(1, (y - shape.outerBrowStartMm) / (end - shape.outerBrowStartMm)));
-  const across = ease(Math.min(1, Math.max(0, (z - inner) / (outer - inner))));
-  const advance = across * (corner - centre);
-  const bow = across * corner * (1 - corner) * ease(Math.min(1, (half - z) / shape.postBlendMm));
-  const [x, width] = between(glass, brow, centre + advance);
-  return [x + shape.browReliefMm * (advance - bow), width];
+  const [x, width] = between(glass, brow, transition(y, ...shape.paneBlendMm));
+  const centre = transition(y, start, end);
+  const early = transition(y, shape.outerBrowStartMm, end);
+  const across = transition(z, ...shape.outerBrowSpanMm);
+  return [x + shape.browReliefMm * across * (early - centre), width];
 }
 
 function sectionAt(depth: number, z: number, y: number): Pt {
@@ -142,9 +153,13 @@ function sectionAt(depth: number, z: number, y: number): Pt {
   const t = Math.max(0, Math.min(1, (y - low) / (high - low)));
   const lower = between(bottom, apron, ease(t));
   const scale = wallScale(Math.min(y, shape.brow[0]));
-  const pane = (width: number): number => glazing(width, scale);
-  const glass = roundedSection(pane, shape.postDepthMm, depth, z);
   const [start, end] = shape.glazingTransition;
+  // Continue the parabola below the sill until the apron takes over.
+  // Clamping it at the sill would put a crease under both panes.
+  const v = Math.min(1, (y - end) / (shape.brow[1] - end));
+  const bend = shape.paneCrownMm * 4 * v * (1 - v);
+  const pane = (width: number): number => glazing(width, scale, bend);
+  const glass = roundedSection(pane, shape.postDepthMm, depth, z);
   if (y < end) {
     const u = Math.max(0, (y - start) / (end - start));
     return between(lower, glass, ease(u));
@@ -201,8 +216,8 @@ const CONTOUR_HEIGHTS = [
 ];
 const PANES = 3;
 /**
- * A bent pane turns little from edge to edge, so the limit of the turn alone would leave it one
- * flat face: across a pane a piece may turn this share of the limit.
+ * The inner area of the pane turns very little. Use a tighter angular step there.
+ * The outer return is already subdivided by the pressing and the roof roll.
  */
 const PANE_TURN_SHARE = 1 / 3;
 
@@ -229,7 +244,7 @@ export function capStations(
     const zp = nth(line, i)[1];
     // Follow the roof arch too. A shallow plan turn can still give a long
     // straight facet in the outline of an oblique view above the lamp.
-    const step = zp >= 940 && maxTurn < 0.1 ? 10 : Infinity;
+    const step = zp >= 940 && maxTurn < 0.1 ? 7 : Infinity;
     const limit = Math.min(maxLength(zp), step, zp >= middle && zp < 1020 ? 80 : 210) + 1e-9;
     // the edge of the drawn flat middle and the beginning of the upper corners are lines of the cap
     let cut = zp === middle || zp === tangent || zp === pillar;
@@ -237,7 +252,7 @@ export function capStations(
       run[k] = (run[k] ?? 0) + distance(nth(contour, i - 1), nth(contour, i));
       turn[k] = (turn[k] ?? 0) + turnAt(contour, i);
       const next = distance(nth(contour, i), nth(contour, i + 1));
-      const onPane = k === PANES && zp < tangent && zp > pillar;
+      const onPane = k === PANES && zp < 965 && zp > pillar;
       const most = onPane ? maxTurn * PANE_TURN_SHARE : maxTurn * 0.8;
       if ((turn[k] ?? 0) >= most || (run[k] ?? 0) + next > limit) cut = true;
     });
