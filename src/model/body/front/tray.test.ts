@@ -1,15 +1,16 @@
 // The headlamp recess read as a tray (frontEnd.headlamp.tray): the second reading the stand shows
-// beside the model as it stands. The mouth and the skin stay as they are; behind the lip stand
-// four walls and a flat floor square to the lamp axis, and the lamp reaches the floor as a can.
+// beside the model as it stands. Its mouth is a box with small corners; behind the rolled lip the
+// walls run out into a flat floor square to the lamp axis, and the lamp reaches the floor as a can.
 import { describe, expect, it } from 'vitest';
 import { frontEnd } from '../../../data/index';
 import { openEdges, partTriangles, type Tri } from '../../checks/form';
 import { QUALITY_LEVELS, type QualityLevel } from '../../core/builtPart';
 import { partBuilders, partBuildersFor } from '../../registry';
+import { frontBackdropOf } from '../shell';
 import { HEADLAMPS_ID } from './headlamps';
 import { FrontLayout, ring } from './layout';
-import { FRONT_MASK_ID, recessOpening, skinFace } from './mask';
-import { trayFoot, wallSection } from './tray';
+import { FRONT_MASK_ID, recessOpening, skinFace, skinGrid } from './mask';
+import { wallSection } from './tray';
 
 const { headlamp } = frontEnd;
 const { tray } = headlamp;
@@ -39,6 +40,14 @@ function print(all: readonly Tri[]): string {
     .join('\n');
 }
 
+/** The slopes of the pieces of a section, radians down from the panel. */
+function slopes(line: readonly (readonly [number, number])[]): number[] {
+  return line.slice(1).map(([across, down], i) => {
+    const [a, b] = line[i] ?? [0, 0];
+    return Math.atan2(down - b, across - a);
+  });
+}
+
 describe('два прочтения ниши фары', () => {
   it('воронка остаётся моделью по умолчанию, лоток заменяет только маску и фары', () => {
     expect(partBuildersFor('funnel')).toBe(partBuilders);
@@ -48,27 +57,28 @@ describe('два прочтения ниши фары', () => {
     }
   });
 
-  it('стенка идёт от кромки к дну без излома и без возврата', () => {
+  it('стенка скатывается с кромки, идёт к дну без возврата и входит в него по касательной', () => {
     for (const width of [20, 30, 45]) {
-      for (const depth of [6, 22, 40, 70]) {
-        const line = wallSection(width, depth, 4);
+      for (const depth of [12, 22, 40, 70]) {
+        const line = wallSection(width, depth, 8);
+        const name = `${String(width)}×${String(depth)}`;
         expect(line[0]).toEqual([0, 0]);
         const last = line[line.length - 1] ?? [0, 0];
-        expect(last[0]).toBeCloseTo(width, 9);
-        expect(last[1]).toBeCloseTo(depth, 9);
-        const turns: number[] = [];
-        for (let i = 1; i < line.length; i += 1) {
-          const [a, b] = [line[i - 1] ?? [0, 0], line[i] ?? [0, 0]];
-          expect(b[0], `${String(width)}×${String(depth)}`).toBeGreaterThanOrEqual(a[0]);
-          expect(b[1], `${String(width)}×${String(depth)}`).toBeGreaterThanOrEqual(a[1]);
-          turns.push(Math.atan2(b[1] - a[1], b[0] - a[0]));
-        }
-        // The lip rolls down to the slope of the wall and the fillet takes it back to the floor.
-        const steepest = Math.max(...turns);
-        for (let i = 1; i < turns.length; i += 1) {
-          const step = Math.abs((turns[i] ?? 0) - (turns[i - 1] ?? 0));
-          expect(step).toBeLessThanOrEqual(steepest / 4 + 1e-9);
-        }
+        expect(last[0], name).toBeCloseTo(width, 9);
+        expect(last[1], name).toBeCloseTo(depth, 9);
+        const turn = slopes(line);
+        const steepest = Math.max(...turn);
+        const at = turn.indexOf(steepest);
+        // down the rolled lip the slope only grows, down the fillet it only falls to the floor
+        turn.forEach((slope, i) => {
+          expect(slope, name).toBeGreaterThan(0);
+          if (i > 0 && i <= at)
+            expect(slope, name).toBeGreaterThanOrEqual((turn[i - 1] ?? 0) - 1e-9);
+          if (i > at + 1) expect(slope, name).toBeLessThanOrEqual((turn[i - 1] ?? 0) + 1e-9);
+        });
+        expect(steepest, name).toBeLessThanOrEqual(Math.PI / 2 + 1e-9);
+        // the last piece of eight lies within a sixteenth of the turn of the floor
+        expect(turn[turn.length - 1] ?? 1, name).toBeLessThan(steepest / 8);
       }
     }
     expect(wallSection(30, 22, 0)).toEqual([
@@ -77,16 +87,80 @@ describe('два прочтения ниши фары', () => {
     ]);
   });
 
-  it('стенка встаёт на скруглённый контур дна напротив своей точки кромки', () => {
-    const { floor, floorCornerMm: r } = tray;
-    for (const side of [1, -1] as const) {
-      // straight across from the middle of a side wall and of the top wall
-      expect(trayFoot(centreY, side * 938, side)).toEqual([centreY, side * floor.z[1]]);
-      expect(trayFoot(centreY, side * 598, side)).toEqual([centreY, side * floor.z[0]]);
-      expect(trayFoot(1087, side * centreZ, side)).toEqual([floor.y[1], side * centreZ]);
-      // a corner of the mouth lands on the arc of the corner of the floor
-      const [y, z] = trayFoot(1080, side * 930, side);
-      expect(Math.hypot(y - (floor.y[1] - r), side * z - (floor.z[1] - r))).toBeCloseTo(r, 9);
+  it('кромка продолжает панель: стенка начинается с её уклона', () => {
+    for (const start of [-0.17, 0, 0.17]) {
+      const [first, second] = slopes(wallSection(38, 40, 24, start));
+      // the first of twelve pieces of the lip: half a piece past the slope of the panel
+      expect(first ?? 0).toBeGreaterThan(start);
+      expect((first ?? 0) - start).toBeLessThan(0.08);
+      expect(second ?? 0).toBeGreaterThan(first ?? 0);
+    }
+  });
+
+  it('стенка у́же двух своих радиусов сохраняет их соотношение', () => {
+    const radii = tray.lipRadiusMm + tray.footRadiusMm;
+    expect(tray.mouth.y[1] - tray.floor.y[1]).toBeLessThan(radii);
+    const line = wallSection(20, 50, 8);
+    const steepest = Math.max(...slopes(line));
+    expect(steepest).toBeGreaterThan(1.2);
+    expect(steepest).toBeLessThanOrEqual(Math.PI / 2 + 1e-9);
+  });
+});
+
+describe.each(QUALITY_LEVELS)('проём лотка, уровень качества %s', (quality) => {
+  const mask = tris(FRONT_MASK_ID, quality, 'tray');
+  const layout = new FrontLayout(quality);
+  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
+
+  it('проём: прямые бока и малые углы, у борта кромка ближе к фаре, чем у воронки', () => {
+    expect(openEdges(mask)).toBe(0);
+    const { mouth: box, mouthCornerMm: r } = tray;
+    const us = mouth.map(([u]) => u);
+    const vs = mouth.map(([, v]) => v);
+    expect(Math.min(...us)).toBeCloseTo(box.z[0], 6);
+    expect(Math.max(...us)).toBeCloseTo(box.z[1], 6);
+    expect(Math.min(...vs)).toBeCloseTo(box.y[0], 6);
+    expect(Math.max(...vs)).toBeCloseTo(box.y[1], 6);
+    for (const [u, v] of mouth) {
+      const du = Math.max(box.z[0] + r - u, u - (box.z[1] - r), 0);
+      const dv = Math.max(box.y[0] + r - v, v - (box.y[1] - r), 0);
+      // on a straight side one of the two is the radius and the other nothing
+      expect(Math.hypot(du, dv), `${String(u)}, ${String(v)}`).toBeCloseTo(r, 6);
+    }
+    const funnel = ring(recessOpening(layout, 1), layout.density.corner);
+    const widest = (points: readonly (readonly [number, number])[], level: number): number =>
+      Math.max(...points.filter(([, v]) => Math.abs(v - level) < 12).map(([u]) => u));
+    // the funnel bows: its side has drawn in by the height where the tray still stands straight
+    expect(widest(mouth, centreY + 90)).toBeCloseTo(box.z[1], 6);
+    expect(widest(funnel, centreY + 90)).toBeLessThan(headlamp.recess.z[1] - 3);
+    expect(box.z[1]).toBeLessThan(headlamp.recess.z[1]);
+  });
+
+  it('обшивка вокруг проёма и кромка крыши строятся по сетке того же прочтения', () => {
+    // the skin is cut to this mouth: every point of its rounded corners is a vertex of the skin
+    const { mouth: box, mouthCornerMm: r } = tray;
+    const skin = on(mask, 'skin-lower').flatMap((tri) => tri.points);
+    const corners = mouth.filter(
+      ([u, v]) =>
+        (u < box.z[0] + r - 1 || u > box.z[1] - r + 1) &&
+        (v < box.y[0] + r - 1 || v > box.y[1] - r + 1),
+    );
+    expect(corners.length).toBeGreaterThanOrEqual(4);
+    for (const [x, y, z] of corners.map(skinFace(layout, 0, 'tray'))) {
+      const near = Math.min(...skin.map((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z)));
+      expect(near).toBeLessThan(0.1);
+    }
+    const vertices = (all: readonly Tri[]) =>
+      new Set(all.flatMap((tri) => tri.points.map((p) => p.join(','))));
+    const upper = vertices(on(mask, 'skin-upper'));
+    const roof = vertices(on(partTriangles(frontBackdropOf('tray')(quality)), 'roof'));
+    for (const run of skinGrid(layout, 'tray').runs) {
+      const point = layout.surface
+        .crown(run, 1)
+        .map((v) => Math.fround(Math.round(v * 1000) / 1e6) * 1000)
+        .join(',');
+      expect(upper.has(point), point).toBe(true);
+      expect(roof.has(point), point).toBe(true);
     }
   });
 });
@@ -96,14 +170,8 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
   const recess = on(mask, 'recess');
   const door = recess.filter((tri) => tri.points.every((point) => point[2] > 0));
   const flat = door.filter((tri) => tri.points.every(([x]) => Math.abs(x - tray.floorXMm) < 0.002));
-
-  it('маска замкнута, обшивка вокруг ниши та же, что у воронки', () => {
-    expect(openEdges(mask)).toBe(0);
-    const funnel = tris(FRONT_MASK_ID, quality, 'funnel');
-    const skin = (all: readonly Tri[]): Tri[] =>
-      all.filter((tri) => tri.surface !== 'recess' && tri.surface !== 'recess-back');
-    expect(print(skin(mask))).toBe(print(skin(funnel)));
-  });
+  const layout = new FrontLayout(quality);
+  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
 
   it('дно плоское, поперёк оси фары, и выходит из-под ободка', () => {
     const { floor } = tray;
@@ -125,11 +193,10 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
     expect(hole).toBeLessThan(headlamp.bezelMm / 2 - 3);
   });
 
-  it('у борта ниша мельче, чем к середине кузова, и нигде не выходит из обшивки', () => {
-    const layout = new FrontLayout(quality);
-    const lip = ring(recessOpening(layout, 1), layout.density.corner).map(skinFace(layout));
+  it('у борта ниша мельче, чем к середине кузова, и стенки не выходят из обшивки', () => {
+    const lip = mouth.map(skinFace(layout, 0, 'tray'));
     const depths = lip.map(([x]) => x - tray.floorXMm);
-    expect(Math.min(...depths)).toBeGreaterThan(tray.lipRadiusMm + tray.footRadiusMm);
+    expect(Math.min(...depths)).toBeGreaterThan(15);
     const level = lip.filter(([, y]) => Math.abs(y - centreY) < 40);
     const outer = Math.max(...level.filter(([, , z]) => z > centreZ).map(([x]) => x));
     const inner = Math.max(...level.filter(([, , z]) => z < centreZ).map(([x]) => x));
@@ -137,8 +204,11 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
     expect(outer - tray.floorXMm).toBeLessThan(40);
     expect(inner - tray.floorXMm).toBeGreaterThan(50);
     expect(inner - tray.floorXMm).toBeLessThan(70);
-    // No wall stands in front of the highest point of the lip.
-    expect(span(door, 0)[1]).toBeLessThanOrEqual(Math.max(...lip.map(([x]) => x)) + 0.002);
+    // The roll of the lip stays within a millimetre of the panel it leaves.
+    expect(span(door, 0)[1]).toBeLessThanOrEqual(Math.max(...lip.map(([x]) => x)) + 1);
+    const [z0, z1] = span(door, 2);
+    expect(z0).toBeGreaterThanOrEqual(tray.mouth.z[0] - 0.01);
+    expect(z1).toBeLessThanOrEqual(tray.mouth.z[1] + 0.01);
   });
 
   it('фара стоит на дне стаканом, остальное в ней без изменений', () => {

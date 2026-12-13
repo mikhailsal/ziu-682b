@@ -3,6 +3,7 @@ export {
   buildBodyShell,
   buildFrontBackdrop,
   buildReferenceShell,
+  frontBackdropOf,
 } from './body/shell';
 export {
   bend,

@@ -110,16 +110,26 @@ export const frontEnd = {
       // glass. The shadows of the lip and of the lamp on 1461072 and 1236372 ask for a floor
       // 25–40 mm behind the lip at the side of the body. Within 8 mm.
       floorXMm: 8232,
-      // Where the walls meet the floor. On both sides of № 425 (2078334, 2078335) and on
-      // 1461072 the walls are about 25 mm wide towards the middle of the body and 30 mm at the
-      // side, within 8 mm; [Ч] draws 44 mm. Top and bottom follow the fine line of [Ч], which
-      // touches the bezel.
-      floor: { z: [623, 908], y: [849, 1066] } satisfies Box,
-      floorCornerMm: 45,
-      // The lip is a line one or two pixels wide on 2078334 (3 mm to the pixel); the wall runs
-      // into the floor without a line on 1897121. Both radii are estimates.
-      lipRadiusMm: 5,
-      footRadiusMm: 12,
+      // The mouth, unrolled onto the panel from 2078334, 2078335, 1461072 and 1408715 and held
+      // to the lamp of each frame: straight sides, corners of 25–30 mm, and the lip at the side
+      // of the body 146–163 mm from the centre of the lamp, not the 170 mm of `recess`. That is
+      // 328 mm across; the earlier measure of four vehicles was 320–334 mm. [Ч] and the stripped
+      // № 117 (1503104) bow the ends; the photographs come first.
+      mouth: { z: [598, 926], y: [829, 1087] } satisfies Box,
+      mouthCornerMm: 28,
+      // Where the walls have run out into the floor. The steep part of a side wall is 25–30 mm
+      // wide on № 425 and on 1461072, within 8 mm, and no line shows where it ends; the fine line
+      // of [Ч] is 44 mm from the lip at the sides and touches the bezel above and below. The
+      // shadow of the lip on 1461072 keeps its width into the corner, so the floor is flat there:
+      // its corner is small, an estimate.
+      floor: { z: [636, 896], y: [849, 1066] } satisfies Box,
+      floorCornerMm: 10,
+      // The upper lip is a line one or two pixels wide on 2078334 (3 mm to the pixel). The sides
+      // roll in softly, and the walls run into the floor without a line (1897121, 2078335; remark
+      // of the owner of 13 December 2026). Both radii are estimates; a wall narrower than the two
+      // together keeps their proportion.
+      lipRadiusMm: 8,
+      footRadiusMm: 26,
     },
   },
   route: {

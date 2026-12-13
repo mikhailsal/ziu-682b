@@ -3,7 +3,7 @@
 import { catalogById, lookManifest, type NicheForm } from '../../data/index';
 import {
   BODY_SHELL_ID,
-  buildFrontBackdrop,
+  frontBackdropOf,
   partBuildersFor,
   type BuiltPart,
   type QualityLevel,
@@ -52,7 +52,7 @@ export function stageSubject(
   const ids = lookManifest.find((item) => item.stage === stage)?.parts ?? [];
   return {
     parts: ids.map((id) => build(id, quality, niche)),
-    backdrop: buildFrontBackdrop(quality),
+    backdrop: frontBackdropOf(niche)(quality),
   };
 }
 

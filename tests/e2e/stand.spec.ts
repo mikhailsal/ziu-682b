@@ -324,9 +324,26 @@ test('the overlay switches between the two readings of the headlamp recess', asy
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(new URL(page.url()).search).toBe('?overlay=2078334');
   expect(await picture()).not.toBe(tray);
+  expect(errors).toEqual([]);
+});
+
+// fails_when=an address with niche=tray opens the overlay or the stage in the other reading, or
+// the links of the stage lose or keep the switch wrongly; why_new=the test above starts from the
+// model as it stands and never opens an address with the switch; seam=photographs refused via
+// route; no_claim=that the picture of the tray is right
+test('an address with the tray opens the overlay and the stage in that reading', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await page.route('**/shots/overlay/*', (route) =>
+    route.fulfill({ status: 404, body: 'not found' }),
+  );
   await page.goto('/test/stand.html?overlay=2078334&sun=1&niche=tray');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Ниша-лоток' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByRole('button', { name: 'Солнце кадра' })).toHaveAttribute(
     'aria-pressed',
     'true',
