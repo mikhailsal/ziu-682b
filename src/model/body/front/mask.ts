@@ -1,7 +1,7 @@
 // The mask of the front end (catalogue part body.front-mask): the skin of the front cap from seam
 // to seam with the openings of the two panes and of the two headlamps, the stamped recesses of the
 // headlamps, the belt moulding and the emblem. The skin lies on the revised cap.
-import { frontEnd, param, shellForm } from '../../../data/index';
+import { frontEnd, param, shellForm, type NicheForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
 import { gridLines, gridTriangles } from '../../core/holedGrid';
@@ -12,6 +12,7 @@ import { addSheet } from '../../core/sheet';
 import { add } from '../../core/sweep';
 import { skirtHeight, wallScale } from '../shellForm';
 import { faceted, FrontLayout, LEVELS, ring, SPLIT } from './layout';
+import { trayBands } from './tray';
 import { addTrim } from './trim';
 
 export const FRONT_MASK_ID = 'body.front-mask';
@@ -239,13 +240,16 @@ function pressing(layout: FrontLayout, side: 1 | -1, edge: Pt[]): Vec3[][] {
   return [lip, ...curves, ringAt(seatRadiusMm), ringAt(socketRadiusMm)];
 }
 
-function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void {
+function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes, niche: NicheForm): void {
   const front = meshes.mesh('recess', 'paint-dark');
   const back = meshes.mesh('recess-back', 'steel');
   const spans = layout.quality === 'mobile' ? 1 : layout.density.corner;
   const edge = ring(recessOpening(layout, side), spans);
   const inside = skinFace(layout, -mask.sheetMm);
-  const bands = pressing(layout, side, edge);
+  const bands =
+    niche === 'tray'
+      ? trayBands(edge.map(skinFace(layout)), side, layout.quality)
+      : pressing(layout, side, edge);
   const inner = bands.map((band, k) =>
     band.map((p, i) => (k === 0 ? inside(nth(edge, i)) : add(p, SHIFT_BACK, mask.sheetMm))),
   );
@@ -269,12 +273,17 @@ function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void 
   }
 }
 
-export const buildFrontMask: PartBuilder = (quality): BuiltPart => {
-  const layout = new FrontLayout(quality);
-  const meshes = new PartMeshes();
-  addSkin(layout, meshes);
-  addSidePanels(layout, meshes);
-  for (const side of SIDES) addRecess(layout, side, meshes);
-  addTrim(layout, meshes);
-  return { id: FRONT_MASK_ID, layer: 'skin', fixed: meshes.build() };
-};
+/** The mask with the headlamp recesses in one of their two readings. */
+export function frontMaskOf(niche: NicheForm): PartBuilder {
+  return (quality): BuiltPart => {
+    const layout = new FrontLayout(quality);
+    const meshes = new PartMeshes();
+    addSkin(layout, meshes);
+    addSidePanels(layout, meshes);
+    for (const side of SIDES) addRecess(layout, side, meshes, niche);
+    addTrim(layout, meshes);
+    return { id: FRONT_MASK_ID, layer: 'skin', fixed: meshes.build() };
+  };
+}
+
+export const buildFrontMask = frontMaskOf('funnel');

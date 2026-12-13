@@ -31,6 +31,6 @@ export type {
 } from './core/builtPart';
 export type { Pt } from './core/curve';
 export type { Vec3 } from './core/meshBuilder';
-export { partBuilders } from './registry';
+export { partBuilders, partBuildersFor } from './registry';
 
 export { frontPhotoMarks } from './checks/frontPhoto';

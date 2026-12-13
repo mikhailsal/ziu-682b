@@ -1,11 +1,13 @@
 // The address of the parts stand (plan, section 7.6): stand.html?part=<id>&quality=&view=&mmPerPx=
-// &lines=&look=, ?stage=<id> for the parts of an acceptance stage on the accepted shell, or
+// &lines=&look=&niche=, ?stage=<id> for the parts of an acceptance stage on the accepted shell, or
 // ?sheet=<id>&commit=&samples= for a comparison sheet. Pure: the unit tests read it.
 import {
   FORM_SHEET_IDS,
   FRONT_SHEET_IDS,
+  NICHE_FORMS,
   type FormSheetId,
   type FrontSheetId,
+  type NicheForm,
 } from '../../data/index';
 import { QUALITY_LEVELS, type QualityLevel } from '../../model/index';
 import { LOOKS, type Look } from '../look/materials';
@@ -42,6 +44,8 @@ export interface StandOptions {
   readonly mmPerPx: number | null;
   /** The road line and the two wheel axes as thin reference lines. */
   readonly lines: boolean;
+  /** The reading of the headlamp recess: the model as it stands, or the tray beside it. */
+  readonly niche: NicheForm;
   readonly sheet: FormSheetId | FrontSheetId | null;
   /** The short commit hash a sheet carries; set by npm run shots. */
   readonly commit: string;
@@ -83,6 +87,7 @@ export function parseStandOptions(search: string): StandOptions {
     view: oneOf(VIEW_PRESETS, params.get('view')),
     mmPerPx: positive(params.get('mmPerPx')),
     lines: !['0', 'false', 'no'].includes(params.get('lines') ?? ''),
+    niche: oneOf(NICHE_FORMS, params.get('niche')) ?? 'funnel',
     sheet: oneOf(SHEET_IDS, params.get('sheet')),
     commit: /^[0-9a-f]{4,40}(?:-dirty)?$/u.test(commit) ? commit : 'нет',
     samples: samplesBase(params.get('samples')),

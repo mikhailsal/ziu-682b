@@ -45,10 +45,16 @@ describe('parseStandOptions', () => {
       view: null,
       mmPerPx: null,
       lines: true,
+      niche: 'funnel',
       sheet: null,
       commit: 'нет',
       samples: DEFAULT_SAMPLES,
     });
+  });
+
+  it('reads the reading of the headlamp recess and keeps the model as it stands otherwise', () => {
+    expect(parseStandOptions('?stage=front&niche=tray').niche).toBe('tray');
+    expect(parseStandOptions('?stage=front&niche=cone').niche).toBe('funnel');
   });
 
   it('reads a part, a level, a preset, a scale and the reference lines', () => {

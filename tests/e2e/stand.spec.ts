@@ -298,3 +298,47 @@ test('the sun of the frame lights the model of the overlay and stays in the addr
   await expect(page.getByText(/солнце не оценено/u)).toBeVisible({ timeout: 30000 });
   expect(errors).toEqual([]);
 });
+
+// fails_when=the switch of the recess does not reach the renderer, the second reading is not
+// built, the key does nothing, or the address loses the switch; why_new=the unit tests of the
+// tray have no page and no renderer; seam=photographs refused via route; no_claim=that either
+// reading is the true shape of the recess
+test('the overlay switches between the two readings of the headlamp recess', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.route('**/shots/overlay/*', (route) =>
+    route.fulfill({ status: 404, body: 'not found' }),
+  );
+  await page.goto('/test/stand.html?overlay=2078334');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const toggle = page.getByRole('button', { name: 'Ниша-лоток' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  const model = page.locator('.match-model');
+  const picture = () => model.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const funnel = await picture();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(new URL(page.url()).search).toBe('?overlay=2078334&niche=tray');
+  const tray = await picture();
+  expect(tray).not.toBe(funnel);
+  await page.keyboard.press('n');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(new URL(page.url()).search).toBe('?overlay=2078334');
+  expect(await picture()).not.toBe(tray);
+  await page.goto('/test/stand.html?overlay=2078334&sun=1&niche=tray');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Солнце кадра' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.goto('/test/stand.html?stage=front&niche=tray&lines=0');
+  await expect(page.getByRole('link', { name: 'ниша: лоток (стало)' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(page.getByRole('link', { name: 'ниша: воронка (было)' })).toHaveAttribute(
+    'href',
+    /^\?stage=front(?!.*niche)/u,
+  );
+  expect(errors).toEqual([]);
+});

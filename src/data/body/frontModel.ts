@@ -9,6 +9,13 @@ interface Box {
   readonly y: readonly [number, number];
 }
 
+/**
+ * The two readings of the headlamp recess the stand can show: `funnel` is the model as it stands,
+ * `tray` the reading of frontEnd.headlamp.tray. One of them goes when the owner has chosen.
+ */
+export const NICHE_FORMS = ['funnel', 'tray'] as const;
+export type NicheForm = (typeof NICHE_FORMS)[number];
+
 const drawing = 'drawing' satisfies Fidelity;
 const photo = 'photo' satisfies Fidelity;
 
@@ -93,6 +100,27 @@ export const frontEnd = {
     bezelMm: 215,
     /** The lens of the ФГ-122 lamp is 170 mm by the book; the drawing gives 172. */
     lensMm: 170,
+    /**
+     * A second reading of the same pressing, shown beside the first for the owner to choose
+     * (remark of 13 December 2026): a tray with a flat floor square to the lamp axis. The lamp
+     * stands on the floor as a black can; its flank is seen on 2078334, 2078335 and 511640.
+     */
+    tray: {
+      // 511640 looks along the panel: the black flank ends 36–49 mm behind the edge of the
+      // glass. The shadows of the lip and of the lamp on 1461072 and 1236372 ask for a floor
+      // 25–40 mm behind the lip at the side of the body. Within 8 mm.
+      floorXMm: 8232,
+      // Where the walls meet the floor. On both sides of № 425 (2078334, 2078335) and on
+      // 1461072 the walls are about 25 mm wide towards the middle of the body and 30 mm at the
+      // side, within 8 mm; [Ч] draws 44 mm. Top and bottom follow the fine line of [Ч], which
+      // touches the bezel.
+      floor: { z: [623, 908], y: [849, 1066] } satisfies Box,
+      floorCornerMm: 45,
+      // The lip is a line one or two pixels wide on 2078334 (3 mm to the pixel); the wall runs
+      // into the floor without a line on 1897121. Both radii are estimates.
+      lipRadiusMm: 5,
+      footRadiusMm: 12,
+    },
   },
   route: {
     fidelity: drawing,

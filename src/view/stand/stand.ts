@@ -1,7 +1,7 @@
 // The parts stand (plan, section 7.6): stand.html?part=<id> shows one part on a turntable with its
 // count, ?stage=<id> the parts of an acceptance stage on the accepted shell, an unknown or missing
 // id the list of parts, ?sheet=<id> assembles a comparison sheet.
-import { FRONT_SHEET_IDS, type FrontSheetId } from '../../data/index';
+import { FRONT_SHEET_IDS, NICHE_FORMS, type FrontSheetId, type NicheForm } from '../../data/index';
 import { QUALITY_LEVELS, partBuilders } from '../../model/index';
 import { LOOKS, type Look } from '../look/materials';
 import { element } from './dom';
@@ -57,6 +57,12 @@ function partList(root: HTMLElement, requested: string | null): void {
   document.body.dataset.ready = 'true';
 }
 
+/** The two readings of the headlamp recess as the owner compares them. */
+const NICHE_TITLES: Readonly<Record<NicheForm, string>> = {
+  funnel: 'ниша: воронка (было)',
+  tray: 'ниша: лоток (стало)',
+};
+
 function link(text: string, params: Record<string, string>, current: boolean): HTMLAnchorElement {
   const anchor = element('a', current ? 'stand-current' : undefined, text);
   anchor.href = `?${new URLSearchParams(params).toString()}`;
@@ -80,9 +86,17 @@ function toolbar(
     ...(options.lines ? {} : { lines: '0' }),
     ...(options.look === null ? {} : { look: options.look }),
   };
-  const kept = { ...withoutView, ...(options.view === null ? {} : { view: options.view }) };
+  const plain = { ...withoutView, ...(options.view === null ? {} : { view: options.view }) };
+  const recess = (niche: NicheForm) => (niche === 'funnel' ? {} : { niche });
+  const kept = { ...plain, ...recess(options.niche) };
   const row = element('p');
-  row.append(link('свободный', { ...subject, ...withoutView }, options.view === null));
+  row.append(
+    link(
+      'свободный',
+      { ...subject, ...withoutView, ...recess(options.niche) },
+      options.view === null,
+    ),
+  );
   for (const view of VIEW_PRESETS)
     row.append(link(view, { ...subject, ...kept, view }, options.view === view));
   const levels = element('p');
@@ -92,8 +106,15 @@ function toolbar(
   for (const look of LOOKS)
     looks.append(link(look, { ...subject, ...kept, look }, shownLook === look));
   nav.append(row, levels, looks);
-  if (subject.stage === 'front')
-    nav.append(link('Наложение на фото', { overlay: '2078334' }, false));
+  if (subject.stage === 'front') {
+    const forms = element('p');
+    for (const niche of NICHE_FORMS) {
+      const params = { ...subject, ...plain, ...recess(niche) };
+      forms.append(link(NICHE_TITLES[niche], params, options.niche === niche));
+    }
+    const overlay = { overlay: '2078334', ...recess(options.niche) };
+    nav.append(forms, link('Наложение на фото', overlay, false));
+  }
   nav.append(
     element(
       'p',
@@ -162,8 +183,10 @@ function show(root: HTMLElement, options: StandOptions, shown: Shown): () => voi
 export function mountStand(root: HTMLElement, search: string): () => void {
   const query = new URLSearchParams(search);
   const plate = query.get('overlay');
-  if (plate !== null) return mountOverlay(root, plate, query.get('sun') === '1');
   const options = parseStandOptions(search);
+  if (plate !== null) {
+    return mountOverlay(root, plate, { sunOn: query.get('sun') === '1', niche: options.niche });
+  }
   if (options.sheet !== null) {
     return isFrontSheet(options.sheet)
       ? mountFrontSheet(root, options, options.sheet)
@@ -174,7 +197,7 @@ export function mountStand(root: HTMLElement, search: string): () => void {
       title: STAGE_TITLES[options.stage],
       meta: `стадия ${options.stage}, узлы на новой лобовой части`,
       address: { stage: options.stage },
-      subject: stageSubject(options.stage, options.quality),
+      subject: stageSubject(options.stage, options.quality, options.niche),
       look: options.look ?? 'final',
     });
   }
@@ -187,7 +210,7 @@ export function mountStand(root: HTMLElement, search: string): () => void {
     title: titleOf(part),
     meta: part,
     address: { part },
-    subject: partSubject(part, options.quality),
+    subject: partSubject(part, options.quality, options.niche),
     look: options.look ?? defaultLook(part),
   });
 }

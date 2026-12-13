@@ -1,4 +1,5 @@
 // The local photo stand. The photograph and the rendered canvas are never fitted separately.
+import type { NicheForm } from '../../../data/index';
 import { element } from '../dom';
 import { loadSample, type LoadedSample } from '../samples';
 import { compare, rms } from './camera';
@@ -55,17 +56,41 @@ function placeScan(target: HTMLCanvasElement, plate: Plate, sample: LoadedSample
   }
 }
 
-function diagnostics(view: View, model: ReturnType<typeof modelLayer>, sunOn: boolean) {
+type Rows = ReturnType<typeof compare>;
+
+/** The coefficient of the lens and how far the marks of the model stand from the photograph. */
+function report(controls: ReturnType<typeof measurements>, rows: Rows, coefficient: number): void {
+  const { k, summary } = controls;
+  k.value =
+    (coefficient * 100).toLocaleString('ru-RU', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 2,
+    }) + ' %';
+  const fit = rows.filter((m) => !m.check),
+    checks = rows.filter((m) => m.check);
+  const pixels = (n: number) => n.toFixed(1).replace('.', ',');
+  summary.textContent = `СКО ${pixels(rms(fit))} пкс · контроль ${pixels(rms(checks))} пкс`;
+  summary.title = `Средняя квадратичная ошибка на оригинале. Опорных точек ${String(fit.length)}, проверочных ${String(checks.length)}. Максимум ${pixels(Math.max(...rows.map((m) => m.distance)))} пкс.`;
+}
+
+interface Start {
+  readonly sunOn: boolean;
+  readonly niche: NicheForm;
+}
+
+function diagnostics(view: View, model: ReturnType<typeof modelLayer>, start: Start) {
   const controls = measurements();
-  const { lens, k, reset, marks, bumper, markers, legend, summary } = controls;
+  const { lens, reset, marks, bumper, markers, niche, legend } = controls;
   let current: Plate | undefined;
   let activeLens = 0;
-  const sun = sunControl(() => {
+  const repaint = (): void => {
     if (current) paint(current, activeLens);
-  }, sunOn);
+  };
+  const sun = sunControl(repaint, start.sunOn);
   let showBumper = true;
   let showMarkers = true;
-  function drawMarks(rows: ReturnType<typeof compare>): void {
+  let form = start.niche;
+  function drawMarks(rows: Rows): void {
     const points = showMarkers ? rows : rows.filter((m) => m.key !== 'ml' && m.key !== 'mr');
     view.mark(points, !legend.hidden);
   }
@@ -75,19 +100,11 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>, sunOn: bo
     if (first) view.show(plate, rows);
     bumper.setAttribute('aria-pressed', String(showBumper));
     markers.setAttribute('aria-pressed', String(showMarkers));
-    const show = { bumper: showBumper, markers: showMarkers, sun: sun.angles() };
+    niche.setAttribute('aria-pressed', String(form === 'tray'));
+    const show = { bumper: showBumper, markers: showMarkers, sun: sun.angles(), niche: form };
     model.render(plate, coefficient, show);
     drawMarks(rows);
-    k.value =
-      (coefficient * 100).toLocaleString('ru-RU', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 2,
-      }) + ' %';
-    const fit = rows.filter((m) => !m.check),
-      checks = rows.filter((m) => m.check);
-    const pixels = (n: number) => n.toFixed(1).replace('.', ',');
-    summary.textContent = `СКО ${pixels(rms(fit))} пкс · контроль ${pixels(rms(checks))} пкс`;
-    summary.title = `Средняя квадратичная ошибка на оригинале. Опорных точек ${String(fit.length)}, проверочных ${String(checks.length)}. Максимум ${pixels(Math.max(...rows.map((m) => m.distance)))} пкс.`;
+    report(controls, rows, coefficient);
   }
   function restore(plate: Plate, first = false): void {
     lens.value = String(plate.pose[9] * 100);
@@ -95,11 +112,15 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>, sunOn: bo
   }
   bumper.onclick = () => {
     showBumper = !showBumper;
-    if (current) paint(current, activeLens);
+    repaint();
   };
   markers.onclick = () => {
     showMarkers = !showMarkers;
-    if (current) paint(current, activeLens);
+    repaint();
+  };
+  niche.onclick = () => {
+    form = form === 'tray' ? 'funnel' : 'tray';
+    repaint();
   };
   lens.oninput = () => {
     if (current) paint(current, lens.valueAsNumber / 100);
@@ -116,6 +137,8 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>, sunOn: bo
     row: controls.row,
     sun,
     legend,
+    niche,
+    form: () => form,
     load(plate: Plate) {
       current = plate;
       showBumper = !plate.bumperRemoved;
@@ -125,7 +148,13 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>, sunOn: bo
   };
 }
 
-function hotkeys(change: (step: number) => void, swap: () => void, view: View) {
+interface Keys {
+  readonly change: (step: number) => void;
+  readonly swap: () => void;
+  readonly niche: () => void;
+}
+
+function hotkeys({ change, swap, niche }: Keys, view: View) {
   function key(e: KeyboardEvent): void {
     if (
       e.ctrlKey ||
@@ -137,6 +166,8 @@ function hotkeys(change: (step: number) => void, swap: () => void, view: View) {
       return;
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
       if (!e.repeat) swap();
+    } else if (e.code === 'KeyN') {
+      if (!e.repeat) niche();
     } else if (e.key === 'ArrowRight') change(1);
     else if (e.key === 'ArrowLeft') change(-1);
     else if (e.key === '+' || e.key === '=') view.zoom(1.3);
@@ -159,12 +190,32 @@ function focusAfterClick(main: HTMLElement, view: View): void {
   });
 }
 
-/** The address names the frame and keeps the sun of the frame switched on. */
-function address(plate: Plate, lit: boolean): void {
-  history.replaceState(null, '', `?overlay=${plate.file.slice(0, -4)}${lit ? '&sun=1' : ''}`);
+/** The arrows and the list of the heading step through the photographs. */
+function browse(head: ReturnType<typeof heading>, change: (step: number) => void, view: View) {
+  head.prev.onclick = () => {
+    change(-1);
+  };
+  head.next.onclick = () => {
+    change(1);
+  };
+  head.list.onchange = () => {
+    change(0);
+    view.stage.focus({ preventScroll: true });
+  };
 }
 
-export function mountOverlay(root: HTMLElement, id: string, sunOn = false): () => void {
+/** The address names the frame and keeps the sun of the frame and the reading of the recess. */
+function address(plate: Plate, lit: boolean, form: NicheForm): void {
+  const sun = lit ? '&sun=1' : '';
+  const niche = form === 'funnel' ? '' : `&niche=${form}`;
+  history.replaceState(null, '', `?overlay=${plate.file.slice(0, -4)}${sun}${niche}`);
+}
+
+export function mountOverlay(
+  root: HTMLElement,
+  id: string,
+  start: Start = { sunOn: false, niche: 'funnel' },
+): () => void {
   const main = element('main', 'match');
   const head = heading();
   const view = viewport();
@@ -184,7 +235,7 @@ export function mountOverlay(root: HTMLElement, id: string, sunOn = false): () =
     return view.dispose;
   }
   const model = modelLayer(view.model);
-  const details = diagnostics(view, model, sunOn);
+  const details = diagnostics(view, model, start);
   view.stage.append(details.legend);
   main.append(details.row, details.sun.row);
   let revision = 0;
@@ -195,7 +246,7 @@ export function mountOverlay(root: HTMLElement, id: string, sunOn = false): () =
     const serial = ++revision;
     head.list.selectedIndex = index;
     head.count.textContent = `${String(index + 1)} / ${String(PLATES.length)} · ${plate.file}`;
-    address(plate, details.sun.on());
+    address(plate, details.sun.on(), details.form());
     warn.hidden = false;
     warn.textContent = 'Загрузка снимка…';
     const sample = await loadSample('./shots/overlay/', plate.file);
@@ -213,22 +264,18 @@ export function mountOverlay(root: HTMLElement, id: string, sunOn = false): () =
   const change = (step: number) => {
     void choose((head.list.selectedIndex + step + PLATES.length) % PLATES.length);
   };
-  head.prev.onclick = () => {
-    change(-1);
-  };
-  head.next.onclick = () => {
-    change(1);
-  };
-  head.list.onchange = () => {
-    change(0);
-    view.stage.focus({ preventScroll: true });
-  };
+  browse(head, change, view);
   focusAfterClick(main, view);
-  details.sun.row.addEventListener('click', () => {
+  const keep = (): void => {
     const plate = PLATES[head.list.selectedIndex];
-    if (plate) address(plate, details.sun.on());
-  });
-  const unbind = hotkeys(change, blend.toggle, view);
+    if (plate) address(plate, details.sun.on(), details.form());
+  };
+  details.sun.row.addEventListener('click', keep);
+  details.niche.addEventListener('click', keep);
+  const flip = (): void => {
+    details.niche.click();
+  };
+  const unbind = hotkeys({ change, swap: blend.toggle, niche: flip }, view);
   const initial = PLATES.findIndex((p) => p.file === id + '.jpg');
   void choose(Math.max(0, initial));
   return () => {

@@ -11,7 +11,9 @@ import {
   ShadowMaterial,
   UnsignedByteType,
   WebGLRenderTarget,
+  type WebGLRenderer,
 } from 'three';
+import type { NicheForm } from '../../../data/index';
 import { SUN_DIRECTION } from '../../look/environment';
 import { stageSubject } from '../stage';
 import { buildStandScene, type StandScene, type StandSubject } from '../standScene';
@@ -42,6 +44,8 @@ interface Visibility {
   readonly markers: boolean;
   /** The sun of the frame; without it the model keeps the light of the stand. */
   readonly sun?: SunAngles | null;
+  /** The reading of the headlamp recess; left out, the model as it stands. */
+  readonly niche?: NicheForm;
 }
 
 function sameSun(a: SunAngles | null, b: SunAngles | null): boolean {
@@ -85,14 +89,26 @@ function shine(stand: StandScene, sun: SunAngles | null): void {
   stand.sun(sunDirection(sun), { hard: true, focus });
 }
 
-export function modelLayer(canvas: HTMLCanvasElement) {
-  const renderer = makeStandRenderer(canvas);
-  const subject = stageSubject('front', 'high');
+/** The stage in one reading of the recess, without its ground, and the meshes a frame hides. */
+function stageFor(niche: NicheForm, renderer: WebGLRenderer) {
+  const subject = stageSubject('front', 'high', niche);
   const stand = buildStandScene(subject, { look: 'final', lines: false }, renderer);
-  const { bumperMeshes, markerMeshes, stripped } = fittings(subject, stand);
   for (const item of stand.scene.children) {
     if (item instanceof Mesh && item.material instanceof ShadowMaterial) item.visible = false;
   }
+  return { stand, ...fittings(subject, stand) };
+}
+
+export function modelLayer(canvas: HTMLCanvasElement) {
+  const renderer = makeStandRenderer(canvas);
+  // The other reading is built when it is first asked for.
+  const stages = new Map<NicheForm, ReturnType<typeof stageFor>>();
+  const stageOf = (niche: NicheForm) => {
+    const made = stages.get(niche) ?? stageFor(niche, renderer);
+    stages.set(niche, made);
+    return made;
+  };
+  stageOf('funnel');
   const type = renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType;
   const target = new WebGLRenderTarget(1, 1, { type, samples: 2 });
   const screen = new Scene();
@@ -110,18 +126,23 @@ export function modelLayer(canvas: HTMLCanvasElement) {
   let previous: Plate | undefined;
   let visible: Visibility = { bumper: true, markers: true };
   let lit: SunAngles | null = null;
+  let shown: NicheForm = 'funnel';
   return {
     render(plate: Plate, k: number, show: Visibility) {
       const sun = show.sun ?? null;
-      const turned = !sameSun(lit, sun);
+      const niche = show.niche ?? 'funnel';
+      // Each reading has its own sun and shadow map: light it again when it comes back.
+      const turned = !sameSun(lit, sun) || shown !== niche;
       const changed = visible.bumper !== show.bumper || visible.markers !== show.markers;
       if (previous !== plate || changed || turned) {
+        const { stand, bumperMeshes, markerMeshes, stripped } = stageOf(niche);
         // The stand caches its first shadow map. Remove shadows with the fittings.
         if (changed || previous?.fittingsRemoved !== plate.fittingsRemoved) {
           renderer.shadowMap.needsUpdate = true;
         }
         if (turned) shine(stand, sun);
         lit = sun;
+        shown = niche;
         visible = show;
         for (const mesh of stripped) mesh.visible = !plate.fittingsRemoved;
         for (const mesh of bumperMeshes) mesh.visible = show.bumper;
@@ -141,7 +162,7 @@ export function modelLayer(canvas: HTMLCanvasElement) {
       renderer.render(screen, lens);
     },
     dispose() {
-      stand.dispose();
+      for (const { stand } of stages.values()) stand.dispose();
       material.dispose();
       grid.dispose();
       target.dispose();

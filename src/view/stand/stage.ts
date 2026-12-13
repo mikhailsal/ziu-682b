@@ -1,10 +1,10 @@
 // What the stand shows (plan, sections 7.5 and 7.6): one part, or the parts of an acceptance stage
 // on the accepted shell, and the count of each part: triangles, draw calls by pass, geometry bytes.
-import { catalogById, lookManifest } from '../../data/index';
+import { catalogById, lookManifest, type NicheForm } from '../../data/index';
 import {
   BODY_SHELL_ID,
   buildFrontBackdrop,
-  partBuilders,
+  partBuildersFor,
   type BuiltPart,
   type QualityLevel,
 } from '../../model/index';
@@ -21,8 +21,8 @@ export function titleOf(id: string): string {
   return catalogById.get(id)?.title ?? id;
 }
 
-function build(id: string, quality: QualityLevel): BuiltPart {
-  const builder = partBuilders[id];
+function build(id: string, quality: QualityLevel, niche: NicheForm): BuiltPart {
+  const builder = partBuildersFor(niche)[id];
   if (builder === undefined) throw new Error(`no builder for ${id}`);
   return builder(quality);
 }
@@ -32,15 +32,26 @@ export function defaultLook(part: string | null): Look {
   return part === BODY_SHELL_ID ? 'form' : 'final';
 }
 
-export function partSubject(id: string, quality: QualityLevel): StandSubject {
-  return { parts: [build(id, quality)] };
+export function partSubject(
+  id: string,
+  quality: QualityLevel,
+  niche: NicheForm = 'funnel',
+): StandSubject {
+  return { parts: [build(id, quality, niche)] };
 }
 
-/** The parts the manifest names for a stage, and the shell without what they replace. */
-export function stageSubject(stage: StandStage, quality: QualityLevel): StandSubject {
+/**
+ * The parts the manifest names for a stage, and the shell without what they replace. `niche` is
+ * the reading of the headlamp recess to show.
+ */
+export function stageSubject(
+  stage: StandStage,
+  quality: QualityLevel,
+  niche: NicheForm = 'funnel',
+): StandSubject {
   const ids = lookManifest.find((item) => item.stage === stage)?.parts ?? [];
   return {
-    parts: ids.map((id) => build(id, quality)),
+    parts: ids.map((id) => build(id, quality, niche)),
     backdrop: buildFrontBackdrop(quality),
   };
 }

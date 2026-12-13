@@ -1,6 +1,6 @@
 // ФГ-122 headlamps. Photographs 1897121 and 2078334 show the black rolled bezel,
 // its narrow bright retaining edge and the fluted glass with a horizontal division.
-import { frontEnd } from '../../../data/index';
+import { frontEnd, type NicheForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
 import type { MeshBuilder, Vec3 } from '../../core/meshBuilder';
@@ -107,6 +107,19 @@ const MOBILE_GLASS: readonly Pt[] = [
   [GLASS_EDGE_MM + 9, 0],
 ];
 
+/**
+ * In the tray the lamp stands on the floor behind its seat: the body between the two is the
+ * flank of the black can of 2078334, 2078335 and 511640.
+ */
+const CAN_BACK = headlamp.tray.floorXMm - headlamp.seatXMm;
+const CAN: readonly Pt[] = [
+  [CAN_BACK, headlamp.socketRadiusMm],
+  [CAN_BACK, BEZEL_RADIUS - 3],
+  [0, BEZEL_RADIUS - 3],
+  [0, headlamp.socketRadiusMm],
+  [CAN_BACK, headlamp.socketRadiusMm],
+];
+
 function addMobileHeadlamp(meshes: PartMeshes, origin: Vec3): void {
   const axis = { origin, along: [1, 0, 0], side: [0, 1, 0] } as const;
   revolve(meshes.mesh('rim', 'rubber'), MOBILE_BEZEL, axis, 12);
@@ -152,23 +165,31 @@ function pressedGlass(mesh: MeshBuilder, origin: Vec3, flutes: number): void {
   }
 }
 
-export const buildHeadlamps: PartBuilder = (quality): BuiltPart => {
-  const layout = new FrontLayout(quality);
-  const meshes = new PartMeshes();
-  const sides = layout.density.round;
-  const seatX = headlamp.seatXMm;
-  for (const side of [1, -1] as const) {
-    const origin: Vec3 = [seatX, headlamp.centre[1], side * headlamp.centre[0]];
-    if (quality === 'mobile') {
-      addMobileHeadlamp(meshes, origin);
-      continue;
+/** The headlamps for one of the two readings of their recess. */
+export function headlampsOf(niche: NicheForm): PartBuilder {
+  return (quality): BuiltPart => {
+    const layout = new FrontLayout(quality);
+    const meshes = new PartMeshes();
+    const sides = layout.density.round;
+    const seatX = headlamp.seatXMm;
+    for (const side of [1, -1] as const) {
+      const origin: Vec3 = [seatX, headlamp.centre[1], side * headlamp.centre[0]];
+      const axis = { origin, along: [1, 0, 0], side: [0, 1, 0] } as const;
+      if (niche === 'tray') {
+        revolve(meshes.mesh('can', 'rubber'), CAN, axis, quality === 'mobile' ? 12 : sides);
+      }
+      if (quality === 'mobile') {
+        addMobileHeadlamp(meshes, origin);
+        continue;
+      }
+      revolve(meshes.mesh('rim', 'rubber'), BEZEL, axis, sides);
+      revolve(meshes.mesh('retainer', 'aluminium'), RETAINER, axis, sides);
+      revolve(meshes.mesh('body', 'steel'), REAR_SHELL, axis, sides);
+      revolve(meshes.mesh('reflector', 'reflector'), REFLECTOR, axis, sides);
+      pressedGlass(meshes.mesh('lens', 'lamp-glass'), origin, Math.max(6, Math.round(sides / 2)));
     }
-    const axis = { origin, along: [1, 0, 0], side: [0, 1, 0] } as const;
-    revolve(meshes.mesh('rim', 'rubber'), BEZEL, axis, sides);
-    revolve(meshes.mesh('retainer', 'aluminium'), RETAINER, axis, sides);
-    revolve(meshes.mesh('body', 'steel'), REAR_SHELL, axis, sides);
-    revolve(meshes.mesh('reflector', 'reflector'), REFLECTOR, axis, sides);
-    pressedGlass(meshes.mesh('lens', 'lamp-glass'), origin, Math.max(6, Math.round(sides / 2)));
-  }
-  return { id: HEADLAMPS_ID, layer: 'equipment', fixed: meshes.build() };
-};
+    return { id: HEADLAMPS_ID, layer: 'equipment', fixed: meshes.build() };
+  };
+}
+
+export const buildHeadlamps = headlampsOf('funnel');

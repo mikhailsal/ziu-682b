@@ -22,7 +22,8 @@ export {
 export type { FormCurve, FormCurveId, FormPoint, ViewOutline } from './body/formCurves';
 export { frontMarks, frontOutline, frontOutlines } from './body/frontFeatures';
 export type { FrontOutline, FrontOutlineId } from './body/frontFeatures';
-export { frontEnd } from './body/frontModel';
+export { frontEnd, NICHE_FORMS } from './body/frontModel';
+export type { NicheForm } from './body/frontModel';
 export { frontWipers } from './body/wipers';
 export {
   FORM_SHEET_IDS,

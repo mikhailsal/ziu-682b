@@ -111,6 +111,10 @@ export function measurements() {
   bumper.title = 'Показать или скрыть передний бампер с креплениями';
   const markers = button('Верхние фонари');
   markers.title = 'Показать или скрыть оба габаритных фонаря над стёклами';
+  const niche = button('Ниша-лоток');
+  niche.title =
+    'Стало: ниша фары лотком с плоским дном. Выключено — было: воронка до ободка. Клавиша N';
+  niche.setAttribute('aria-keyshortcuts', 'N');
   const legend = element('div', 'match-key');
   legend.append(
     element('span', undefined, '○ Опора'),
@@ -121,6 +125,6 @@ export function measurements() {
   const summary = element('span', 'match-metadata');
   const label = element('label', 'match-row match-lens', 'Дисторсия');
   label.append(lens, k);
-  row.append(label, reset, marks, bumper, markers, summary);
-  return { row, lens, k, reset, marks, bumper, markers, legend, summary };
+  row.append(label, reset, marks, bumper, markers, niche, summary);
+  return { row, lens, k, reset, marks, bumper, markers, niche, legend, summary };
 }
