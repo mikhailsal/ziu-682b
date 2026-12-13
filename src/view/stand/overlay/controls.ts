@@ -12,7 +12,7 @@ export function button(text: string, hint?: string): HTMLButtonElement {
   return node;
 }
 
-function range(name: string, min: number, max: number, value: number, step = 1) {
+export function range(name: string, min: number, max: number, value: number, step = 1) {
   const input = element('input');
   input.type = 'range';
   input.min = String(min);

@@ -5,6 +5,7 @@ import { compare, rms } from './camera';
 import { blending, button, heading, measurements } from './controls';
 import { PLATES, type Plate } from './plates';
 import { modelLayer } from './render';
+import { sunControl } from './sunControl';
 import { viewport } from './viewport';
 
 type View = ReturnType<typeof viewport>;
@@ -54,11 +55,14 @@ function placeScan(target: HTMLCanvasElement, plate: Plate, sample: LoadedSample
   }
 }
 
-function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
+function diagnostics(view: View, model: ReturnType<typeof modelLayer>, sunOn: boolean) {
   const controls = measurements();
   const { lens, k, reset, marks, bumper, markers, legend, summary } = controls;
   let current: Plate | undefined;
   let activeLens = 0;
+  const sun = sunControl(() => {
+    if (current) paint(current, activeLens);
+  }, sunOn);
   let showBumper = true;
   let showMarkers = true;
   function drawMarks(rows: ReturnType<typeof compare>): void {
@@ -71,7 +75,8 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
     if (first) view.show(plate, rows);
     bumper.setAttribute('aria-pressed', String(showBumper));
     markers.setAttribute('aria-pressed', String(showMarkers));
-    model.render(plate, coefficient, { bumper: showBumper, markers: showMarkers });
+    const show = { bumper: showBumper, markers: showMarkers, sun: sun.angles() };
+    model.render(plate, coefficient, show);
     drawMarks(rows);
     k.value =
       (coefficient * 100).toLocaleString('ru-RU', {
@@ -109,10 +114,12 @@ function diagnostics(view: View, model: ReturnType<typeof modelLayer>) {
   };
   return {
     row: controls.row,
+    sun,
     legend,
     load(plate: Plate) {
       current = plate;
       showBumper = !plate.bumperRemoved;
+      sun.load(plate);
       restore(plate, true);
     },
   };
@@ -152,7 +159,12 @@ function focusAfterClick(main: HTMLElement, view: View): void {
   });
 }
 
-export function mountOverlay(root: HTMLElement, id: string): () => void {
+/** The address names the frame and keeps the sun of the frame switched on. */
+function address(plate: Plate, lit: boolean): void {
+  history.replaceState(null, '', `?overlay=${plate.file.slice(0, -4)}${lit ? '&sun=1' : ''}`);
+}
+
+export function mountOverlay(root: HTMLElement, id: string, sunOn = false): () => void {
   const main = element('main', 'match');
   const head = heading();
   const view = viewport();
@@ -172,9 +184,9 @@ export function mountOverlay(root: HTMLElement, id: string): () => void {
     return view.dispose;
   }
   const model = modelLayer(view.model);
-  const details = diagnostics(view, model);
+  const details = diagnostics(view, model, sunOn);
   view.stage.append(details.legend);
-  main.append(details.row);
+  main.append(details.row, details.sun.row);
   let revision = 0;
   async function choose(index: number): Promise<void> {
     const plate = PLATES[index];
@@ -183,7 +195,7 @@ export function mountOverlay(root: HTMLElement, id: string): () => void {
     const serial = ++revision;
     head.list.selectedIndex = index;
     head.count.textContent = `${String(index + 1)} / ${String(PLATES.length)} · ${plate.file}`;
-    history.replaceState(null, '', `?overlay=${plate.file.slice(0, -4)}`);
+    address(plate, details.sun.on());
     warn.hidden = false;
     warn.textContent = 'Загрузка снимка…';
     const sample = await loadSample('./shots/overlay/', plate.file);
@@ -212,6 +224,10 @@ export function mountOverlay(root: HTMLElement, id: string): () => void {
     view.stage.focus({ preventScroll: true });
   };
   focusAfterClick(main, view);
+  details.sun.row.addEventListener('click', () => {
+    const plate = PLATES[head.list.selectedIndex];
+    if (plate) address(plate, details.sun.on());
+  });
   const unbind = hotkeys(change, blend.toggle, view);
   const initial = PLATES.findIndex((p) => p.file === id + '.jpg');
   void choose(Math.max(0, initial));

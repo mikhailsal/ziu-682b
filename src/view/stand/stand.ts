@@ -160,8 +160,9 @@ function show(root: HTMLElement, options: StandOptions, shown: Shown): () => voi
 
 /** Fills the page from its address; returns a function that frees the WebGL resources. */
 export function mountStand(root: HTMLElement, search: string): () => void {
-  const plate = new URLSearchParams(search).get('overlay');
-  if (plate !== null) return mountOverlay(root, plate);
+  const query = new URLSearchParams(search);
+  const plate = query.get('overlay');
+  if (plate !== null) return mountOverlay(root, plate, query.get('sun') === '1');
   const options = parseStandOptions(search);
   if (options.sheet !== null) {
     return isFrontSheet(options.sheet)

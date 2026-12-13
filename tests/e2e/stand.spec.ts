@@ -257,3 +257,44 @@ test('a missing or mismatched photograph leaves only the calibrated model', asyn
   await expect(page.getByRole('button', { name: 'Фото', exact: true })).toBeDisabled();
   expect(errors).toEqual([]);
 });
+
+// Value: protects=the owner compares cast shadows of a photograph and the model under one sun;
+// fails_when=the switch does not reach the renderer, the sliders stay dead, the address loses
+// the switch, or turning the sun breaks the WebGL pass; why_new=the unit tests of the sun have
+// no DOM and no renderer; seam=photographs refused via route; no_claim=that an estimated sun
+// is the true one or that the shadows match
+test('the sun of the frame lights the model of the overlay and stays in the address', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await page.route('**/shots/overlay/*', (route) =>
+    route.fulfill({ status: 404, body: 'not found' }),
+  );
+  await page.goto('/test/stand.html?overlay=1461072&sun=1');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const toggle = page.getByRole('button', { name: 'Солнце кадра' });
+  const azimuth = page.getByRole('slider', { name: 'Азимут солнца' });
+  const elevation = page.getByRole('slider', { name: 'Высота солнца' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(azimuth).toHaveValue('58');
+  await expect(elevation).toHaveValue('27');
+  await expect(page.getByText(/Оценка по теням, ±6°/u)).toBeVisible();
+  const model = page.locator('.match-model');
+  const picture = () => model.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const lit = await picture();
+  await azimuth.fill('-58');
+  await expect(page.locator('.match-sun output').first()).toHaveText('-58°');
+  const turned = await picture();
+  expect(turned).not.toBe(lit);
+  await page.getByRole('button', { name: 'Вернуть оценку солнца для этого снимка' }).click();
+  await expect(azimuth).toHaveValue('58');
+  expect(await picture()).not.toBe(turned);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(azimuth).toBeDisabled();
+  expect(new URL(page.url()).search).toBe('?overlay=1461072');
+  expect(await picture()).not.toBe(lit);
+  await page.getByRole('button', { name: 'Следующий снимок' }).click();
+  await expect(page.getByText(/солнце не оценено/u)).toBeVisible({ timeout: 30000 });
+  expect(errors).toEqual([]);
+});

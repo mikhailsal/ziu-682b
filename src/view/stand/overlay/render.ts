@@ -12,11 +12,13 @@ import {
   UnsignedByteType,
   WebGLRenderTarget,
 } from 'three';
+import { SUN_DIRECTION } from '../../look/environment';
 import { stageSubject } from '../stage';
-import { buildStandScene } from '../standScene';
+import { buildStandScene, type StandScene, type StandSubject } from '../standScene';
 import { makeStandRenderer } from '../viewer';
 import { plateCamera, radial } from './camera';
 import type { Plate } from './plates';
+import { sunDirection, type SunAngles } from './sun';
 
 // At k = -0.06 the margin covers even the most off-centre scan (tested on all four edges).
 export const MARGIN = 1.22;
@@ -38,12 +40,16 @@ function warp(grid: PlaneGeometry, plate: Plate, k: number): void {
 interface Visibility {
   readonly bumper: boolean;
   readonly markers: boolean;
+  /** The sun of the frame; without it the model keeps the light of the stand. */
+  readonly sun?: SunAngles | null;
 }
 
-export function modelLayer(canvas: HTMLCanvasElement) {
-  const renderer = makeStandRenderer(canvas);
-  const subject = stageSubject('front', 'high');
-  const stand = buildStandScene(subject, { look: 'final', lines: false }, renderer);
+function sameSun(a: SunAngles | null, b: SunAngles | null): boolean {
+  return a?.azimuth === b?.azimuth && a?.elevation === b?.elevation;
+}
+
+/** The meshes a frame can hide: the bumper, the upper markers and the fittings of a bare front. */
+function fittings(subject: StandSubject, stand: StandScene) {
   function meshesFor(id: string, include: (name: string) => boolean = () => true) {
     const part = subject.parts.find((item) => item.id === id);
     const pieces = part?.fixed.filter((piece) => include(piece.surface ?? ''));
@@ -51,15 +57,39 @@ export function modelLayer(canvas: HTMLCanvasElement) {
       (item) => item instanceof Mesh && pieces?.some((piece) => piece.geometry === item.geometry),
     );
   }
-  const bumperMeshes = meshesFor('body.bumper-front');
   const upper = (surface: string) => surface.startsWith('marker-');
-  const markerMeshes = meshesFor('body.marker-lamps', upper);
-  // The bare front of № 117 still has the spindles below the moulding.
-  const stripped = [
-    ...meshesFor('body.headlamps'),
-    ...meshesFor('body.marker-lamps', (name) => !upper(name)),
-    ...meshesFor('cab.wipers', (name) => name !== 'spindle' && name !== 'mounting-foot'),
-  ];
+  return {
+    bumperMeshes: meshesFor('body.bumper-front'),
+    markerMeshes: meshesFor('body.marker-lamps', upper),
+    // The bare front of № 117 still has the spindles below the moulding.
+    stripped: [
+      ...meshesFor('body.headlamps'),
+      ...meshesFor('body.marker-lamps', (name) => !upper(name)),
+      ...meshesFor('cab.wipers', (name) => name !== 'spindle' && name !== 'mounting-foot'),
+    ],
+  };
+}
+
+/** The photographs are fitted to the front end: this much of the body gets the shadow map, m. */
+const FRONT_DEPTH = 0.9;
+
+/** The sun of the frame with its hard shadows, or the light of the stand. */
+function shine(stand: StandScene, sun: SunAngles | null): void {
+  if (sun === null) {
+    stand.sun(SUN_DIRECTION);
+    return;
+  }
+  // A texel of about 2 mm on the front, where the recesses are 10–40 mm deep.
+  const focus = stand.bounds.clone();
+  focus.min.x = focus.max.x - FRONT_DEPTH;
+  stand.sun(sunDirection(sun), { hard: true, focus });
+}
+
+export function modelLayer(canvas: HTMLCanvasElement) {
+  const renderer = makeStandRenderer(canvas);
+  const subject = stageSubject('front', 'high');
+  const stand = buildStandScene(subject, { look: 'final', lines: false }, renderer);
+  const { bumperMeshes, markerMeshes, stripped } = fittings(subject, stand);
   for (const item of stand.scene.children) {
     if (item instanceof Mesh && item.material instanceof ShadowMaterial) item.visible = false;
   }
@@ -79,14 +109,19 @@ export function modelLayer(canvas: HTMLCanvasElement) {
   screen.add(plane);
   let previous: Plate | undefined;
   let visible: Visibility = { bumper: true, markers: true };
+  let lit: SunAngles | null = null;
   return {
     render(plate: Plate, k: number, show: Visibility) {
+      const sun = show.sun ?? null;
+      const turned = !sameSun(lit, sun);
       const changed = visible.bumper !== show.bumper || visible.markers !== show.markers;
-      if (previous !== plate || changed) {
+      if (previous !== plate || changed || turned) {
         // The stand caches its first shadow map. Remove shadows with the fittings.
         if (changed || previous?.fittingsRemoved !== plate.fittingsRemoved) {
           renderer.shadowMap.needsUpdate = true;
         }
+        if (turned) shine(stand, sun);
+        lit = sun;
         visible = show;
         for (const mesh of stripped) mesh.visible = !plate.fittingsRemoved;
         for (const mesh of bumperMeshes) mesh.visible = show.bumper;

@@ -18,6 +18,15 @@ import {
 /** From the model towards the sun: ahead of the vehicle, on its door side, 50° above the road. */
 export const SUN_DIRECTION = new Vector3(0.55, 0.77, 0.33).normalize();
 
+/**
+ * The turn of the environment map about the vertical (the Y of a material's `envMapRotation`)
+ * that brings the painted sun over the given direction. The renderer looks the map up along the
+ * world direction turned back by this angle, and a turn about Y lowers the azimuth atan2(z, x).
+ */
+export function skyTurn(direction: Vector3): number {
+  return Math.atan2(SUN_DIRECTION.z, SUN_DIRECTION.x) - Math.atan2(direction.z, direction.x);
+}
+
 const SKY = {
   zenith: new Color(0x7395bd),
   horizon: new Color(0xe1ebf1),

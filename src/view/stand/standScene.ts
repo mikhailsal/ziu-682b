@@ -21,8 +21,8 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { partTriangles, section, type BuiltPart, type PartGeometry } from '../../model/index';
-import { makeEnvironment } from '../look/environment';
-import { makeSunRig, prepareRenderer } from '../look/lights';
+import { makeEnvironment, skyTurn } from '../look/environment';
+import { EXPOSURE, HARD_SUN, makeSunRig, prepareRenderer } from '../look/lights';
 import {
   castsShadow,
   isTranslucent,
@@ -48,6 +48,11 @@ export interface StandSceneOptions {
   readonly look: Look;
 }
 
+export interface SunOptions {
+  readonly hard?: boolean;
+  readonly focus?: Box3;
+}
+
 export interface StandScene {
   readonly scene: Scene;
   /** The bounds of the parts, without the backdrop. */
@@ -55,6 +60,13 @@ export interface StandScene {
   readonly clippingPlanes: readonly Plane[];
   /** Turns the lights of the form look to the camera; called before every frame. */
   light(camera: Camera): void;
+  /**
+   * Turns the sun of the finished look (the direction from the model towards the sun) and the
+   * bright side of the sky with it, and asks for a new shadow map. `hard` is the sun of a
+   * cloudless day, with dark cast shadows; `focus` narrows the shadow map to these bounds. The
+   * form look has no sun and ignores the call.
+   */
+  sun(direction: Vector3, options?: SunOptions): void;
   dispose(): void;
 }
 
@@ -180,19 +192,28 @@ export function buildStandScene(
     );
   }
   let light: (camera: Camera) => void = () => undefined;
+  let sun: StandScene['sun'] = () => undefined;
   if (options.look === 'final') {
     prepareRenderer(renderer);
     const environment = makeEnvironment(renderer);
     scene.environment = environment.texture;
     // With only scene.environment, Three applies one intensity to every finish.
-    for (const child of scene.children) {
-      if (child instanceof Mesh && child.material instanceof MeshStandardMaterial) {
-        child.material.envMap = environment.texture;
-      }
-    }
+    const lit = scene.children.flatMap((child) =>
+      child instanceof Mesh && child.material instanceof MeshStandardMaterial
+        ? [child.material]
+        : [],
+    );
+    for (const material of lit) material.envMap = environment.texture;
     const rig = makeSunRig(bounds);
     scene.add(...rig.objects);
     disposables.push(environment, rig);
+    sun = (direction, { hard = false, focus } = {}) => {
+      rig.aim(direction, focus, hard ? HARD_SUN.gain : 1);
+      renderer.toneMappingExposure = EXPOSURE * (hard ? HARD_SUN.exposure : 1);
+      const turn = skyTurn(direction);
+      for (const material of lit) material.envMapRotation.set(0, turn, 0);
+      renderer.shadowMap.needsUpdate = true;
+    };
   } else {
     light = formLights(scene);
   }
@@ -205,6 +226,7 @@ export function buildStandScene(
     bounds,
     clippingPlanes,
     light,
+    sun,
     dispose() {
       for (const item of disposables) item.dispose();
       for (const extra of extras) {
