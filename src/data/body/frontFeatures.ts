@@ -150,9 +150,9 @@ export const frontOutlines: readonly FrontOutline[] = [
   outline('route-frame', 'front', 'body.route-indicators', 'Рамка окна указателя'),
   outline('route-window', 'front', 'body.route-indicators', 'Окно указателя'),
   outline('headlamp-recess', 'front', 'body.front-mask', 'Выштамповка под фару', pair),
-  outline('headlamp-floor', 'front', 'body.front-mask', 'Дно выштамповки под фару', {
+  outline('headlamp-floor', 'front', 'body.front-mask', 'Внутренний контур выштамповки', {
     paired: true,
-    note: 'Тонкая серая линия; углы поставлены по прямым отрезкам, она касается ободка фары.',
+    note: 'Тонкая серая линия касается ободка. На фото стенка изогнута. Для сверки взято сечение на одной пятой местной глубины от ободка.',
   }),
   outline('bumper-face', 'front', 'body.bumper-front', 'Лицо переднего бампера'),
   outline('side-bumper', 'side-right', 'body.bumper-front', 'Передний бампер сбоку'),

@@ -8,7 +8,7 @@ import {
   type BuiltPart,
   type QualityLevel,
 } from '../../model/index';
-import { isTranslucent, type Look } from '../look/materials';
+import { castsShadow, type Look } from '../look/materials';
 import { geometryBytes } from '../render/memory';
 import type { StandStage } from './options';
 import type { StandSubject } from './standScene';
@@ -50,7 +50,7 @@ export interface PartCount {
   readonly triangles: number;
   /** Draw calls of the scene: every mesh of the part once (plan, section 7.5). */
   readonly sceneCalls: number;
-  /** Draw calls the part adds to the shadow pass: its opaque meshes. */
+  /** Draw calls the part adds to the shadow pass, including diffusing covers. */
   readonly shadowCalls: number;
   /** Bytes of the vertex and index buffers. */
   readonly geometryBytes: number;
@@ -66,7 +66,7 @@ export function countPart(part: BuiltPart, look: Look): PartCount {
     const count = index?.count ?? piece.geometry.getAttribute('position').count;
     triangles += count / 3;
     bytes += geometryBytes(piece.geometry);
-    if (look === 'final' && !isTranslucent(piece.material, look)) shadowCalls += 1;
+    if (castsShadow(piece.material, look)) shadowCalls += 1;
   }
   return {
     id: part.id,

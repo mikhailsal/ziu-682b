@@ -245,9 +245,37 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
   });
 });
 
+it.each(QUALITY_LEVELS)('видимая стенка ниши идёт по кривой к ободку, уровень %s', (quality) => {
+  const mask = on(partTriangles(build('body.front-mask', quality)), 'recess');
+  const {
+    centre: [z, y],
+    seatXMm,
+    seatRadiusMm,
+    bezelMm,
+  } = frontEnd.headlamp;
+  const flat = mask.filter((tri) => tri.points.every(([x]) => Math.abs(x - seatXMm) < 0.002));
+  const radii = flat.flatMap(({ points }) =>
+    points.map(([, v, u]) => Math.hypot(v - y, Math.abs(u) - z)),
+  );
+  expect(Math.max(...radii)).toBeCloseTo(seatRadiusMm, 2);
+  expect(Math.max(...radii)).toBeLessThan(bezelMm / 2);
+  // The old rectangular seat reached 126 mm from the axis and farther into
+  // the corners. Sample the exposed metal itself, also on the shallower side.
+  const line = sectionCurve(mask, 'recess', { axis: 'y', at: y + 0.01 }, 'z', 'x');
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      const rise = (r: number) => valueAt(line, side * (z + end * r)) - seatXMm;
+      expect(rise(112)).toBeGreaterThan(0.2);
+      expect(rise(128)).toBeGreaterThan(rise(112) + 1);
+      expect(rise(144) - rise(128)).toBeGreaterThan(rise(128) - rise(112));
+      expect(rise(160)).toBeGreaterThan(rise(144));
+    }
+  }
+});
+
 describe.each(QUALITY_LEVELS)('проёмы маски и указателя, уровень качества %s', (quality) => {
   const tris = (id: string) => partTriangles(build(id, quality));
-  it('бока выштамповки выгнуты, плоское дно за всей кромкой ниши', () => {
+  it('бока выштамповки выгнуты, кромка ниши впереди посадочного кольца', () => {
     const layout = new FrontLayout(quality);
     const { headlamp } = frontEnd;
     const rim = ring(recessOpening(layout, 1), layout.density.corner).map(skinFace(layout));
@@ -256,7 +284,7 @@ describe.each(QUALITY_LEVELS)('проёмы маски и указателя, у
     const inset = far - Math.max(...corner.map(([, , z]) => z));
     expect(inset).toBeGreaterThan(1);
     expect(inset).toBeLessThan(30);
-    const draw = rim.map(([x]) => x - headlamp.floorXMm);
+    const draw = rim.map(([x]) => x - headlamp.seatXMm);
     expect(Math.min(...draw)).toBeGreaterThan(5);
     expect(Math.max(...draw)).toBeGreaterThan(40);
   });
@@ -489,9 +517,9 @@ describe.each(QUALITY_LEVELS)('фары, бампер и зеркала, уро�
     const lens = on(tris('body.headlamps'), 'lens').filter(door);
     const [l0, l1] = span(lens, 1);
     expect(Math.abs(l1 - l0 - frontEnd.headlamp.lensMm)).toBeLessThanOrEqual(2);
-    // the lamp stands on the floor of its recess, behind the skin and in front of the floor
-    const floor = Math.min(...on(tris('body.front-mask'), 'recess').map((tri) => tri.points[0][0]));
-    expect(span(on(tris('body.headlamps'), 'rim'), 0)[0]).toBeCloseTo(floor, 0);
+    // The rim contacts the concealed annular land of the pressing.
+    const seat = Math.min(...on(tris('body.front-mask'), 'recess').map((tri) => tri.points[0][0]));
+    expect(span(on(tris('body.headlamps'), 'rim'), 0)[0]).toBeCloseTo(seat, 0);
   });
 
   it('габариты: бампер впереди стенки на свой вылет, зеркала по ширине книги', () => {

@@ -23,7 +23,13 @@ import {
 import { partTriangles, section, type BuiltPart, type PartGeometry } from '../../model/index';
 import { makeEnvironment } from '../look/environment';
 import { makeSunRig, prepareRenderer } from '../look/lights';
-import { isTranslucent, makeDarkInside, makeMaterial, type Look } from '../look/materials';
+import {
+  castsShadow,
+  isTranslucent,
+  makeDarkInside,
+  makeMaterial,
+  type Look,
+} from '../look/materials';
 
 /** The rear and the front wheel axis on the road, metres (front axle at X = 6025 mm). */
 export const WHEEL_AXES_M = [0, 6.025] as const;
@@ -144,7 +150,7 @@ function addPieces(
     const mesh = add(piece, material);
     const translucent = isTranslucent(piece.material, look);
     mesh.renderOrder = translucent ? 5 : 0;
-    mesh.castShadow = look === 'final' && !translucent;
+    mesh.castShadow = castsShadow(piece.material, look);
     mesh.receiveShadow = look === 'final' && !translucent;
     if (backdrop) add(piece, makeDarkInside(piece.geometry, piece.surface, planes));
   }

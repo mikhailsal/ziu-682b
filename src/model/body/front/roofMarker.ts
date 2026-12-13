@@ -2,23 +2,15 @@
 // ends over two recessed screws and a hollow centre around a horizontal bulb.
 import { frontEnd } from '../../../data/index';
 import { nth, type Pt } from '../../core/curve';
-import { triangulate } from '../../core/holedGrid';
-import type { MeshBuilder, Vec3 } from '../../core/meshBuilder';
+import type { Vec3 } from '../../core/meshBuilder';
 import type { PartMeshes } from '../../core/partMeshes';
-import { add, circle, revolve, unit } from '../../core/sweep';
-import {
-  cappedMolding,
-  type Face,
-  fittingFace,
-  join,
-  roundedContour,
-  section,
-  slottedScrew,
-} from './fittings';
+import { add, revolve, unit } from '../../core/sweep';
+import { cappedMolding, type Face, fittingFace, roundedContour, section } from './fittings';
+import { addSignalCover } from './signalCover';
 import type { FrontSurface } from './surface';
 
 const { marker } = frontEnd.lamps;
-const { proudMm, seatMm, panelMm, screwPitchMm } = marker;
+const { seatMm } = marker;
 
 interface Marker {
   readonly face: Face;
@@ -81,114 +73,6 @@ function addFoot(surface: FrontSurface, fixture: Marker): void {
   );
 }
 
-/** A well in the thick glass at the end of the cover. */
-function addSocket(
-  fixture: Marker,
-  lens: MeshBuilder,
-  u: number,
-  hole: readonly Pt[],
-  lip: (p: Pt) => Vec3,
-): void {
-  const { face, meshes, pieces } = fixture;
-  const seat: Face = (d, [x, y]) => face(d, [x + u, y]);
-  const bottom = section(face, 11, hole);
-  join(lens, hole.map(lip), bottom);
-  const centre = seat(11, [0, 0]);
-  bottom.forEach((p, i) => {
-    lens.triangle(centre, p, nth(bottom, (i + 1) % bottom.length));
-  });
-  const ring = circle(4.5, hole.length);
-  cappedMolding(
-    meshes.mesh('marker-sockets', 'rubber'),
-    pieces === 1
-      ? [section(seat, 12.8, ring)]
-      : [section(seat, 11.1, ring), section(seat, 13, ring)],
-    seat(10.9, [0, 0]),
-    seat(13.1, [0, 0]),
-  );
-  const screws = meshes.mesh('marker-screws', 'steel');
-  if (pieces > 1) slottedScrew(screws, seat, 14.4, 3.2);
-  else cappedMolding(screws, [section(seat, 13.6, circle(3.2, 6))], centre, seat(14.4, [0, 0]));
-}
-
-function closeInside(fixture: Marker, lens: MeshBuilder, base: readonly Vec3[]): void {
-  const { face, pieces } = fixture;
-  // On mobile the outside is unchanged. The unlit glass hides the cavity.
-  let inside = base;
-  let bottom = seatMm;
-  if (pieces > 1) {
-    const mouth = section(face, seatMm, roundedContour([138, 50], 7, pieces));
-    const slope = section(face, 29, roundedContour([136, 44], 6, pieces));
-    bottom = proudMm - 4;
-    inside = section(face, bottom, roundedContour([110, 38], 5, pieces));
-    join(lens, mouth, base);
-    join(lens, slope, mouth);
-    join(lens, inside, slope);
-  }
-  inside.forEach((p, i) => {
-    lens.triangle(face(bottom, [0, 0]), nth(inside, (i + 1) % inside.length), p);
-  });
-}
-
-/** Keep the two ends planar. Only these trapezoids have holes. Triangulating
- * the full band across the four round corners leaves diagonal dents in the glass. */
-function addBevels(fixture: Marker, lens: MeshBuilder, rim: Pt[], pane: Pt[]): void {
-  const { face, pieces, size } = fixture;
-  const low = seatMm + 5;
-  const high = proudMm - 2;
-  const slope = (high - low) / ((size[0] - panelMm[0]) / 2 - 5);
-  const lip = ([u, v]: Pt) => face(high - (Math.abs(u) - panelMm[0] / 2) * slope, [u, v]);
-  const band = (t: number): Pt[] =>
-    rim.map(([u, v], i) => {
-      const [x, y] = nth(pane, i);
-      return [u + t * (x - u), v + t * (y - v)];
-    });
-  const support = pieces > 1 ? 0.025 : 0;
-  const a = band(support);
-  const b = band(1 - support);
-  const base = section(face, low + support * (high - low), a);
-  const top = section(face, high - support * (high - low), b);
-  if (support) {
-    join(lens, section(face, low, rim), base);
-    join(lens, top, section(face, high, pane));
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    const j = (i + 1) % a.length;
-    const p = nth(a, i),
-      q = nth(a, j);
-    if (Math.abs(p[0] - q[0]) > 1e-6) {
-      lens.quad(nth(base, i), nth(base, j), nth(top, j), nth(top, i));
-      continue;
-    }
-    const u = (Math.sign(p[0]) * screwPitchMm) / 2;
-    const hole = circle(5, pieces === 1 ? 6 : 4 * pieces, [u, 0]);
-    const ring = pieces === 1 ? hole : circle(5.7, hole.length, [u, 0]);
-    const end = [p, q, nth(b, j), nth(b, i)];
-    for (const [r, s, t] of triangulate(end, [ring])) lens.triangle(lip(r), lip(s), lip(t));
-    if (pieces > 1) join(lens, ring.map(lip), hole.map(lip));
-    addSocket(fixture, lens, u, hole, lip);
-  }
-}
-
-function addCover(fixture: Marker): void {
-  const { face, meshes, size, pieces } = fixture;
-  const lens = meshes.mesh('marker-lens', 'opal-glass');
-  const base = section(face, seatMm, roundedContour(size, 12, pieces, 4));
-  const shoulder = roundedContour(size, 12, pieces, 5);
-  const window = roundedContour(panelMm, 6, pieces);
-  closeInside(fixture, lens, base);
-  join(lens, base, section(face, seatMm + 5, shoulder));
-  addBevels(fixture, lens, shoulder, window);
-  const front = section(face, proudMm, roundedContour(panelMm, 6, pieces, 3));
-  const centre =
-    pieces === 1 ? front : section(face, proudMm, roundedContour(panelMm, 6, pieces, 4));
-  join(lens, section(face, proudMm - 2, window), front);
-  if (pieces > 1) join(lens, front, centre);
-  centre.forEach((p, i) => {
-    lens.triangle(face(proudMm, [0, 0]), p, nth(centre, (i + 1) % centre.length));
-  });
-}
-
 function addBulb(fixture: Marker, bulb: Vec3, normal: Vec3): void {
   const { face, meshes, pieces } = fixture;
   const along = unit(add(face(marker.bulbDepthMm, [1, 0]), bulb, -1));
@@ -234,6 +118,6 @@ export function addRoofMarker(
   const frame = markerFrame(surface, side);
   const fixture = { ...frame, meshes, pieces };
   addFoot(surface, fixture);
-  addCover(fixture);
+  addSignalCover({ ...fixture, kind: 'marker' });
   if (pieces > 1) addBulb(fixture, frame.bulb, frame.normal);
 }

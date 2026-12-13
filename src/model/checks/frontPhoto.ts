@@ -20,7 +20,7 @@ export function frontPhotoMarks() {
   // The observed dot is at the middle of the whole visible housing, including its ends.
   const lamp = (side: 1 | -1): Vec3 =>
     lowerLampFrame(surface, side).face(lamps.side.proudMm / 2, [0, 0]);
-  const lampX = headlamp.floorXMm + GLASS_EDGE_MM; // plane of the rim of the glass
+  const lampX = headlamp.seatXMm + GLASS_EDGE_MM; // plane of the rim of the glass
   const [z, y] = headlamp.centre;
   const x = route.faceXMm;
   const { frame } = route;

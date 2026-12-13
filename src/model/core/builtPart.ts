@@ -21,6 +21,7 @@ export const MATERIALS = [
   'fabric',
   'lamp',
   'lamp-glass',
+  'signal-glass',
   'opal-glass',
   'lamp-amber',
 ] as const;

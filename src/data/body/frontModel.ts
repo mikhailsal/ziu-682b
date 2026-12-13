@@ -70,19 +70,24 @@ export const frontEnd = {
     // the remaining scans. [Ч] puts the centres 10.5 mm farther from the axis.
     fidelity: photo,
     centre: [768, 958],
-    recess: { z: [598.5, 937.5], y: [823, 1093] } satisfies Box,
+    // The rim nearly fills the height of the mouth on 2078334, 511640 and 1236372.
+    recess: { z: [598, 938], y: [829, 1087] } satisfies Box,
     // The ends of the mouth bow out at mid-height. Cubic control points for
     // one quarter, from the side tangent towards the horizontal lip ([Ч], 1503104).
     shoulder: [
-      [0, 20],
-      [0, 119],
-      [16, 135],
-      [92, 135],
+      [0, 12],
+      [0, 113],
+      [10, 129],
+      [89, 129],
     ],
-    floor: { z: [642, 894], y: [848, 1066] } satisfies Box,
-    floorCornerMm: 58,
-    // The two floor planes have a common datum. The glass rim is 22 mm in front of it.
-    floorXMm: 8250,
+    // Only the narrow land hidden by the bezel is perpendicular to the lamp axis.
+    // The exposed pressing runs all the way to that circle (2078334, 511640, 1236372).
+    guideZMm: 778.5,
+    drawGuideMm: [138, 116],
+    // Estimated fraction of the rise corresponding to the fine line in [Ч].
+    innerRise: 0.2,
+    seatRadiusMm: 104,
+    seatXMm: 8250,
     /** Clearance for the back of the lamp under its bezel, reconstructed. */
     socketRadiusMm: 84,
     bezelMm: 215,
@@ -173,9 +178,20 @@ export const frontEnd = {
    */
   lamps: {
     fidelity: photo,
-    // Fig. 140, p. 165: one common lamp and a broad, nearly flat cover.
-    // Its horizontal section has no dimensions: depth is estimated at 50 mm from the inner edge of the wall.
-    side: { z: [667, 859], y: [692.5, 767.5], proudMm: 50 },
+    // [К], fig. 140. The outside shoulders slope from the fixing bosses.
+    // Boss pitch and exposed depth scale as 638/704 and 149/704 of the base.
+    // Face width and height are estimated from 2078334, 511640 and 1236372.
+    side: {
+      z: [667, 859],
+      y: [692.5, 767.5],
+      proudMm: 50,
+      seatMm: 10,
+      panelMm: [128, 49],
+      // Slight bow of the long edges on 2078334 and 1102398, estimated.
+      crownMm: 3,
+      screwPitchMm: 174,
+      bulbDepthMm: 24,
+    },
     marker: {
       // Placement and projected base width from 2078334/35, 1461072 and 651969.
       z: [1004, 1172],

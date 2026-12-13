@@ -4,12 +4,12 @@
 import { frontEnd, param, shellForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
-import { gridLines, gridTriangles, triangulate } from '../../core/holedGrid';
+import { gridLines, gridTriangles } from '../../core/holedGrid';
 import type { Tri2 } from '../../core/holedGrid';
 import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { addSheet } from '../../core/sheet';
-import { add, circle, facing } from '../../core/sweep';
+import { add } from '../../core/sweep';
 import { skirtHeight, wallScale } from '../shellForm';
 import { faceted, FrontLayout, LEVELS, ring, SPLIT } from './layout';
 import { addTrim } from './trim';
@@ -176,54 +176,76 @@ function addSidePanels(layout: FrontLayout, meshes: PartMeshes): void {
 
 const SHIFT_BACK: Vec3 = [-1, 0, 0];
 
-/** The sight line of the reflector runs through the stamping, behind the black bezel. */
-function addSocket(meshes: PartMeshes, side: 1 | -1, floor: Pt[], x: number, count: number): void {
-  const [z, y] = headlamp.centre;
-  const hole = circle(headlamp.socketRadiusMm, count, [side * z, y]);
-  const front = meshes.mesh('recess', 'paint-dark');
-  const back = meshes.mesh('recess-back', 'steel');
-  const face = ([u, v]: Pt): Vec3 => [x, v, u];
-  const inside = (p: Pt): Vec3 => add(face(p), SHIFT_BACK, mask.sheetMm);
-  for (const triangle of triangulate(floor, [hole])) {
-    facing(front, triangle.map(face), [1, 0, 0]);
-    facing(back, triangle.map(inside), SHIFT_BACK);
-  }
-  hole.forEach((a, i) => {
-    const b = nth(hole, (i + 1) % hole.length);
-    facing(back, [face(a), face(b), inside(b), inside(a)], [0, y - a[1], side * z - a[0]]);
-  });
+// Guide the draw from the circular bezel towards the corners with a
+// superellipse. Its intercepts control the inner bend visible in elevation.
+function sectionGuide(dy: number, dz: number): number {
+  const [w, h] = headlamp.drawGuideMm;
+  return ((dz / w) ** 8 + (dy / h) ** 8) ** (-1 / 8);
 }
 
-/** Stations across the pressing, from the top tangent to the flat seat. [inset, depth] */
-const DRAW: readonly Pt[] = [
-  [0, 0],
-  [0.1, 0.025],
-  [0.19, 0.11],
-  [0.79, 0.88],
-  [0.89, 0.97],
-  [1, 1],
-];
+// Sample the roll more closely at both ends. The inner line read from the
+// drawing crosses the slope at about a fifth of the local rise from the bezel.
+function drawStations(layout: FrontLayout): Pt[] {
+  const { innerRise } = headlamp;
+  const t0 = innerRise ** (2 / 3);
+  if (layout.quality === 'mobile') return [[t0, innerRise]];
+  const count = layout.quality === 'high' ? 18 : 12;
+  const stations: Pt[] = [[t0, innerRise]];
+  for (let i = 1; i < count; i += 1) {
+    const t = 0.5 + 0.5 * Math.cos((Math.PI * i) / count);
+    if (Math.abs(t - t0) < 0.022) continue;
+    // A shallow tangent at the rim, a steep wall and a tight radius at the lip.
+    const rise = t ** 1.5;
+    stations.push([t, rise + (1 - rise) * t ** 26]);
+  }
+  return stations.sort(([a], [b]) => b - a);
+}
 
-/** One-piece drawn wall. The lip rolls off the skin, then the wall eases into the flat seat. */
+function pressing(layout: FrontLayout, side: 1 | -1, edge: Pt[]): Vec3[][] {
+  const {
+    centre: [z, y],
+    seatXMm,
+    seatRadiusMm,
+    socketRadiusMm,
+  } = headlamp;
+  const mobile = layout.quality === 'mobile';
+  const lip = edge.map(skinFace(layout));
+  const rays = lip.map(([x, v, u], i) => {
+    const dy = v - y,
+      dz = u - side * z;
+    const length = Math.hypot(dy, dz);
+    // Keep the low-poly hole regular even where the top of the lip is a single chord.
+    const theta = Math.PI + (2 * Math.PI * (i + 0.5)) / edge.length;
+    const cosine = mobile ? Math.cos(theta) : dz / length;
+    const sine = mobile ? Math.sin(theta) : dy / length;
+    const at = (r: number): Vec3 => [seatXMm, y + r * sine, side * z + r * cosine];
+    const correction = x - layout.surface.wall(u, v)[0];
+    return { at, dy, dz, correction, guide: sectionGuide(dy, dz) };
+  });
+  const curves = drawStations(layout).map(([t, rise]) =>
+    rays.map(({ at, dy, dz, guide, correction }): Vec3 => {
+      const [, a, b] = at(seatRadiusMm);
+      const s = 1 - t;
+      const q = t * (2 * s * guide + t);
+      const v = y + s * s * (a - y) + q * dy;
+      // Use the drawn axis to guide the bend. The lamp sits just inboard of it.
+      const offset = 2 * t * s * side * (headlamp.guideZMm - z);
+      const u = side * z + s * s * (b - side * z) + q * dz + offset;
+      const x = layout.surface.wall(u, v)[0] + correction * Math.max(0, 2 * t - 1) ** 2;
+      return [seatXMm + (x - seatXMm) * rise, v, u];
+    }),
+  );
+  const ringAt = (r: number) => rays.map(({ at }) => at(r));
+  return [lip, ...curves, ringAt(seatRadiusMm), ringAt(socketRadiusMm)];
+}
+
 function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void {
   const front = meshes.mesh('recess', 'paint-dark');
   const back = meshes.mesh('recess-back', 'steel');
-  const pieces = layout.density.corner;
-  const spans = layout.quality === 'mobile' ? 1 : pieces;
+  const spans = layout.quality === 'mobile' ? 1 : layout.density.corner;
   const edge = ring(recessOpening(layout, side), spans);
-  const radius = headlamp.floorCornerMm;
-  const floor = ring(layout.opening(headlamp.floor, [radius, radius], side), spans);
-  const x = headlamp.floorXMm;
-  const skin = skinFace(layout);
   const inside = skinFace(layout, -mask.sheetMm);
-  const stations = layout.quality === 'mobile' ? DRAW.filter((_, i) => i === 0 || i === 5) : DRAW;
-  const bands = stations.map(([a, b]) =>
-    edge.map((p, i): Vec3 => {
-      const [u, v] = nth(floor, i);
-      const [start, y, z] = skin(p);
-      return [start + (x - start) * b, y + (v - y) * a, z + (u - z) * a];
-    }),
-  );
+  const bands = pressing(layout, side, edge);
   const inner = bands.map((band, k) =>
     band.map((p, i) => (k === 0 ? inside(nth(edge, i)) : add(p, SHIFT_BACK, mask.sheetMm))),
   );
@@ -233,6 +255,9 @@ function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void 
     const lip = nth(bands, 0);
     const rear = nth(inner, 0);
     back.quad(nth(lip, i), nth(lip, j), nth(rear, j), nth(rear, i));
+    const hole = nth(bands, bands.length - 1);
+    const reverse = nth(inner, inner.length - 1);
+    back.quad(nth(hole, j), nth(hole, i), nth(reverse, i), nth(reverse, j));
     for (let k = 1; k < bands.length; k += 1) {
       const a = nth(bands, k - 1),
         b = nth(bands, k);
@@ -242,7 +267,6 @@ function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void 
       back.quad(nth(c, i), nth(c, j), nth(d, j), nth(d, i));
     }
   }
-  addSocket(meshes, side, floor, x, layout.density.round);
 }
 
 export const buildFrontMask: PartBuilder = (quality): BuiltPart => {

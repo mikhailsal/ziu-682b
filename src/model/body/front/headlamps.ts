@@ -156,9 +156,9 @@ export const buildHeadlamps: PartBuilder = (quality): BuiltPart => {
   const layout = new FrontLayout(quality);
   const meshes = new PartMeshes();
   const sides = layout.density.round;
-  const floorX = headlamp.floorXMm;
+  const seatX = headlamp.seatXMm;
   for (const side of [1, -1] as const) {
-    const origin: Vec3 = [floorX, headlamp.centre[1], side * headlamp.centre[0]];
+    const origin: Vec3 = [seatX, headlamp.centre[1], side * headlamp.centre[0]];
     if (quality === 'mobile') {
       addMobileHeadlamp(meshes, origin);
       continue;

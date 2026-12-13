@@ -1,8 +1,9 @@
 // The outlines of the parts of the front end against the lines read from the drawing (plan,
 // sections 7.6 and 12.4). Each drawn outline names what of the model it is the outline of; the
 // tests and the comparison sheets of the stage read the same pairs from here.
-import { frontOutlines, type FrontOutline, type FrontOutlineId } from '../../data/index';
+import { frontEnd, frontOutlines, type FrontOutline, type FrontOutlineId } from '../../data/index';
 import { FrontLayout } from '../body/front/layout';
+import { FrontSurface } from '../body/front/surface';
 import { sightTriangles } from '../body/front/windscreen';
 import type { BuiltPart, QualityLevel } from '../core/builtPart';
 import type { Pt } from '../core/curve';
@@ -21,29 +22,22 @@ export interface FrontOutlineCheck {
 
 interface Rule {
   readonly surfaces: readonly string[];
-  readonly keepTri?: (tri: Tri, all: readonly Tri[]) => boolean;
+  readonly keepTri?: (tri: Tri) => boolean;
   readonly keepPoint?: (point: Pt) => boolean;
   readonly left?: string;
 }
 
 const doorSide = (tri: Tri): boolean => tri.points.every((point) => point[2] > 0);
 
-/** The floor of a recess is the flat part of it that stands farthest back. */
-function onFloor(tri: Tri, all: readonly Tri[]): boolean {
-  const back = farthestBack(all);
-  return doorSide(tri) && tri.points.every((point) => point[0] < back + 0.01);
-}
-
-const backs = new WeakMap<readonly Tri[], number>();
-
-/** The least X of a set of triangles, found once for the set. */
-function farthestBack(all: readonly Tri[]): number {
-  const known = backs.get(all);
-  if (known !== undefined) return known;
-  let back = Infinity;
-  for (const tri of all) for (const point of tri.points) back = Math.min(back, point[0]);
-  backs.set(all, back);
-  return back;
+// The faint inner line on [Ч] is an elevation only. Compare the actual
+// boundary of the inner fifth of the draw, measured from the bezel towards
+// the unpressed sheet. The panel above the skirt uses half-width as its run.
+function innerBowl(): (tri: Tri) => boolean {
+  const panel = new FrontSurface();
+  const { seatXMm: seat, innerRise } = frontEnd.headlamp;
+  return (tri) =>
+    doorSide(tri) &&
+    tri.points.every(([x, y, z]) => x <= seat + (panel.wall(z, y)[0] - seat) * innerRise + 0.01);
 }
 
 /**
@@ -64,7 +58,7 @@ const RULES: Readonly<Record<FrontOutlineId, Rule>> = {
   'route-frame': { surfaces: ['frame'] },
   'route-window': { surfaces: ['glass'] },
   'headlamp-recess': { surfaces: ['recess'], keepTri: doorSide },
-  'headlamp-floor': { surfaces: ['recess'], keepTri: onFloor },
+  'headlamp-floor': { surfaces: ['recess'], keepTri: innerBowl() },
   'bumper-face': { surfaces: ['trough'] },
   'side-bumper': { surfaces: ['trough'] },
   'side-route-box': {
@@ -104,7 +98,7 @@ export function frontOutlineChecks(
             points,
             surface: 'sight',
           }))
-        : all.filter((tri) => rule.keepTri?.(tri, all) ?? true);
+        : all.filter((tri) => rule.keepTri?.(tri) ?? true);
     const compared = rule.keepPoint ?? ((): boolean => true);
     const points = outline.points.filter(compared);
     return {

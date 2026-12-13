@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { frontEnd } from '../../../data/index';
-import { openEdges, partTriangles, type Tri } from '../../checks/form';
+import { extent, openEdges, partTriangles, type Tri } from '../../checks/form';
 import { QUALITY_LEVELS } from '../../core/builtPart';
 import type { Vec3 } from '../../core/meshBuilder';
 import { add, cross } from '../../core/sweep';
@@ -57,37 +57,6 @@ describe.each(QUALITY_LEVELS)('оптика и крепления лобовых
     expect(front(reflector) - Math.min(...reflector.map((point) => point[0]))).toBeGreaterThan(50);
   });
 
-  it('подфарник имеет единый широкий рассеиватель и одну лампу', () => {
-    const tris = partTriangles(lamps);
-    const frame = lowerLampFrame(new FrontSurface(), 1);
-    const origin = frame.face(0, [0, 0]);
-    const along = add(frame.face(0, [1, 0]), origin, -1);
-    const depth = (p: Vec3) =>
-      add(p, origin, -1).reduce((sum, v, i) => sum + v * (frame.normal[i] ?? 0), 0);
-    const width = (p: Vec3) =>
-      add(p, origin, -1).reduce((sum, v, i) => sum + v * (along[i] ?? 0), 0);
-    const lens = surfaces(tris, 'lens').filter((p) => p[1] < 800);
-    const front = lens.filter((p) => depth(p) > frontEnd.lamps.side.proudMm - 0.1);
-    expect(Math.max(...front.map(width)) - Math.min(...front.map(width))).toBeCloseTo(
-      frame.size[0] - 50,
-      0,
-    );
-    expect(Math.max(...lens.map(depth))).toBeCloseTo(50, 0);
-    expect(tris.filter((t) => t.surface === 'turn-prisms')).toHaveLength(0);
-    if (quality !== 'mobile') {
-      const bulb = surfaces(tris, 'lower-bulb');
-      expect(bulb.length).toBeGreaterThan(0);
-      expect(Math.max(...bulb.map(depth))).toBeLessThan(frontEnd.lamps.side.proudMm - 4);
-      const reflector = surfaces(tris, 'lower-reflector');
-      const ends = surfaces(tris, 'lower-ends');
-      const fasteners = surfaces(tris, 'lower-fasteners');
-      expect(Math.max(...reflector.map(depth))).toBeLessThan(Math.min(...bulb.map(depth)));
-      expect(ends.length).toBeGreaterThan(0);
-      expect(fasteners.length).toBeGreaterThan(0);
-      expect(Math.max(...fasteners.map(depth))).toBeLessThan(frontEnd.lamps.side.proudMm);
-    }
-  });
-
   it('зеркальная сторона смотрит к водителю, а U-образная трубка выходит из хомута выше оси головки', () => {
     const tris = partTriangles(mirrors);
     const glass = surfaces(tris, 'glass');
@@ -104,6 +73,56 @@ describe.each(QUALITY_LEVELS)('оптика и крепления лобовых
   });
 });
 
+it.each(QUALITY_LEVELS)(
+  'общий плафон под фарой со скосами от основания до лицевой грани, уровень %s',
+  (quality) => {
+    const lamps = buildMarkerLamps(quality);
+    const tris = partTriangles(lamps);
+    const frame = lowerLampFrame(new FrontSurface(), 1);
+    const origin = frame.face(0, [0, 0]);
+    const depth = (p: Vec3) => p[0] - origin[0];
+    const shell = tris.filter((tri) => tri.surface === 'lens' && side(tri));
+    const lens = surfaces(shell, 'lens');
+    const span = (at: number) => {
+      const range = extent(shell, 'x', 'z', origin[0] + at);
+      if (!range) throw new Error('нет сечения подфарника');
+      return range[1] - range[0];
+    };
+    const low = Math.min(...lens.map(depth));
+    const high = Math.max(...lens.map(depth));
+    expect(low).toBeCloseTo(10, 1);
+    expect(high).toBeCloseTo(50, 1);
+    expect((high - low) / frame.size[0]).toBeCloseTo(149 / 704, 2);
+    // The cover narrows already in the first half. An upright end with a
+    // short chamfer at the face would have the same end dimensions.
+    expect(span(14) - span(30)).toBeGreaterThan(23);
+    expect(span(30) - span(46)).toBeGreaterThan(23);
+    expect(span(48) / frame.size[0]).toBeGreaterThan(0.65);
+    expect(span(48) / frame.size[0]).toBeLessThan(0.69);
+    expect(tris.filter((t) => t.surface === 'turn-prisms')).toHaveLength(0);
+    expect(lamps.fixed.find((piece) => piece.surface === 'seal')?.material).toBe('rubber');
+    if (quality !== 'mobile') {
+      const bulb = surfaces(tris, 'lower-bulb');
+      expect(bulb.length).toBeGreaterThan(0);
+      expect(Math.max(...bulb.map(depth))).toBeLessThan(high - 4);
+      const reflector = surfaces(tris, 'lower-reflector');
+      expect(Math.max(...reflector.map(depth))).toBeLessThan(Math.min(...bulb.map(depth)));
+      const screws = surfaces(tris, 'lower-fasteners');
+      const washers = surfaces(tris, 'lower-washers');
+      for (const sign of [-1, 1]) {
+        const end = (p: Vec3) => (p[2] - origin[2]) * sign > 0;
+        const ear = screws.filter(end);
+        const lateral = ear.map((p) => Math.abs(p[2] - origin[2]));
+        const pitch = Math.max(...lateral) + Math.min(...lateral);
+        expect(pitch / frame.size[0]).toBeCloseTo(638 / 704, 2);
+        expect(washers.filter(end)).not.toHaveLength(0);
+        expect(Math.max(...ear.map(depth))).toBeLessThan(16);
+        expect(Math.min(...ear.map(depth))).toBeGreaterThan(low);
+      }
+    }
+  },
+);
+
 describe.each(QUALITY_LEVELS)('крепления и рассеиватели фонарей, уровень %s', (quality) => {
   const lamps = buildMarkerLamps(quality);
   it('повторители янтарные, а винты лежат в плечах верхних фонарей и повторителей', () => {
@@ -112,7 +131,7 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
     const repeater = surfaces(tris, 'repeater-lens');
     const screws = [...surfaces(tris, 'screws'), ...surfaces(tris, 'marker-screws')];
     const finishes = new Map(lamps.fixed.map((piece) => [piece.surface, piece.material]));
-    expect(finishes.get('lens')).toBe('lamp-glass');
+    expect(finishes.get('lens')).toBe('signal-glass');
     expect(finishes.get('marker-lens')).toBe('opal-glass');
     expect(finishes.get('marker-rim')).toBe('plastic');
     expect(finishes.get('repeater-lens')).toBe('lamp-amber');

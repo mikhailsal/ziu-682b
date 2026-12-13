@@ -37,6 +37,7 @@ const MATTE: Readonly<Record<MaterialId, readonly [number, number, number]>> = {
   fabric: [0x5a4a40, 0.95, 0],
   lamp: [0xf2eee0, 0.3, 0],
   'lamp-glass': [0xdadddc, 0.22, 0],
+  'signal-glass': [0xdad9d3, 0.26, 0],
   'opal-glass': [0xdad9d3, 0.29, 0],
   'lamp-amber': [0xa35022, 0.32, 0],
 };
@@ -80,6 +81,14 @@ const FINISHES: Readonly<Record<MaterialId, Finish>> = {
   plastic: { color: 0xeeeae0, roughness: 0.6, metalness: 0 },
   fabric: { color: 0x5a4a40, roughness: 0.95, metalness: 0 },
   'lamp-glass': { color: 0xe7e6dc, roughness: 0.16, metalness: 0, clearcoat: 0.7, opacity: 0.37 },
+  // Estimate for the lower cover. Scatter most of the light and let the bulb show faintly.
+  'signal-glass': {
+    color: 0xb9b6aa,
+    roughness: 0.26,
+    metalness: 0,
+    clearcoat: 0.65,
+    opacity: 0.89,
+  },
   // White diffusing glass on the front roof markers ([К], fig. 139a).
   'opal-glass': { color: 0xbdbcb5, roughness: 0.35, metalness: 0, clearcoat: 0.55 },
   'lamp-amber': { color: 0xa04b1c, roughness: 0.23, metalness: 0, clearcoat: 0.8 },
@@ -95,6 +104,11 @@ export interface MaterialOptions {
 /** Whether a material is blended over the opaque picture in a look. */
 export function isTranslucent(id: MaterialId, look: Look): boolean {
   return look === 'final' && (FINISHES[id].opacity ?? 1) < 1;
+}
+
+/** The thick diffusing cover still casts a distinct shadow on 511640 and 1236372. */
+export function castsShadow(id: MaterialId, look: Look): boolean {
+  return look === 'final' && (id === 'signal-glass' || !isTranslucent(id, look));
 }
 
 function matte(id: MaterialId, options: MaterialOptions): Material {
