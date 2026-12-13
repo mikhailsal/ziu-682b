@@ -2,7 +2,7 @@
 import { frontEnd, shellForm } from '../../../data/index';
 import type { BuiltPart, PartBuilder } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
-import type { MeshBuilder, Vec3 } from '../../core/meshBuilder';
+import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { circle, unit } from '../../core/sweep';
 import {
@@ -15,6 +15,7 @@ import {
   slottedScrew,
 } from './fittings';
 import { DENSITY } from './layout';
+import { addLowerLamp } from './lowerLamp';
 import { addRoofMarker } from './roofMarker';
 import { FrontSurface } from './surface';
 
@@ -28,9 +29,21 @@ interface Lamp {
   readonly proudMm: number;
   /** A flat foot must reach the curved shoulder even at its outer corners. */
   readonly seatMm: number;
-  readonly amber: boolean;
-  /** Viewed from the road, the outer chamber of each lower lamp is darker (1408715). */
-  readonly turnSide?: 1 | -1;
+}
+
+/** Fig. 142 has long edges bowed out slightly, not the straight edges of the roof marker. */
+function repeaterContour(size: Pt, pieces: number, inset: number): Pt[] {
+  const outline = roundedContour(size, lamps.cornerMm, pieces, inset);
+  return outline.flatMap((p, i) => {
+    const q = nth(outline, (i + 1) % outline.length);
+    const steps = Math.abs(q[0] - p[0]) > size[0] / 2 ? 4 : 1;
+    return Array.from({ length: steps }, (_, n): Pt => {
+      const u = p[0] + ((q[0] - p[0]) * n) / steps;
+      const v = p[1] + ((q[1] - p[1]) * n) / steps;
+      const bow = 3 * Math.max(0, 1 - ((2 * u) / size[0]) ** 2);
+      return [u, v + Math.sign(v) * bow];
+    });
+  });
 }
 
 /** The die-cast base rolls in under the lens. A separate black gasket seals it to the skin. */
@@ -38,7 +51,7 @@ function addBase(lamp: Lamp, pieces: number, meshes: PartMeshes): void {
   const { face, size } = lamp;
   const back = -lamp.seatMm;
   const at = (depth: number, inset: number): Vec3[] =>
-    section(face, depth, roundedContour(size, lamps.cornerMm, pieces, inset));
+    section(face, depth, repeaterContour(size, pieces, inset));
   cappedMolding(
     meshes.mesh('seal', 'rubber'),
     [at(back, 2), at(-1, 0.5), at(3, 2)],
@@ -62,9 +75,9 @@ function addBase(lamp: Lamp, pieces: number, meshes: PartMeshes): void {
 function addCover(lamp: Lamp, pieces: number, meshes: PartMeshes): void {
   const { face, size, proudMm } = lamp;
   const at = (depth: number, inset: number): Vec3[] =>
-    section(face, depth, roundedContour(size, lamps.cornerMm, pieces, inset));
+    section(face, depth, repeaterContour(size, pieces, inset));
   cappedMolding(
-    lamp.amber ? meshes.mesh('repeater-lens', 'lamp-amber') : meshes.mesh('lens', 'lamp-glass'),
+    meshes.mesh('repeater-lens', 'lamp-amber'),
     [
       at(proudMm - 16, 7.4),
       at(proudMm - 12, 5.3),
@@ -82,72 +95,8 @@ function addCover(lamp: Lamp, pieces: number, meshes: PartMeshes): void {
   }
 }
 
-/** A grid over the inner prismatic panel, with the same rounded corners on the face and back. */
-function prismRow(size: Pt, index: number, columns: number): Pt[] {
-  const halfWidth = size[0] / 2 - 24;
-  const halfHeight = size[1] / 2 - 13;
-  const u = halfWidth * ((2 * index) / columns - 1);
-  const inset = Math.max(0, Math.abs(u) - (halfWidth - 6));
-  const span = halfHeight - 6 + Math.sqrt(Math.max(0, 36 - inset * inset));
-  return [-span, -span * 0.78, span * 0.78, span].map((v): Pt => [u, v]);
-}
-
-/** The reflector has vertical flutes between its rounded, polished edges. */
-function addPrisms(mesh: MeshBuilder, lamp: Lamp, flutes: number): void {
-  const columns = 3 * flutes;
-  const profile = Array.from({ length: columns + 1 }, (_, i) => prismRow(lamp.size, i, columns));
-  const at = (i: number, j: number): Vec3 => {
-    const flute = nth([0, 1.45, 0.9], i % 3);
-    const flat = i === 0 || i === columns || j === 0 || j === 3;
-    const depth = flat ? 0 : flute;
-    return lamp.face(lamp.proudMm - 7 + depth, nth(nth(profile, i), j));
-  };
-  const rear = lamp.face(lamp.proudMm - 12, [0, 0]);
-  for (let i = 0; i < columns; i += 1) {
-    for (let j = 0; j < 3; j += 1) {
-      mesh.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-    }
-    mesh.triangle(rear, at(i + 1, 0), at(i, 0));
-    mesh.triangle(rear, at(i, 3), at(i + 1, 3));
-  }
-  for (let j = 0; j < 3; j += 1) {
-    mesh.triangle(rear, at(0, j), at(0, j + 1));
-    mesh.triangle(rear, at(columns, j + 1), at(columns, j));
-  }
-}
-
-function addChambers(lamp: Lamp, meshes: PartMeshes, flutes: number): void {
-  const [width, height] = lamp.size;
-  for (const direction of [-1, 1]) {
-    const amber = direction === lamp.turnSide;
-    const offset = (-direction * (width / 2 - 24)) / 2;
-    const mesh = amber ? meshes.mesh('turn-prisms', 'lamp-amber') : meshes.mesh('prisms', 'lamp');
-    const face: Face = (d, [u, v]) => lamp.face(d, [u + offset, v]);
-    const size: Pt = [width / 2 + 23, height];
-    if (flutes > 0) {
-      addPrisms(mesh, { ...lamp, face, size }, flutes);
-    } else {
-      const w = width / 4 - 12.5;
-      const h = height / 2 - 15;
-      const outline: Pt[] = [
-        [-w, -h],
-        [w, -h],
-        [w, h],
-        [-w, h],
-      ];
-      const depth = lamp.proudMm - 7;
-      cappedMolding(
-        mesh,
-        [section(face, depth, outline)],
-        face(depth - 4, [0, 0]),
-        face(depth + 1, [0, 0]),
-      );
-    }
-  }
-}
-
 function addMobileLamp(lamp: Lamp, meshes: PartMeshes): void {
-  const { face, size, proudMm, amber } = lamp;
+  const { face, size, proudMm } = lamp;
   const at = (depth: number, inset: number): Vec3[] =>
     section(face, depth, roundedContour(size, lamps.cornerMm, 1, inset));
   const lip = proudMm - 11;
@@ -159,12 +108,11 @@ function addMobileLamp(lamp: Lamp, meshes: PartMeshes): void {
     face(lip, [0, 0]),
   );
   cappedMolding(
-    amber ? meshes.mesh('repeater-lens', 'lamp-amber') : meshes.mesh('lens', 'lamp-glass'),
+    meshes.mesh('repeater-lens', 'lamp-amber'),
     [at(proudMm - 14, 6), at(proudMm - 6, 7), at(proudMm - 2, 14)],
     face(proudMm - 14, [0, 0]),
     face(proudMm, [0, 0]),
   );
-  if (lamp.turnSide !== undefined) addChambers(lamp, meshes, 0);
   for (const end of [-1, 1]) {
     const u = end * (size[0] / 2 - 12);
     const shoulder: Face = (depth, [x, y]) => face(depth - end * x * 0.57, [u + x, y]);
@@ -178,20 +126,6 @@ function addMobileLamp(lamp: Lamp, meshes: PartMeshes): void {
 }
 
 const middle = ([from, to]: readonly [number, number]): number => (from + to) / 2;
-
-/** Place the lamp on the skin at the midpoint of its outline in the front view. */
-function onFront(surface: FrontSurface, side: 1 | -1): Lamp {
-  const box = lamps.side;
-  const [run, y] = surface.fromFrontView(side * middle(box.z), middle(box.y));
-  return {
-    face: fittingFace(surface.wall(run, y), surface.normal(run, y)),
-    size: [box.z[1] - box.z[0], box.y[1] - box.y[0]],
-    proudMm: box.proudMm,
-    seatMm: 8,
-    amber: false,
-    turnSide: side,
-  };
-}
 
 /** The repeater is behind the cap, on the side skin with the same transverse lean as the seam. */
 function onSide(surface: FrontSurface, side: 1 | -1): Lamp {
@@ -207,7 +141,6 @@ function onSide(surface: FrontSurface, side: 1 | -1): Lamp {
     size: [x[1] - x[0], y[1] - y[0]],
     proudMm,
     seatMm: 8,
-    amber: true,
   };
 }
 
@@ -217,15 +150,12 @@ export const buildMarkerLamps: PartBuilder = (quality): BuiltPart => {
   const pieces = Math.max(2, DENSITY[quality].corner / 2 - 1);
   for (const side of [1, -1] as const) {
     addRoofMarker(surface, side, meshes, quality === 'mobile' ? 1 : pieces);
-    const fixtures = [onFront(surface, side), onSide(surface, side)];
-    for (const lamp of fixtures) {
-      if (quality === 'mobile') {
-        addMobileLamp(lamp, meshes);
-        continue;
-      }
+    addLowerLamp(surface, side, meshes, quality === 'mobile' ? 1 : pieces);
+    const lamp = onSide(surface, side);
+    if (quality === 'mobile') addMobileLamp(lamp, meshes);
+    else {
       addBase(lamp, pieces, meshes);
       addCover(lamp, pieces, meshes);
-      if (lamp.turnSide !== undefined) addChambers(lamp, meshes, pieces + 1);
     }
   }
   return { id: MARKER_LAMPS_ID, layer: 'equipment', fixed: meshes.build() };

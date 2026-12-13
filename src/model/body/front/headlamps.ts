@@ -7,7 +7,6 @@ import type { MeshBuilder, Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { revolve } from '../../core/sweep';
 import { FrontLayout } from './layout';
-import { recessFloorX } from './mask';
 
 export const HEADLAMPS_ID = 'body.headlamps';
 
@@ -157,7 +156,7 @@ export const buildHeadlamps: PartBuilder = (quality): BuiltPart => {
   const layout = new FrontLayout(quality);
   const meshes = new PartMeshes();
   const sides = layout.density.round;
-  const floorX = recessFloorX(layout);
+  const floorX = headlamp.floorXMm;
   for (const side of [1, -1] as const) {
     const origin: Vec3 = [floorX, headlamp.centre[1], side * headlamp.centre[0]];
     if (quality === 'mobile') {

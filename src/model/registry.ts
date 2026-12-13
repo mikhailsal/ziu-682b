@@ -8,6 +8,7 @@ import { buildFrontMask, FRONT_MASK_ID } from './body/front/mask';
 import { buildMirrors, MIRRORS_ID } from './body/front/mirrors';
 import { buildRouteIndicators, ROUTE_INDICATORS_ID } from './body/front/routeIndicator';
 import { buildWindscreen, WINDSCREEN_ID } from './body/front/windscreen';
+import { buildWipers } from './body/front/wipers';
 import { BODY_SHELL_ID, buildBodyShell } from './body/shell';
 import type { PartBuilder } from './core/builtPart';
 
@@ -20,4 +21,5 @@ export const partBuilders: Readonly<Record<PartId, PartBuilder>> = {
   [ROUTE_INDICATORS_ID]: buildRouteIndicators,
   [BUMPER_FRONT_ID]: buildBumperFront,
   [MIRRORS_ID]: buildMirrors,
+  'cab.wipers': buildWipers,
 };

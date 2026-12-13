@@ -153,9 +153,12 @@ function sectionAt(depth: number, z: number, y: number): Pt {
   const lower = between(bottom, apron, ease(t));
   const scale = wallScale(Math.min(y, shape.brow[0]));
   const [start, end] = shape.glazingTransition;
-  // Continue the parabola below the sill until the apron takes over.
-  // Clamping it at the sill would put a crease under both panes.
-  const v = Math.min(1, (y - end) / (shape.brow[1] - end));
+  // Keep the tangent at the sill, but do not extend the windscreen's vertical
+  // parabola down the whole pressing. On the oblique views of 425 the cheek
+  // behind the headlamp is nearly upright. The return dies out above the seat.
+  const paneHeight = shape.brow[1] - end;
+  const offset = Math.min(paneHeight, y - end);
+  const v = (offset / paneHeight) * Math.exp(Math.min(0, offset) / shape.sillRunoutMm);
   const bend = shape.paneCrownMm * 4 * v * (1 - v);
   const pane = (width: number): number => glazing(width, scale, bend);
   const glass = roundedSection(pane, shape.postDepthMm, depth, z);

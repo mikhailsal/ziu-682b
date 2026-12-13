@@ -1,6 +1,7 @@
 // Movable parts of the cab. The sources give no coordinates of the cab equipment: the places below are
 // estimates from the plan and the photographs (open questions body-control-panel, cab-controller-handles,
 // body-parking-brake-lever); the dial ranges and the wiper sweep come from the book.
+import { frontWipers } from '../../body/wipers';
 import { book, ref } from '../../params/refs';
 import type { CatalogPart, JointUnit, Vec3Mm } from '../part';
 import { joint, part, rad, v } from '../build';
@@ -88,10 +89,12 @@ const MOVERS: readonly Mover[] = [
   {
     id: 'cab.wipers',
     title: 'Стеклоочистители',
+    designation: 'СЛ-123 и СЛ-124',
     purpose: 'Щётки на ветровом стекле; размах около 90 градусов, две скорости.',
     specs: ['cab.wiper-sweep'],
     axis: [1, 0, 0],
-    pivot: [8220, 1000, 0],
+    // Representative drive axis on the door side. Both exterior arms are parked at this stage.
+    pivot: [8280, frontWipers.pivotY, frontWipers.pivotZ[0] + frontWipers.pivotSpacingMm / 2],
     range: [0, rad(v('cab.wiper-sweep'))],
     name: 'sweep',
     instances: 2,
@@ -175,7 +178,14 @@ function moverPart(m: Mover): CatalogPart {
     fidelityNote: documented
       ? 'Размах по книге; положение в кабине оценено.'
       : 'Форма по рисункам и снимкам, положение и ход оценены; детали устройства в источниках не описаны.',
-    sources: [documented ? book(m.id === 'cab.wipers' ? 186 : 179) : FIG],
+    sources:
+      m.id === 'cab.wipers'
+        ? [
+            book(186),
+            book(187, '152'),
+            ref('photos', undefined, undefined, '1408715, 511640, 1503104'),
+          ]
+        : [documented ? book(179) : FIG],
     ...(m.instances === undefined ? {} : { instances: m.instances }),
     joints: [
       joint({
@@ -186,7 +196,7 @@ function moverPart(m: Mover): CatalogPart {
         range: m.range,
         unit: m.unit ?? 'rad',
         fidelity: 'reconstruction',
-        src: FIG,
+        src: m.id === 'cab.wipers' ? book(187, '152') : FIG,
         note: m.note === undefined ? GUESS : `${GUESS} ${m.note}`,
       }),
     ],

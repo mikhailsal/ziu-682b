@@ -18,12 +18,10 @@ const beltMoulding = { fidelity: photo, y: [1407, 1451], proudMm: 15, endXMm: 81
 
 export const frontEnd = {
   mask: {
-    fidelity: drawing,
-    /**
-     * The lower edge of the skin over the bumper: the lip line of the drawing. Behind the end of
-     * the bumper the skin goes down to the skirt.
-     */
-    bottomMm: 672,
+    fidelity: photo,
+    // Lip over the bumper, 12 mm below the drawing (1503104, 2078334/35, 2113247).
+    // Behind the ends the two cheeks continue down to the skirt.
+    bottomMm: 660,
     sheetMm: 1,
     /** The colour changes at the lower edge of the belt moulding (Moscow № 4004, 1408715). */
     paintSplitMm: beltMoulding.y[0],
@@ -68,14 +66,23 @@ export const frontEnd = {
     thickMm: 5,
   },
   headlamp: {
-    fidelity: drawing,
-    centre: [778.5, 958],
-    recess: { z: [609, 948], y: [823, 1093] } satisfies Box,
-    recessCornerMm: 46,
-    floor: { z: [653, 905], y: [848, 1066] } satisfies Box,
+    // Camera fits of the two rims on 2078334, 2078335, 1408715, 1236372 and
+    // the remaining scans. [Ч] puts the centres 10.5 mm farther from the axis.
+    fidelity: photo,
+    centre: [768, 958],
+    recess: { z: [598.5, 937.5], y: [823, 1093] } satisfies Box,
+    // The ends of the mouth bow out at mid-height. Cubic control points for
+    // one quarter, from the side tangent towards the horizontal lip ([Ч], 1503104).
+    shoulder: [
+      [0, 20],
+      [0, 119],
+      [16, 135],
+      [92, 135],
+    ],
+    floor: { z: [642, 894], y: [848, 1066] } satisfies Box,
     floorCornerMm: 58,
-    /** The floor is a plane across the body, this far behind the skin at its shallow side: a guess. */
-    floorBehindMm: 12,
+    // The two floor planes have a common datum. The glass rim is 22 mm in front of it.
+    floorXMm: 8250,
     /** Clearance for the back of the lamp under its bezel, reconstructed. */
     socketRadiusMm: 84,
     bezelMm: 215,
@@ -166,7 +173,9 @@ export const frontEnd = {
    */
   lamps: {
     fidelity: photo,
-    side: { z: [673, 877], y: [695, 770], proudMm: 30 },
+    // Fig. 140, p. 165: one common lamp and a broad, nearly flat cover.
+    // Its horizontal section has no dimensions: depth is estimated at 50 mm from the inner edge of the wall.
+    side: { z: [667, 859], y: [692.5, 767.5], proudMm: 50 },
     marker: {
       // Placement and projected base width from 2078334/35, 1461072 and 651969.
       z: [1004, 1172],

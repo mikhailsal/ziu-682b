@@ -22,7 +22,7 @@ const lap = 8;
 type Side = 1 | -1;
 
 /** Follow the vertical bow and concentrate columns where the glass wraps round to the post. */
-function sheet(layout: FrontLayout, side: Side, inset: number) {
+export function windscreenSheet(layout: FrontLayout, side: Side, inset: number) {
   const edge = paneOpening(layout, side, inset);
   const columns = layout.quality === 'mobile' ? 10 : layout.density.corner * 3;
   const uLines = Array.from({ length: columns + 1 }, (_, i) => {
@@ -85,7 +85,7 @@ export const buildWindscreen: PartBuilder = (quality) => {
   const place = (depth: number) => (point: Pt) => layout.point(point, -depth);
   for (const side of [1, -1] as const) {
     addSheet(
-      sheet(layout, side, width - lap),
+      windscreenSheet(layout, side, width - lap),
       {
         outer: place(seat),
         inner: place(seat + thickness),
@@ -104,7 +104,7 @@ export const buildWindscreen: PartBuilder = (quality) => {
 
 /** Project exactly the clear aperture used by the inner bead, for the comparison sheets. */
 export function sightTriangles(layout: FrontLayout, side: Side): [Vec3, Vec3, Vec3][] {
-  return sheet(layout, side, width).map(([a, b, c]) => [
+  return windscreenSheet(layout, side, width).map(([a, b, c]) => [
     layout.point(a),
     layout.point(b),
     layout.point(c),

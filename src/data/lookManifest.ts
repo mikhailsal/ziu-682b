@@ -40,6 +40,8 @@ const FRONT = [
   'body.route-indicators',
   'body.bumper-front',
   'body.mirrors',
+  // Parked exterior. Its drive and movement belong to the cab stage.
+  'cab.wipers',
 ];
 const SALOON = [
   'body.floor',

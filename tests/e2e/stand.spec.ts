@@ -164,7 +164,8 @@ test('a stage on the stand draws in the finished look and counts its parts', asy
   const statistics = page.getByText('Счёт узлов', { exact: true });
   await statistics.click();
   await expect(page.locator('.stand-counts')).toBeVisible();
-  await expect(page.locator('.stand-counts tr')).toHaveCount(9);
+  await expect(page.locator('.stand-counts tr')).toHaveCount(10);
+  await expect(page.locator('.stand-counts')).toContainText('Стеклоочистители');
   await expect(page.locator('.stand-counts')).toContainText('Ветровые стёкла');
   await statistics.click();
   const triangles = Number(await canvas.getAttribute('data-triangles'));

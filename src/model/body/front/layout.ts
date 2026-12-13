@@ -149,7 +149,8 @@ export class FrontLayout {
   capLevels(): number[] {
     // The lower change of section is behind the bumper, below the visible sheet.
     const [start, end] = shellForm.frontCap.glazingTransition;
-    const glazing = flareShares(this.quality === 'mobile' ? 3 : this.density.flare).map(
+    // Each headlamp corner already adds two rows on the low-detail pressing.
+    const glazing = flareShares(this.quality === 'mobile' ? 1 : this.density.flare).map(
       (part) => start + (end - start) * part,
     );
     const bands = this.quality === 'mobile' ? 2 : this.quality === 'medium' ? 4 : 7;

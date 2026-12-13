@@ -3,13 +3,12 @@
 import { frontEnd, shellForm } from '../../data/index';
 import { GLASS_EDGE_MM } from '../body/front/headlamps';
 import { FrontLayout } from '../body/front/layout';
-import { recessFloorX } from '../body/front/mask';
+import { lowerLampFrame } from '../body/front/lowerLamp';
 import { markerFrame } from '../body/front/roofMarker';
 import type { Vec3 } from '../core/meshBuilder';
 import { add } from '../core/sweep';
 
 const { windscreen, lamps, headlamp, emblem, route, bumper } = frontEnd;
-const middle = ([low, high]: readonly [number, number]): number => (low + high) / 2;
 
 /** l/r are image left (door side) and right. The centre post is on the symmetry plane. */
 export function frontPhotoMarks() {
@@ -18,12 +17,10 @@ export function frontPhotoMarks() {
   const [low, high] = windscreen.seal.y;
   const edge = surface.runAt(windscreen.seal.z[1]);
   const seal = (run: number, y: number): Vec3 => layout.point([run, y], windscreen.sealProudMm - 1);
-  const lamp = (side: number): Vec3 => {
-    const box = lamps.side;
-    const [run, y] = surface.fromFrontView(side * middle(box.z), middle(box.y));
-    return add(surface.wall(run, y), surface.normal(run, y), box.proudMm);
-  };
-  const lampX = recessFloorX(layout) + GLASS_EDGE_MM; // plane of the rim of the glass
+  // The observed dot is at the middle of the whole visible housing, including its ends.
+  const lamp = (side: 1 | -1): Vec3 =>
+    lowerLampFrame(surface, side).face(lamps.side.proudMm / 2, [0, 0]);
+  const lampX = headlamp.floorXMm + GLASS_EDGE_MM; // plane of the rim of the glass
   const [z, y] = headlamp.centre;
   const x = route.faceXMm;
   const { frame } = route;

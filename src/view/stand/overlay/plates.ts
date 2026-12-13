@@ -39,6 +39,7 @@ export interface Plate {
   readonly vertical?: number;
   /** Some scans show an incomplete vehicle. Only visibility changes, never the mesh. */
   readonly bumperRemoved?: boolean;
+  readonly fittingsRemoved?: boolean;
   // Camera rotations (radians), pixel location and depth (mm) of [8307,1476,0],
   // focal length (px), principal point (px), radial coefficient at the half-diagonal.
   readonly pose: readonly [
@@ -369,6 +370,7 @@ export const PLATES: readonly Plate[] = [
   {
     file: '1503104.jpg',
     bumperRemoved: true,
+    fittingsRemoved: true,
     label: 'Чебоксары № 117 · без бампера',
     sha12: 'f0e8f2cc70d7',
     width: 1200,

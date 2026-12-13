@@ -29,6 +29,16 @@ describe('registration in original photo pixels', () => {
     }
   });
 
+  it('locates both pairs of lights across the original scans', () => {
+    const points = PLATES.flatMap((p) => compare(p));
+    const rims = points.filter((p) => p.key === 'hl' || p.key === 'hr');
+    const lamps = points.filter((p) => p.key === 'sl' || p.key === 'sr');
+    expect(rims).toHaveLength(47);
+    expect(lamps).toHaveLength(44);
+    expect(rms(rims)).toBeLessThan(3);
+    expect(rms(lamps)).toBeLessThan(4.3);
+  });
+
   it('resolves the rim and rubber in the depth buffer even on distant views', () => {
     for (const plate of PLATES) {
       const { near, far } = plateCamera(plate);

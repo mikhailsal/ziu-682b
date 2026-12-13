@@ -1,4 +1,4 @@
-// The seven parts of the front end (task К.3, part two): every part of the stage is built at every
+// The eight parts of the front end (task К.3, part two): every part of the stage is built at every
 // level of quality as a closed body, the skin lies on the revised shell, the glass sits at its
 // depth behind it and is bent as the data say, and the outlines agree with the lines read from
 // the drawing. The last group shows that each check notices a part that is out of place.
@@ -31,8 +31,8 @@ import type { Pt } from '../../core/curve';
 import type { Vec3 } from '../../core/meshBuilder';
 import { partBuilders } from '../../registry';
 import { buildBodyShell, buildFrontBackdrop, buildReferenceShell } from '../shell';
-import { FrontLayout } from './layout';
-import { skinGrid } from './mask';
+import { FrontLayout, ring } from './layout';
+import { recessOpening, skinFace, skinGrid } from './mask';
 import { FrontSurface } from './surface';
 
 const reference = new ReferenceSurface(buildReferenceShell());
@@ -117,7 +117,8 @@ function worstAngle(part: BuiltPart, surface: string): number {
 }
 
 it('у каждого узла стадии «отделка лобовой части» есть модуль и запись каталога', () => {
-  expect(STAGE_PARTS).toHaveLength(7);
+  expect(STAGE_PARTS).toHaveLength(8);
+  expect(STAGE_PARTS).toContain('cab.wipers');
   for (const id of STAGE_PARTS) {
     const record = catalogById.get(id);
     expect(partBuilders[id], id).toBeDefined();
@@ -246,6 +247,20 @@ describe.each(QUALITY_LEVELS)('лобовая часть, уровень кач�
 
 describe.each(QUALITY_LEVELS)('проёмы маски и указателя, уровень качества %s', (quality) => {
   const tris = (id: string) => partTriangles(build(id, quality));
+  it('бока выштамповки выгнуты, плоское дно за всей кромкой ниши', () => {
+    const layout = new FrontLayout(quality);
+    const { headlamp } = frontEnd;
+    const rim = ring(recessOpening(layout, 1), layout.density.corner).map(skinFace(layout));
+    const far = Math.max(...rim.map(([, , z]) => z));
+    const corner = rim.filter(([, y]) => y > headlamp.centre[1] + 80);
+    const inset = far - Math.max(...corner.map(([, , z]) => z));
+    expect(inset).toBeGreaterThan(1);
+    expect(inset).toBeLessThan(30);
+    const draw = rim.map(([x]) => x - headlamp.floorXMm);
+    expect(Math.min(...draw)).toBeGreaterThan(5);
+    expect(Math.max(...draw)).toBeGreaterThan(40);
+  });
+
   it('ниша открыта под оптикой обеих фар, сталь остаётся за ободком', () => {
     const {
       centre: [z, y],
@@ -456,8 +471,13 @@ describe.each(QUALITY_LEVELS)('фары, бампер и зеркала, уро�
   const built = new Map(STAGE_PARTS.map((id) => [id, build(id, quality)]));
   const tris = (id: string): Tri[] => partTriangles(built.get(id) ?? build(id, quality));
 
-  it('фары стоят по чертежу, ободок и рассеиватель своих диаметров', () => {
-    const { centre, bezelDiameter } = frontMarks.headlamp;
+  it('фары стоят по снимкам в пределах допуска чертежа, ободок и рассеиватель своих диаметров', () => {
+    const { centre } = frontEnd.headlamp;
+    const { bezelDiameter } = frontMarks.headlamp;
+    expect(Math.abs(centre[0] - frontMarks.headlamp.centre[0])).toBeLessThan(
+      DIGITIZING_TOLERANCE_MM,
+    );
+    expect(centre[1]).toBe(frontMarks.headlamp.centre[1]);
     const door = (tri: Tri): boolean => tri.points.every((point) => point[2] > 0);
     const rim = on(tris('body.headlamps'), 'rim').filter(door);
     const [z0, z1] = span(rim, 2);

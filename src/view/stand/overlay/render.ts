@@ -44,15 +44,22 @@ export function modelLayer(canvas: HTMLCanvasElement) {
   const renderer = makeStandRenderer(canvas);
   const subject = stageSubject('front', 'high');
   const stand = buildStandScene(subject, { look: 'final', lines: false }, renderer);
-  function meshesFor(id: string, prefix = '') {
+  function meshesFor(id: string, include: (name: string) => boolean = () => true) {
     const part = subject.parts.find((item) => item.id === id);
-    const pieces = part?.fixed.filter((piece) => !prefix || piece.surface?.startsWith(prefix));
+    const pieces = part?.fixed.filter((piece) => include(piece.surface ?? ''));
     return stand.scene.children.filter(
       (item) => item instanceof Mesh && pieces?.some((piece) => piece.geometry === item.geometry),
     );
   }
   const bumperMeshes = meshesFor('body.bumper-front');
-  const markerMeshes = meshesFor('body.marker-lamps', 'marker-');
+  const upper = (surface: string) => surface.startsWith('marker-');
+  const markerMeshes = meshesFor('body.marker-lamps', upper);
+  // The bare front of № 117 still has the spindles below the moulding.
+  const stripped = [
+    ...meshesFor('body.headlamps'),
+    ...meshesFor('body.marker-lamps', (name) => !upper(name)),
+    ...meshesFor('cab.wipers', (name) => name !== 'spindle' && name !== 'mounting-foot'),
+  ];
   for (const item of stand.scene.children) {
     if (item instanceof Mesh && item.material instanceof ShadowMaterial) item.visible = false;
   }
@@ -74,16 +81,14 @@ export function modelLayer(canvas: HTMLCanvasElement) {
   let visible: Visibility = { bumper: true, markers: true };
   return {
     render(plate: Plate, k: number, show: Visibility) {
-      if (
-        previous !== plate ||
-        visible.bumper !== show.bumper ||
-        visible.markers !== show.markers
-      ) {
-        // The stand normally caches the first shadow map. Removing a fitting
-        // must also remove its shadow, even when the camera stays in place.
-        if (visible.bumper !== show.bumper || visible.markers !== show.markers)
+      const changed = visible.bumper !== show.bumper || visible.markers !== show.markers;
+      if (previous !== plate || changed) {
+        // The stand caches its first shadow map. Remove shadows with the fittings.
+        if (changed || previous?.fittingsRemoved !== plate.fittingsRemoved) {
           renderer.shadowMap.needsUpdate = true;
+        }
         visible = show;
+        for (const mesh of stripped) mesh.visible = !plate.fittingsRemoved;
         for (const mesh of bumperMeshes) mesh.visible = show.bumper;
         for (const mesh of markerMeshes) mesh.visible = show.markers;
         const { width, height } = plate;

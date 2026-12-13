@@ -12,7 +12,6 @@ import { addSheet } from '../../core/sheet';
 import { add, circle, facing } from '../../core/sweep';
 import { skirtHeight, wallScale } from '../shellForm';
 import { faceted, FrontLayout, LEVELS, ring, SPLIT } from './layout';
-
 import { addTrim } from './trim';
 
 export const FRONT_MASK_ID = 'body.front-mask';
@@ -31,8 +30,28 @@ export function paneOpening(layout: FrontLayout, side: 1 | -1, inset: number) {
 }
 
 export function recessOpening(layout: FrontLayout, side: 1 | -1) {
-  const radius = headlamp.recessCornerMm;
-  return layout.opening(headlamp.recess, [radius, radius], side);
+  const box = layout.opening(headlamp.recess, [0, 0], side);
+  const [a, b, c, d] = headlamp.shoulder;
+  const steps = layout.density.corner;
+  // Same perimeter for the cut in the sheet and the rolled edge of the die.
+  // Each half-side starts just off the centre, with a vertical tangent.
+  const arc = (edge: number, inward: number, up: number): Pt[] =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps,
+        s = 1 - t;
+      const bezier = (k: 0 | 1): number =>
+        s ** 3 * a[k] + 3 * s ** 2 * t * b[k] + 3 * s * t ** 2 * c[k] + t ** 3 * d[k];
+      return [edge + inward * bezier(0), headlamp.centre[1] + up * bezier(1)];
+    });
+  return {
+    ...box,
+    corners: [
+      arc(box.u0, 1, -1),
+      arc(box.u1, -1, -1),
+      arc(box.u1, -1, 1),
+      arc(box.u0, 1, 1),
+    ] as const,
+  };
 }
 
 /** The grid of the skin: its lines across and up, and the openings cut out of it. */
@@ -157,14 +176,6 @@ function addSidePanels(layout: FrontLayout, meshes: PartMeshes): void {
 
 const SHIFT_BACK: Vec3 = [-1, 0, 0];
 
-/** The plane of the floor of a recess: across the body, behind the shallow side of the opening. */
-export function recessFloorX(layout: FrontLayout): number {
-  const rim = ring(recessOpening(layout, 1), 4)
-    .map(skinFace(layout))
-    .map(([x]) => x);
-  return Math.min(...rim) - headlamp.floorBehindMm;
-}
-
 /** The sight line of the reflector runs through the stamping, behind the black bezel. */
 function addSocket(meshes: PartMeshes, side: 1 | -1, floor: Pt[], x: number, count: number): void {
   const [z, y] = headlamp.centre;
@@ -202,7 +213,7 @@ function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes): void 
   const edge = ring(recessOpening(layout, side), spans);
   const radius = headlamp.floorCornerMm;
   const floor = ring(layout.opening(headlamp.floor, [radius, radius], side), spans);
-  const x = recessFloorX(layout);
+  const x = headlamp.floorXMm;
   const skin = skinFace(layout);
   const inside = skinFace(layout, -mask.sheetMm);
   const stations = layout.quality === 'mobile' ? DRAW.filter((_, i) => i === 0 || i === 5) : DRAW;

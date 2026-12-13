@@ -6,6 +6,7 @@ import type { Vec3 } from '../../core/meshBuilder';
 import { add, cross } from '../../core/sweep';
 import { buildHeadlamps } from './headlamps';
 import { buildMarkerLamps } from './lamps';
+import { lowerLampFrame } from './lowerLamp';
 import { buildMirrors } from './mirrors';
 import { markerFrame } from './roofMarker';
 import { FrontSurface } from './surface';
@@ -56,21 +57,34 @@ describe.each(QUALITY_LEVELS)('оптика и крепления лобовых
     expect(front(reflector) - Math.min(...reflector.map((point) => point[0]))).toBeGreaterThan(50);
   });
 
-  it('наружная секция подфарника темнее внутренней с обеих сторон', () => {
+  it('подфарник имеет единый широкий рассеиватель и одну лампу', () => {
     const tris = partTriangles(lamps);
-    const { y } = frontEnd.lamps.side;
-    for (const sign of [-1, 1]) {
-      const section = (name: string) =>
-        tris
-          .filter((t) => t.surface === name)
-          .flatMap((t) => t.points)
-          .filter((p) => p[2] * sign > 0 && p[1] >= y[0] && p[1] <= y[1])
-          .map((p) => sign * p[2]);
-      const outer = section('turn-prisms');
-      const inner = section('prisms');
-      expect(outer.length).toBeGreaterThan(0);
-      expect(inner.length).toBeGreaterThan(0);
-      expect(Math.min(...outer)).toBeGreaterThan(Math.max(...inner));
+    const frame = lowerLampFrame(new FrontSurface(), 1);
+    const origin = frame.face(0, [0, 0]);
+    const along = add(frame.face(0, [1, 0]), origin, -1);
+    const depth = (p: Vec3) =>
+      add(p, origin, -1).reduce((sum, v, i) => sum + v * (frame.normal[i] ?? 0), 0);
+    const width = (p: Vec3) =>
+      add(p, origin, -1).reduce((sum, v, i) => sum + v * (along[i] ?? 0), 0);
+    const lens = surfaces(tris, 'lens').filter((p) => p[1] < 800);
+    const front = lens.filter((p) => depth(p) > frontEnd.lamps.side.proudMm - 0.1);
+    expect(Math.max(...front.map(width)) - Math.min(...front.map(width))).toBeCloseTo(
+      frame.size[0] - 50,
+      0,
+    );
+    expect(Math.max(...lens.map(depth))).toBeCloseTo(50, 0);
+    expect(tris.filter((t) => t.surface === 'turn-prisms')).toHaveLength(0);
+    if (quality !== 'mobile') {
+      const bulb = surfaces(tris, 'lower-bulb');
+      expect(bulb.length).toBeGreaterThan(0);
+      expect(Math.max(...bulb.map(depth))).toBeLessThan(frontEnd.lamps.side.proudMm - 4);
+      const reflector = surfaces(tris, 'lower-reflector');
+      const ends = surfaces(tris, 'lower-ends');
+      const fasteners = surfaces(tris, 'lower-fasteners');
+      expect(Math.max(...reflector.map(depth))).toBeLessThan(Math.min(...bulb.map(depth)));
+      expect(ends.length).toBeGreaterThan(0);
+      expect(fasteners.length).toBeGreaterThan(0);
+      expect(Math.max(...fasteners.map(depth))).toBeLessThan(frontEnd.lamps.side.proudMm);
     }
   });
 
@@ -92,7 +106,7 @@ describe.each(QUALITY_LEVELS)('оптика и крепления лобовых
 
 describe.each(QUALITY_LEVELS)('крепления и рассеиватели фонарей, уровень %s', (quality) => {
   const lamps = buildMarkerLamps(quality);
-  it('повторители янтарные, а винты лежат в плечах всех шести рассеивателей', () => {
+  it('повторители янтарные, а винты лежат в плечах верхних фонарей и повторителей', () => {
     const tris = partTriangles(lamps);
     const lens = surfaces(tris, 'lens');
     const repeater = surfaces(tris, 'repeater-lens');
@@ -102,7 +116,7 @@ describe.each(QUALITY_LEVELS)('крепления и рассеиватели ф
     expect(finishes.get('marker-lens')).toBe('opal-glass');
     expect(finishes.get('marker-rim')).toBe('plastic');
     expect(finishes.get('repeater-lens')).toBe('lamp-amber');
-    for (const { y } of [frontEnd.lamps.side, frontEnd.lamps.marker, frontEnd.lamps.repeater]) {
+    for (const { y } of [frontEnd.lamps.marker, frontEnd.lamps.repeater]) {
       const within = (point: Vec3): boolean => point[1] > y[0] && point[1] < y[1];
       expect(
         [...lens, ...repeater, ...surfaces(tris, 'marker-lens')].filter(within).length,

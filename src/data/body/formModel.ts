@@ -154,8 +154,10 @@ export const shellForm = {
     returnDatumMm: 37,
     // The change from the drawn underbody to the apron is hidden behind the bumper.
     // The exposed panel has just one continuous transition to the glazing.
-    tighten: [550, 672],
-    glazingTransition: [672, 1350],
+    tighten: [550, 660],
+    glazingTransition: [660, 1350],
+    // Estimated fall-off of the pane tangent into the metal panel (2078334/35, 511640).
+    sillRunoutMm: 105,
     brow: [2480, 2620],
   },
   /**

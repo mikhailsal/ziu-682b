@@ -605,6 +605,7 @@ it('registers the distant side of № 4107 as well as the landmarks on the front
 it('turns both sides of the skirt inward under the lower moulding on № 117', () => {
   const plate = scan('1503104');
   expect(plate.bumperRemoved).toBe(true);
+  expect(plate.fittingsRemoved).toBe(true);
   const panel = projected(plate, skin);
   const edge = (row: number, side: 0 | 1) => span(panel, 'y', row + 0.5)[side];
   for (const [row, x] of [
@@ -626,4 +627,23 @@ it('turns both sides of the skirt inward under the lower moulding on № 117', (
   }
   expect(edge(712, 0) - edge(642, 0)).toBeGreaterThan(7);
   expect(edge(598, 1) - edge(680, 1)).toBeGreaterThan(7);
+});
+
+// Lower edge of the painted sheet, clear of the frame and the two torn openings.
+// No points on this edge were used to solve the pose of the stripped trolleybus.
+it('follows the exposed bottom edge of the front panel on № 117', () => {
+  // At the right of the image the skirt behind the end of the bumper
+  // projects onto the same columns. Follow the sheet above the 655 mm shelf.
+  const apron = skin.filter((t) => t.points.every(([, y]) => y > 655));
+  const panel = projected(scan('1503104'), apron);
+  for (const [x, y] of [
+    [411, 658],
+    [463, 656],
+    [573, 647],
+    [677, 642],
+    [778, 636],
+    [909, 623],
+  ] as const) {
+    expect(Math.abs(span(panel, 'x', x + 0.5)[1] - y), String(x)).toBeLessThan(4.5);
+  }
 });
