@@ -1,6 +1,6 @@
 // Cameras of the stand: a turntable orbit (azimuth and elevation around the part) and the presets
 // that put it into the views of drawing [Ч] with the same left and right as the drawing shows.
-import { Box3, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, OrthographicCamera, PerspectiveCamera, Vector3, type Camera } from 'three';
 import type { ViewPreset } from './options';
 
 const DEG = Math.PI / 180;
@@ -93,6 +93,22 @@ export function orbitBasis({ azimuth, elevation }: Orbit): Basis {
 
 export function clampElevation(elevation: number): number {
   return Math.min(90 * DEG, Math.max(-20 * DEG, elevation));
+}
+
+/** Translate the camera and its pivot together. At the pivot depth a point
+ * follows the pointer by exactly the drag in CSS pixels, in either projection. */
+export function panOffset(
+  camera: Camera,
+  pivot: Vector3,
+  size: { width: number; height: number },
+  dx: number,
+  dy: number,
+): Vector3 {
+  camera.updateMatrixWorld(true);
+  const screen = pivot.clone().project(camera);
+  screen.x -= (2 * dx) / size.width;
+  screen.y += (2 * dy) / size.height;
+  return screen.unproject(camera).sub(pivot);
 }
 
 /** A rectangle of the view in camera axes, metres: what an orthographic camera shows. */

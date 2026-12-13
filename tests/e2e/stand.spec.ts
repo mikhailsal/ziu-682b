@@ -43,6 +43,57 @@ test('a part on the stand draws a canvas that is not blank', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+// Value: protects=right-drag pans the model without orbiting it; fails_when=the mesh rotates,
+// the context menu steals the pointer or the pan outlives a reset; why_new=checks canvas input
+// and actual pixels together; seam=none; no_claim=the feel of the drag
+test('a right drag translates the silhouette and Home restores the fitted view', async ({
+  page,
+}) => {
+  await page.goto(
+    '/test/stand.html?part=body.shell&view=side-right&quality=mobile&lines=0&mmPerPx=20',
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  const canvas = page.locator('canvas.stand-canvas');
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('Missing stand canvas');
+  const silhouette = () =>
+    canvas.evaluate((element: HTMLCanvasElement) => {
+      const copy = document.createElement('canvas');
+      const { width, height } = element;
+      copy.width = width;
+      copy.height = height;
+      const ctx = copy.getContext('2d');
+      if (!ctx) throw new Error('No 2D context');
+      ctx.drawImage(element, 0, 0);
+      const { data } = ctx.getImageData(0, 0, width, height);
+      let left = width,
+        right = 0,
+        top = height,
+        bottom = 0;
+      for (let i = 0; i < width * height; i++) {
+        if ((data[i * 4 + 3] ?? 0) < 128) continue;
+        const x = i % width,
+          y = Math.floor(i / width);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      return [left, right, top, bottom];
+    });
+  const before = await silhouette();
+  const x = bounds.x + bounds.width / 2,
+    y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(x + 64, y - 32, { steps: 2 });
+  await page.mouse.up({ button: 'right' });
+  await page.mouse.move(x, y);
+  expect(await silhouette()).toEqual(before.map((v, i) => v + (i < 2 ? 64 : -32)));
+  await page.keyboard.press('Home');
+  expect(await silhouette()).toEqual(before);
+});
+
 test('an unknown part shows the list of parts', async ({ page }) => {
   await page.goto('/test/stand.html?part=no.such.part');
   await expect(page.getByText('Узла «no.such.part» нет')).toBeVisible();

@@ -40,11 +40,17 @@ export function join(mesh: MeshBuilder, rear: Section, front: Section): void {
   }
 }
 
+/** Connect a run of contours, leaving the two ends open. */
+export function joinSections(mesh: MeshBuilder, sections: readonly Section[]): void {
+  for (let i = 1; i < sections.length; i += 1) {
+    join(mesh, nth(sections, i - 1), nth(sections, i));
+  }
+}
+
 /** A rolled or stepped rim. Trace its cross section from the rear up the outside, then back. */
 export function closedRim(mesh: MeshBuilder, sections: readonly Section[]): void {
-  for (let i = 0; i < sections.length; i += 1) {
-    join(mesh, nth(sections, i), nth(sections, (i + 1) % sections.length));
-  }
+  joinSections(mesh, sections);
+  join(mesh, nth(sections, sections.length - 1), nth(sections, 0));
 }
 
 /** A moulding with a shallow crowned face, capped at the rear and front. */
@@ -54,9 +60,7 @@ export function cappedMolding(
   rearCentre: Vec3,
   frontCentre: Vec3,
 ): void {
-  for (let i = 1; i < sections.length; i += 1) {
-    join(mesh, nth(sections, i - 1), nth(sections, i));
-  }
+  joinSections(mesh, sections);
   const rear = nth(sections, 0);
   const front = nth(sections, sections.length - 1);
   for (let i = 0; i < rear.length; i += 1) {

@@ -12,6 +12,11 @@ export class MeshBuilder {
   private readonly positions: number[] = [];
   private readonly indices: number[] = [];
 
+  /** Keep the same indexed mesh but give the next faces their own normals at a sharp edge. */
+  startSurface(): void {
+    this.known.clear();
+  }
+
   /** A vertex in millimetres; equal positions share one vertex, so neighbours shade as one surface. */
   vertex(point: Vec3): number {
     const snapped = point.map((value) => Math.round(value / WELD_MM));

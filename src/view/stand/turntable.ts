@@ -1,73 +1,82 @@
-// Input of the stand: a pointer drag turns the part, the wheel zooms, the arrow keys turn it by steps.
-import { clampElevation, type Orbit } from './cameras';
-
+// Input of the stand. A primary drag orbits the part. A secondary drag moves it in the view.
 const DRAG_RAD_PER_PX = 0.008;
 const KEY_STEP_RAD = (5 * Math.PI) / 180;
+const turns: Record<string, readonly [number, number]> = {
+  ArrowLeft: [KEY_STEP_RAD, 0],
+  ArrowRight: [-KEY_STEP_RAD, 0],
+  ArrowUp: [0, KEY_STEP_RAD],
+  ArrowDown: [0, -KEY_STEP_RAD],
+};
 
-export interface TurntableState extends Orbit {
-  /** 1 is the fitted view; larger is closer. */
-  readonly zoom: number;
+interface Controls {
+  turn(azimuth: number, elevation: number): void;
+  pan(dx: number, dy: number): void;
+  zoom(factor: number): void;
+  reset(): void;
 }
 
-/** Calls `change` with the new state after every input; returns a function that stops listening. */
-export function attachTurntable(
-  canvas: HTMLCanvasElement,
-  initial: TurntableState,
-  change: (state: TurntableState) => void,
-): () => void {
-  let state = initial;
-  let drag: { x: number; y: number } | null = null;
-  const set = (next: TurntableState): void => {
-    state = { ...next, elevation: clampElevation(next.elevation) };
-    change(state);
-  };
+interface Drag {
+  readonly id: number;
+  readonly pan: boolean;
+  x: number;
+  y: number;
+}
+
+/** Capture one pointer until its button is released, even if the drag leaves the canvas. */
+export function attachTurntable(canvas: HTMLCanvasElement, controls: Controls): () => void {
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  let drag: Drag | null = null;
   const down = (event: PointerEvent): void => {
-    drag = { x: event.clientX, y: event.clientY };
-    canvas.setPointerCapture(event.pointerId);
+    if (drag || (event.button !== 0 && event.button !== 2)) return;
+    const { clientX: x, clientY: y, pointerId: id } = event;
+    drag = { id, pan: event.button === 2, x, y };
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(id);
+  };
+  const up = (event: PointerEvent): void => {
+    if (drag?.id === event.pointerId) drag = null;
   };
   const move = (event: PointerEvent): void => {
-    if (drag === null) return;
+    if (drag?.id !== event.pointerId) return;
+    // With multiple mouse buttons down the first release arrives as pointermove.
+    if (!(event.buttons & (drag.pan ? 2 : 1))) {
+      up(event);
+      return;
+    }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    drag = { x: event.clientX, y: event.clientY };
-    set({
-      ...state,
-      azimuth: state.azimuth - dx * DRAG_RAD_PER_PX,
-      elevation: state.elevation + dy * DRAG_RAD_PER_PX,
-    });
-  };
-  const up = (): void => {
-    drag = null;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (drag.pan) controls.pan(dx, dy);
+    else controls.turn(-dx * DRAG_RAD_PER_PX, dy * DRAG_RAD_PER_PX);
   };
   const wheel = (event: WheelEvent): void => {
     event.preventDefault();
-    const zoom = Math.min(20, Math.max(0.3, state.zoom * Math.exp(-event.deltaY * 0.001)));
-    set({ ...state, zoom });
+    controls.zoom(Math.exp(-event.deltaY * 0.001));
   };
   const key = (event: KeyboardEvent): void => {
-    const turns: Record<string, readonly [number, number]> = {
-      ArrowLeft: [KEY_STEP_RAD, 0],
-      ArrowRight: [-KEY_STEP_RAD, 0],
-      ArrowUp: [0, KEY_STEP_RAD],
-      ArrowDown: [0, -KEY_STEP_RAD],
-    };
     const turn = turns[event.key];
-    if (turn === undefined) return;
+    if (turn) controls.turn(...turn);
+    else if (event.key === 'Home') controls.reset();
+    else return;
     event.preventDefault();
-    set({ ...state, azimuth: state.azimuth + turn[0], elevation: state.elevation + turn[1] });
   };
-  canvas.addEventListener('pointerdown', down);
-  canvas.addEventListener('pointermove', move);
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
-  canvas.addEventListener('wheel', wheel, { passive: false });
-  canvas.addEventListener('keydown', key);
+  canvas.addEventListener('pointerdown', down, { signal });
+  canvas.addEventListener('pointermove', move, { signal });
+  canvas.addEventListener('pointerup', up, { signal });
+  canvas.addEventListener('pointercancel', up, { signal });
+  canvas.addEventListener('lostpointercapture', up, { signal });
+  canvas.addEventListener(
+    'contextmenu',
+    (event) => {
+      event.preventDefault();
+    },
+    { signal },
+  );
+  canvas.addEventListener('wheel', wheel, { passive: false, signal });
+  canvas.addEventListener('keydown', key, { signal });
   return () => {
-    canvas.removeEventListener('pointerdown', down);
-    canvas.removeEventListener('pointermove', move);
-    canvas.removeEventListener('pointerup', up);
-    canvas.removeEventListener('pointercancel', up);
-    canvas.removeEventListener('wheel', wheel);
-    canvas.removeEventListener('keydown', key);
+    listeners.abort();
   };
 }

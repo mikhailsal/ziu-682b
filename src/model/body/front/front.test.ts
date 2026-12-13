@@ -270,6 +270,27 @@ describe.each(QUALITY_LEVELS)('проёмы маски и указателя, у
     }
   });
 
+  it('нормали внутренней стенки короба не затеняют плоский кант вокруг таблички', () => {
+    const box = build('body.route-indicators', quality).fixed.find((p) => p.surface === 'housing');
+    if (!box) throw new Error('Missing housing');
+    const { geometry } = box;
+    const index = geometry.getIndex();
+    if (!index) throw new Error('Missing housing index');
+    const pos = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const { faceXMm } = frontEnd.route;
+    const facing: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const triangle = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      if (triangle.every((v) => Math.abs(pos.getX(v) * 1000 - faceXMm) < 0.001)) {
+        for (const v of triangle) facing.push(normal.getX(v));
+      }
+    }
+    expect(facing.length).toBeGreaterThan(0);
+    // At the outside of the land the tangent follows the coarser roll on mobile.
+    expect(Math.min(...facing)).toBeGreaterThan(quality === 'mobile' ? 0.85 : 0.99);
+  });
+
   it('буквы таблички целиком в световом проёме перед доской и за стеклом', () => {
     const route = tris('body.route-indicators');
     const letters = on(route, 'lettering');

@@ -1,21 +1,24 @@
 // One part on the turntable of the stand: the canvas, the renderer and the camera of the preset.
-import { WebGLRenderer, type Camera } from 'three';
+import { Vector3, WebGLRenderer, type Camera } from 'three';
 import { formCurve } from '../../data/index';
 import type { Look } from '../look/materials';
 import {
   FREE_ORBIT,
   PRESETS,
+  clampElevation,
   eyeCamera,
+  type Orbit,
   type Preset,
   fitFrame,
   orbitBasis,
   orthoCamera,
+  panOffset,
   perspectiveCamera,
   scaleFrame,
 } from './cameras';
 import type { StandOptions } from './options';
 import { buildStandScene, type StandScene, type StandSubject } from './standScene';
-import { attachTurntable, type TurntableState } from './turntable';
+import { attachTurntable } from './turntable';
 
 /** A renderer that keeps its frame for screenshots and honours the cut of the plan. */
 export function makeStandRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
@@ -32,7 +35,7 @@ export function makeStandRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
 
 function cameraFor(
   stand: StandScene,
-  state: TurntableState,
+  state: Orbit & { zoom: number },
   preset: Preset | null,
   size: { width: number; height: number },
   mmPerPx: number | null,
@@ -74,23 +77,27 @@ export function mountViewer(
   }
   canvas.dataset.webgl = 'ready';
   const preset = options.view === null ? null : PRESETS[options.view];
-  const plan = formPlanHeight();
   const stand = buildStandScene(
     subject,
-    { lines: options.lines, look, ...(preset?.cut === true ? { cutMm: plan } : {}) },
+    { lines: options.lines, look, ...(preset?.cut === true ? { cutMm: formPlanHeight() } : {}) },
     renderer,
   );
   // A shallow three-quarter turn shows both panes and the corner on the door side.
   const start =
     options.stage === 'front' ? { azimuth: Math.PI * 0.38, elevation: 0.08 } : FREE_ORBIT;
-  let state: TurntableState = { ...(preset ?? start), zoom: 1 };
-  const draw = (): void => {
-    const width = Math.max(1, canvas.clientWidth);
-    const height = Math.max(1, canvas.clientHeight);
+  const initial = { ...(preset ?? start), zoom: 1 };
+  let state = initial;
+  const pivot = stand.bounds.getCenter(new Vector3());
+  const offset = new Vector3();
+  const draw = (dx = 0, dy = 0): void => {
+    const width = canvas.clientWidth || 1,
+      height = canvas.clientHeight || 1;
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(width, height, false);
     const ortho = preset?.ortho ?? false;
     const camera = cameraFor(stand, state, preset, { width, height }, options.mmPerPx);
+    if (dx || dy) offset.add(panOffset(camera, pivot, { width, height }, dx, dy));
+    camera.position.add(offset);
     stand.light(camera);
     renderer.render(stand.scene, camera);
     canvas.dataset.frameCalls = String(renderer.info.render.calls);
@@ -99,22 +106,42 @@ export function mountViewer(
     }
     canvas.dataset.frames = String(Number(canvas.dataset.frames ?? '0') + 1);
   };
-  const observer = new ResizeObserver(draw);
-  observer.observe(canvas);
-  const detach = attachTurntable(canvas, state, (next) => {
-    state = next;
+  const observer = new ResizeObserver(() => {
     draw();
   });
-  draw();
-  requestAnimationFrame(() => {
-    document.body.dataset.ready = 'true';
+  observer.observe(canvas);
+  const detach = attachTurntable(canvas, {
+    pan: draw,
+    turn(azimuth, elevation) {
+      state = {
+        ...state,
+        azimuth: state.azimuth + azimuth,
+        elevation: clampElevation(state.elevation + elevation),
+      };
+      draw();
+    },
+    zoom(factor) {
+      state = { ...state, zoom: Math.min(20, Math.max(0.3, state.zoom * factor)) };
+      draw();
+    },
+    reset() {
+      state = initial;
+      offset.set(0, 0, 0);
+      draw();
+    },
   });
+  draw();
+  requestAnimationFrame(markReady);
   return () => {
     detach();
     observer.disconnect();
     stand.dispose();
     renderer.dispose();
   };
+}
+
+function markReady(): void {
+  document.body.dataset.ready = 'true';
 }
 
 /** The height of the horizontal section of the plan of the drawing, millimetres. */

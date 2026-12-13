@@ -8,7 +8,7 @@ import type { Vec3 } from '../../core/meshBuilder';
 import { PartMeshes } from '../../core/partMeshes';
 import { slab } from '../../core/sweep';
 import { roofHeight } from '../shellForm';
-import { closedRim } from './fittings';
+import { closedRim, joinSections } from './fittings';
 import { DENSITY, ring, type Box } from './layout';
 import { addRouteLettering } from './routeBoard';
 import { FrontSurface } from './surface';
@@ -81,17 +81,21 @@ function housing(meshes: PartMeshes, quality: QualityLevel, frame: Pt[]): void {
     return [x + share * (back - x), y, z];
   };
   const steps = quality === 'mobile' ? 2 : 6;
-  const bands = [
-    outside(quality, end, 0, clearance[quality]).map(join),
+  const mesh = meshes.mesh('housing', 'paint');
+  const rear = outside(quality, end, 0, clearance[quality]).map(join);
+  const opening = frame.map(at(face));
+  joinSections(mesh, [
+    rear,
     outside(quality, face - route.lowerRollMm[0] - 3, 0, 3),
     ...Array.from({ length: steps + 1 }, (_, i) =>
       rolledEdge(quality, (i * Math.PI) / (2 * steps)),
     ),
-    frame.map(at(face)),
-    frame.map(at(face - 28)),
-    frame.map(at(end)).map(join),
-  ];
-  closedRim(meshes.mesh('housing', 'paint'), bands);
+    opening,
+  ]);
+  // The flat face turns sharply into the glazing channel. Sharing its
+  // normals with the deep return draws dark wedges across the painted corners.
+  mesh.startSurface();
+  joinSections(mesh, [opening, frame.map(at(face - 28)), frame.map(at(end)).map(join), rear]);
 }
 
 function glazing(meshes: PartMeshes, frame: Pt[], quality: QualityLevel): void {

@@ -94,6 +94,13 @@ function toolbar(
   nav.append(row, levels, looks);
   if (subject.stage === 'front')
     nav.append(link('Наложение на фото', { overlay: '2078334' }, false));
+  nav.append(
+    element(
+      'p',
+      'stand-meta',
+      'ЛКМ — поворот · ПКМ — сдвиг · Колесо — масштаб · Home — исходный вид',
+    ),
+  );
   return nav;
 }
 
@@ -136,7 +143,7 @@ function show(root: HTMLElement, options: StandOptions, shown: Shown): () => voi
   canvas.setAttribute('role', 'img');
   canvas.setAttribute(
     'aria-label',
-    `«${shown.title}» на поворотном столе. Перетаскивание и стрелки поворачивают, колесо приближает.`,
+    `«${shown.title}» на поворотном столе. Левая кнопка и стрелки поворачивают, правая кнопка сдвигает, колесо меняет масштаб. Home возвращает исходный вид.`,
   );
   canvas.dataset.triangles = String(total.triangles);
   canvas.dataset.sceneCalls = String(total.sceneCalls);

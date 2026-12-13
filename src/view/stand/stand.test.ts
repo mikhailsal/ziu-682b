@@ -20,7 +20,16 @@ import {
   type Tri,
 } from '../../model/index';
 import { Box3, Vector3 } from 'three';
-import { EYE, PRESETS, eyeCamera, orbitBasis } from './cameras';
+import {
+  EYE,
+  PRESETS,
+  eyeCamera,
+  orbitBasis,
+  orthoCamera,
+  perspectiveCamera,
+  fitFrame,
+  panOffset,
+} from './cameras';
 import { DEFAULT_SAMPLES, parseStandOptions, VIEW_PRESETS } from './options';
 import { featureLines, featureRows } from './sheetFeatures';
 import { formatMm, linearMm, numberLines, scaleGap, sheetNumbers } from './sheetNumbers';
@@ -98,6 +107,33 @@ describe('camera presets', () => {
     // plan: front on the right, the right side at the bottom
     expect(axes('plan')).toEqual({ right: [1, 0, 0], up: [0, 0, -1] });
     expect(axes('left')).toEqual({ right: [-1, 0, 0], up: [0, 1, 0] });
+  });
+
+  it('pans by CSS pixels in camera axes without changing depth or orientation', () => {
+    const bounds = new Box3(new Vector3(7.8, 0.3, -1.25), new Vector3(8.4, 2.8, 1.25));
+    const pivot = bounds.getCenter(new Vector3());
+    const size = { width: 1200, height: 800 };
+    const basis = orbitBasis({ azimuth: -0.7, elevation: 0.79 });
+    const ortho = orthoCamera(basis, fitFrame(bounds, basis, 1.5));
+    ortho.zoom = 3;
+    ortho.updateProjectionMatrix();
+    const cameras = [
+      ortho,
+      perspectiveCamera(bounds, basis, 1.5, 0.3),
+      eyeCamera(bounds, PRESETS['front-right'].azimuth, 1.5),
+    ];
+    for (const camera of cameras) {
+      camera.updateMatrixWorld(true);
+      const before = pivot.clone().project(camera);
+      const rotation = camera.quaternion.toArray();
+      camera.position.add(panOffset(camera, pivot, size, 87, -56));
+      camera.updateMatrixWorld(true);
+      const after = pivot.clone().project(camera);
+      expect(((after.x - before.x) * size.width) / 2).toBeCloseTo(87, 6);
+      expect(((before.y - after.y) * size.height) / 2).toBeCloseTo(-56, 6);
+      expect(after.z).toBeCloseTo(before.z, 10);
+      expect(camera.quaternion.toArray()).toEqual(rotation);
+    }
   });
 
   it('stands at eye level off the nearest corner for the three-quarter views', () => {
