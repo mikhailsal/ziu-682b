@@ -1,6 +1,7 @@
-// The headlamp recess read as a tray (frontEnd.headlamp.tray): a rolled lip, walls as deep as the
-// panel stands before the floor at each place and run out into it in a wide fillet, and a flat
-// floor square to the lamp axis with the round opening for the body of the lamp.
+// The headlamp recess read as a tray (frontEnd.headlamp.tray): behind the mouth the skin already
+// has, a rolled lip, walls as deep as the panel stands before the floor at each place and run out
+// into it in a wide fillet, and a flat floor square to the lamp axis with the round opening for
+// the body of the lamp.
 import { frontEnd } from '../../../data/index';
 import type { QualityLevel } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
@@ -14,6 +15,30 @@ const ARC_PIECES: Readonly<Record<QualityLevel, number>> = { high: 12, medium: 4
 
 /** The skin is read this far outside the lip to find how the panel runs up to it. */
 const PROBE_MM = 6;
+
+/** A box on the grid of the skin. */
+interface Span {
+  readonly u0: number;
+  readonly u1: number;
+  readonly v0: number;
+  readonly v1: number;
+}
+
+/**
+ * Where the wall from each point of the mouth runs out: the nearest point of the outline of the
+ * floor, a box with rounded corners inside the mouth. The walls run square to the sides of the
+ * floor and fan round its corners, so a mouth of another shape gives walls of uneven width and
+ * no crease. `edge` and `box` are on the grid of the skin, [run, height].
+ */
+export function trayFloor(edge: readonly Pt[], box: Span): Pt[] {
+  const r = tray.floorCornerMm;
+  return edge.map(([u, v]): Pt => {
+    const cu = Math.min(Math.max(u, box.u0 + r), box.u1 - r);
+    const cv = Math.min(Math.max(v, box.v0 + r), box.v1 - r);
+    const reach = Math.hypot(u - cu, v - cv);
+    return [cu + (r * (u - cu)) / reach, cv + (r * (v - cv)) / reach];
+  });
+}
 
 /**
  * The section of a wall from the lip to the floor, [across, down]. The lip rolls over its radius
@@ -51,10 +76,9 @@ export function wallSection(width: number, depth: number, pieces: number, start 
 
 /**
  * The rings of the tray from the lip inwards: the wall station by station, the edge of the floor
- * and the round opening under the lamp. `edge` is the mouth and `floor` the outline where the
- * walls have run out, both on the grid of the skin, [run, height], and point for point: side to
- * side and corner to corner, so a wall turns a corner without a crease. `face` puts a point of
- * the grid on the skin.
+ * and the round opening under the lamp. `edge` is the mouth and `floor` where the wall from each
+ * of its points has run out (`trayFloor`), both on the grid of the skin, [run, height]. `face`
+ * puts a point of the grid on the skin.
  */
 export function trayBands(
   edge: readonly Pt[],

@@ -80,7 +80,7 @@ export const frontEnd = {
     // The rim nearly fills the height of the mouth on 2078334, 511640 and 1236372.
     recess: { z: [598, 938], y: [829, 1087] } satisfies Box,
     // The ends of the mouth bow out at mid-height. Cubic control points for
-    // one quarter, from the side tangent towards the horizontal lip ([Ч], 1503104).
+    // one quarter, from the side tangent towards the horizontal lip ([Ч], 1503104, 1897121).
     shoulder: [
       [0, 12],
       [0, 113],
@@ -110,26 +110,29 @@ export const frontEnd = {
       // glass. The shadows of the lip and of the lamp on 1461072 and 1236372 ask for a floor
       // 25–40 mm behind the lip at the side of the body. Within 8 mm.
       floorXMm: 8232,
-      // The mouth, unrolled onto the panel from 2078334, 2078335, 1461072 and 1408715 and held
-      // to the lamp of each frame: straight sides, corners of 25–30 mm, and the lip at the side
-      // of the body 146–163 mm from the centre of the lamp, not the 170 mm of `recess`. That is
-      // 328 mm across; the earlier measure of four vehicles was 320–334 mm. [Ч] and the stripped
-      // № 117 (1503104) bow the ends; the photographs come first.
-      mouth: { z: [598, 926], y: [829, 1087] } satisfies Box,
-      mouthCornerMm: 28,
-      // Where the walls have run out into the floor. The steep part of a side wall is 25–30 mm
-      // wide on № 425 and on 1461072, within 8 mm, and no line shows where it ends; the fine line
-      // of [Ч] is 44 mm from the lip at the sides and touches the bezel above and below. The
-      // shadow of the lip on 1461072 keeps its width into the corner, so the floor is flat there:
-      // its corner is small, an estimate.
-      floor: { z: [636, 896], y: [849, 1066] } satisfies Box,
+      // The mouth is the one of `recess` and `shoulder`. On the closest photograph of a recess,
+      // 1897121 (№ 161, 1.5 mm to the pixel, the half towards the middle of the body), the lip
+      // keeps within 5 mm of that outline, 8 mm on the upper part of the side: the side is one
+      // arc from corner to corner, 12–16 mm in at the corners. A mouth with straight sides and
+      // corners of 28 mm, tried on 13 December 2026, stood up to 15 mm off the same lip.
+      //
+      // Where the walls have run out into the floor, from the brightness across a side wall
+      // less the shift of the floor behind the lip in each frame. Towards the middle of the body
+      // the wall is 51–56 mm from its first slope to the lip (1461072 in the sun, 2078334 in the
+      // shade); on 1461072 it brightens over the first 23 mm and is evenly bright over the other
+      // 27, a wide fillet under a steep wall. At the side of the body it is about 40 mm
+      // (2078335). Within 8 mm. On 1897121 the shade fades towards the lamp over 50–65 mm with no
+      // line where it ends. The fine line of [Ч] is 44 mm from the lip at the sides and touches
+      // the bezel above and below. The shadow of the lip on 1461072 keeps its width into the
+      // corner, so the floor is flat there: its corner is small, an estimate.
+      floor: { z: [650, 896], y: [849, 1066] } satisfies Box,
       floorCornerMm: 10,
       // The upper lip is a line one or two pixels wide on 2078334 (3 mm to the pixel). The sides
-      // roll in softly, and the walls run into the floor without a line (1897121, 2078335; remark
-      // of the owner of 13 December 2026). Both radii are estimates; a wall narrower than the two
-      // together keeps their proportion.
+      // roll in over some 10 mm and the walls run into the floor without a line (1897121,
+      // 2078335; remarks of the owner of 13 December 2026). Both radii are estimates; a wall
+      // narrower than the two together keeps their proportion.
       lipRadiusMm: 8,
-      footRadiusMm: 26,
+      footRadiusMm: 42,
     },
   },
   route: {
