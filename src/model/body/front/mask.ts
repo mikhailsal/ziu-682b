@@ -12,7 +12,7 @@ import { addSheet } from '../../core/sheet';
 import { add } from '../../core/sweep';
 import { skirtHeight, wallScale } from '../shellForm';
 import { faceted, FrontLayout, LEVELS, ring, SPLIT } from './layout';
-import { trayBands, trayFloor } from './tray';
+import { trayBands, trayFloor, trayMouth } from './tray';
 import { addTrim } from './trim';
 
 export const FRONT_MASK_ID = 'body.front-mask';
@@ -30,32 +30,48 @@ export function paneOpening(layout: FrontLayout, side: 1 | -1, inset: number) {
   return layout.opening(windscreen.seal, radii, side, inset);
 }
 
-/** The mouth of a headlamp recess: the same in both readings of what lies behind it. */
-export function recessOpening(layout: FrontLayout, side: 1 | -1): Opening {
-  const box = layout.opening(headlamp.recess, [0, 0], side);
+/** The outline of `shoulder`: one quarter of the mouth, [in from the side, up from mid-height]. */
+function funnelMouth(pieces: number): Pt[] {
   const [a, b, c, d] = headlamp.shoulder;
-  const steps = layout.density.corner;
+  return Array.from({ length: pieces + 1 }, (_, i) => {
+    const t = i / pieces,
+      s = 1 - t;
+    const bezier = (k: 0 | 1): number =>
+      s ** 3 * a[k] + 3 * s ** 2 * t * b[k] + 3 * s * t ** 2 * c[k] + t ** 3 * d[k];
+    return [bezier(0), bezier(1)];
+  });
+}
+
+/**
+ * The mouth of a headlamp recess. The two readings share its box and the ends of its corners;
+ * the sides of the tray are bowed all the way (`trayMouth`).
+ */
+export function recessOpening(
+  layout: FrontLayout,
+  side: 1 | -1,
+  niche: NicheForm = 'funnel',
+): Opening {
+  const box = layout.opening(headlamp.recess, [0, 0], side);
+  const pieces = layout.density.corner;
   // Same perimeter for the cut in the sheet and the rolled edge of the die.
   // Each half-side starts just off the centre, with a vertical tangent.
+  const quarter = niche === 'tray' ? trayMouth(pieces) : funnelMouth(pieces);
   const arc = (edge: number, inward: number, up: number): Pt[] =>
-    Array.from({ length: steps + 1 }, (_, i) => {
-      const t = i / steps,
-        s = 1 - t;
-      const bezier = (k: 0 | 1): number =>
-        s ** 3 * a[k] + 3 * s ** 2 * t * b[k] + 3 * s * t ** 2 * c[k] + t ** 3 * d[k];
-      return [edge + inward * bezier(0), headlamp.centre[1] + up * bezier(1)];
-    });
+    quarter.map(([x, y]): Pt => [edge + inward * x, headlamp.centre[1] + up * y]);
   return {
     ...box,
     corners: [arc(box.u0, 1, -1), arc(box.u1, -1, -1), arc(box.u1, -1, 1), arc(box.u0, 1, 1)],
   };
 }
 
-/** The grid of the skin: its lines across and up, and the openings cut out of it. */
-export function skinGrid(layout: FrontLayout) {
+/**
+ * The grid of the skin: its lines across and up, and the openings cut out of it. The lines are
+ * the same in both readings of the headlamp recess; the mouths cut out of them differ.
+ */
+export function skinGrid(layout: FrontLayout, niche: NicheForm = 'funnel') {
   const holes = SIDES.flatMap((side) => [
     paneOpening(layout, side, SKIN_UNDER_SEAL_MM),
-    recessOpening(layout, side),
+    recessOpening(layout, side, niche),
   ]);
   const end = layout.surface.runAtX(bumper.endXMm, LEVELS.bottom);
   const wall = [
@@ -96,8 +112,8 @@ function splitLip(tri: Tri2, end: number): Tri2[] {
   return [tri];
 }
 
-function skinTriangles(layout: FrontLayout): Tri2[] {
-  const { holes, end, runs, levels } = skinGrid(layout);
+function skinTriangles(layout: FrontLayout, niche: NicheForm): Tri2[] {
+  const { holes, end, runs, levels } = skinGrid(layout, niche);
   const wall = gridTriangles({ uLines: runs, vLines: levels, holes });
   const cheek = (uLines: number[]): Tri2[] =>
     gridTriangles({ uLines, vLines: [LEVELS.skirt, LEVELS.bottom], holes: [] });
@@ -115,7 +131,7 @@ export function skinFace(layout: FrontLayout, out = 0): (point: Pt) => Vec3 {
   return (p) => (p[1] <= LEVELS.bottom ? layout.point(p, out) : face(p));
 }
 
-function addSkin(layout: FrontLayout, meshes: PartMeshes): void {
+function addSkin(layout: FrontLayout, meshes: PartMeshes, niche: NicheForm): void {
   const upper = meshes.mesh('skin-upper', 'paint');
   const lower = meshes.mesh('skin-lower', 'paint-dark');
   const outer = ([a, b, c]: Tri2) => {
@@ -123,7 +139,7 @@ function addSkin(layout: FrontLayout, meshes: PartMeshes): void {
     return level < mask.paintSplitMm ? lower : upper;
   };
   addSheet(
-    skinTriangles(layout),
+    skinTriangles(layout, niche),
     { outer: skinFace(layout), inner: skinFace(layout, -mask.sheetMm), outwardIsCcw: false },
     {
       outer,
@@ -240,7 +256,7 @@ function addRecess(layout: FrontLayout, side: 1 | -1, meshes: PartMeshes, niche:
   const front = meshes.mesh('recess', 'paint-dark');
   const back = meshes.mesh('recess-back', 'steel');
   const spans = layout.quality === 'mobile' ? 1 : layout.density.corner;
-  const edge = ring(recessOpening(layout, side), spans);
+  const edge = ring(recessOpening(layout, side, niche), spans);
   const inside = skinFace(layout, -mask.sheetMm);
   const floor = layout.opening(headlamp.tray.floor, [0, 0], side);
   const bands =
@@ -275,7 +291,7 @@ export function frontMaskOf(niche: NicheForm): PartBuilder {
   return (quality): BuiltPart => {
     const layout = new FrontLayout(quality);
     const meshes = new PartMeshes();
-    addSkin(layout, meshes);
+    addSkin(layout, meshes, niche);
     addSidePanels(layout, meshes);
     for (const side of SIDES) addRecess(layout, side, meshes, niche);
     addTrim(layout, meshes);

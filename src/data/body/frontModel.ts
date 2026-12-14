@@ -110,12 +110,22 @@ export const frontEnd = {
       // glass. The shadows of the lip and of the lamp on 1461072 and 1236372 ask for a floor
       // 25–40 mm behind the lip at the side of the body. Within 8 mm.
       floorXMm: 8232,
-      // The mouth is the one of `recess` and `shoulder`. On the closest photograph of a recess,
-      // 1897121 (№ 161, 1.5 mm to the pixel, the half towards the middle of the body), the lip
-      // keeps within 5 mm of that outline, 8 mm on the upper part of the side: the side is one
-      // arc from corner to corner, 12–16 mm in at the corners. A mouth with straight sides and
-      // corners of 28 mm, tried on 13 December 2026, stood up to 15 mm off the same lip.
+      // The mouth has the box of `recess` and another outline than `shoulder`: its sides have no
+      // straight part (remark of the owner of 14 December 2026). On the closest photograph of a
+      // recess, 1897121 (№ 161, 1.5 mm to the pixel, the half towards the middle of the body),
+      // the traced lip is an arc down each half of the side and a corner of 40–46 mm; from the
+      // corner the top and the bottom gain their last 1.5 mm over some 45 mm. Arcs of 300 to
+      // 430 mm follow the lip equally well, 1.1 mm off on average and 4 mm at the worst; the
+      // upper half alone asks for 260 mm, the lower for 450 mm. The stronger bow is taken, as
+      // the owner sees it on the photographs. The outline of `shoulder`, straight within a
+      // millimetre over the middle 100 mm, is 1.7 mm off the same lip on average and 7.5 mm at
+      // the worst. A mouth with straight sides and corners of 28 mm, tried on 13 December 2026,
+      // stood up to 15 mm off it. Some vehicles show a slight break of the side at mid-height;
+      // it is not modelled.
       //
+      // The arc leaves the side where the outline of `shoulder` does, 12 mm off mid-height, and
+      // the top is reached where that one reaches it, so the skin keeps its grid.
+      mouth: { sideRadiusMm: 300, cornerRadiusMm: 40, lipRiseMm: 1.5 },
       // Where the walls have run out into the floor, from the brightness across a side wall
       // less the shift of the floor behind the lip in each frame. Towards the middle of the body
       // the wall is 51–56 mm from its first slope to the lip (1461072 in the sun, 2078334 in the

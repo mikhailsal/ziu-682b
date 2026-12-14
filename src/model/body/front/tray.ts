@@ -1,7 +1,7 @@
-// The headlamp recess read as a tray (frontEnd.headlamp.tray): behind the mouth the skin already
-// has, a rolled lip, walls as deep as the panel stands before the floor at each place and run out
-// into it in a wide fillet, and a flat floor square to the lamp axis with the round opening for
-// the body of the lamp.
+// The headlamp recess read as a tray (frontEnd.headlamp.tray): a mouth with bowed sides, a rolled
+// lip, walls as deep as the panel stands before the floor at each place and run out into it in a
+// wide fillet, and a flat floor square to the lamp axis with the round opening for the body of
+// the lamp.
 import { frontEnd } from '../../../data/index';
 import type { QualityLevel } from '../../core/builtPart';
 import { nth, type Pt } from '../../core/curve';
@@ -22,6 +22,40 @@ interface Span {
   readonly u1: number;
   readonly v0: number;
   readonly v1: number;
+}
+
+/**
+ * One quarter of the mouth, [in from the side, up from mid-height]: an arc of the side tangent to
+ * it where the outline of `shoulder` leaves it, the corner, and from the corner one piece that
+ * gains the last of the height where that outline reaches the top. The ends are those of the
+ * first reading, and no other point lies on a line of the grid of the skin: the grid has the
+ * same lines in both. A third of the pieces go to the side, one to the last rise.
+ */
+export function trayMouth(pieces: number): Pt[] {
+  const [[, flat], , , [reach, half]] = headlamp.shoulder;
+  const { sideRadiusMm: side, cornerRadiusMm: corner, lipRiseMm } = tray.mouth;
+  // The corner touches the arc of the side from inside and the top from below.
+  const rise = half - corner - flat;
+  const across = side - Math.sqrt((side - corner) ** 2 - rise ** 2);
+  const touch = Math.atan2(rise, side - across);
+  const leave = Math.asin(1 - lipRiseMm / corner);
+  const onSide = Math.max(1, Math.round((pieces - 1) * 0.3));
+  const onCorner = pieces - 1 - onSide;
+  const turn = (radius: number, angle: number): Pt => [
+    -radius * Math.cos(angle),
+    radius * Math.sin(angle),
+  ];
+  return [
+    ...Array.from({ length: onSide }, (_, i): Pt => {
+      const [x, y] = turn(side, (touch * i) / onSide);
+      return [side + x, flat + y];
+    }),
+    ...Array.from({ length: onCorner + 1 }, (_, i): Pt => {
+      const [x, y] = turn(corner, touch + ((leave - touch) * i) / onCorner);
+      return [across + x, half - corner + y];
+    }),
+    [reach, half],
+  ];
 }
 
 /**

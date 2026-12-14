@@ -1,6 +1,6 @@
 // The headlamp recess read as a tray (frontEnd.headlamp.tray): the second reading the stand shows
-// beside the model as it stands. The mouth is the same; behind the rolled lip the walls run out
-// into a flat floor square to the lamp axis, and the lamp reaches the floor as a can.
+// beside the model as it stands. The mouth has sides bowed all the way; behind the rolled lip the
+// walls run out into a flat floor square to the lamp axis, and the lamp reaches the floor as a can.
 import { describe, expect, it } from 'vitest';
 import { frontEnd } from '../../../data/index';
 import { openEdges, partTriangles, type Tri } from '../../checks/form';
@@ -8,8 +8,8 @@ import { QUALITY_LEVELS, type QualityLevel } from '../../core/builtPart';
 import { partBuilders, partBuildersFor } from '../../registry';
 import { HEADLAMPS_ID } from './headlamps';
 import { FrontLayout, ring } from './layout';
-import { FRONT_MASK_ID, recessOpening, skinFace } from './mask';
-import { trayFloor, wallSection } from './tray';
+import { FRONT_MASK_ID, recessOpening, skinFace, skinGrid } from './mask';
+import { trayFloor, trayMouth, wallSection } from './tray';
 
 const { headlamp } = frontEnd;
 const { tray } = headlamp;
@@ -113,21 +113,82 @@ describe('два прочтения ниши фары', () => {
   });
 });
 
-describe.each(QUALITY_LEVELS)('проём и стенки лотка, уровень качества %s', (quality) => {
+describe.each(QUALITY_LEVELS)('проём лотка, уровень качества %s', (quality) => {
   const mask = tris(FRONT_MASK_ID, quality, 'tray');
   const layout = new FrontLayout(quality);
-  const mouth = ring(recessOpening(layout, 1), layout.density.corner);
+  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
+
+  it('бок проёма выгнут по всей высоте, без прямого участка, верх и низ пологие', () => {
+    const [[, flat], , , [reach, half]] = headlamp.shoulder;
+    const { sideRadiusMm: side, cornerRadiusMm: corner, lipRiseMm } = tray.mouth;
+    const quarter = trayMouth(layout.density.corner);
+    expect(quarter).toHaveLength(layout.density.corner + 1);
+    expect(quarter[0]).toEqual([0, flat]);
+    expect(quarter[quarter.length - 1]).toEqual([reach, half]);
+    // every piece turns the same way: no straight run and no dent from the side to the top
+    for (let i = 0; i + 2 < quarter.length; i += 1) {
+      expect(turn(quarter, i), String(i)).toBeLessThan(0);
+    }
+    // only the two ends lie on lines of the grid of the skin
+    for (const [x, y] of quarter.slice(1, -1)) {
+      expect(x).toBeGreaterThan(0.05);
+      expect(half - y).toBeGreaterThan(0.05);
+    }
+    // the chords stand inside the arc of the side: at least as far in as the arc itself
+    const inAt = (line: readonly (readonly [number, number])[], y: number): number => {
+      const k = line.findIndex((point) => point[1] >= y);
+      const [a, b] = [line[k - 1] ?? [0, 0], line[k] ?? [0, 0]];
+      return a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]);
+    };
+    for (const y of [40, 60, 80]) {
+      const arc = side - Math.sqrt(side ** 2 - (y - flat) ** 2);
+      expect(inAt(quarter, y), String(y)).toBeGreaterThanOrEqual(arc - 1e-9);
+      if (quality === 'high') expect(inAt(quarter, y) - arc, String(y)).toBeLessThan(0.5);
+    }
+    // 50 mm off mid-height the first reading is still within a millimetre of the side
+    const opening = recessOpening(layout, 1);
+    const first = opening.corners[3].map(([u, v]): [number, number] => [
+      u - opening.u0,
+      v - centreY,
+    ]);
+    expect(first).toHaveLength(quarter.length);
+    if (quality !== 'mobile') {
+      expect(inAt(first, 50)).toBeLessThan(1.2);
+      expect(inAt(quarter, 50)).toBeGreaterThan(2);
+    }
+    // the last piece gains the last of the height from the corner to the end of the outline
+    const [x, y] = quarter[quarter.length - 2] ?? [0, 0];
+    expect(half - y).toBeCloseTo(lipRiseMm, 9);
+    expect(x).toBeGreaterThan(corner * 0.9);
+    expect(x).toBeLessThan(reach - 30);
+  });
+
+  it('проём у лотка свой, а линии сетки обшивки общие с воронкой', () => {
+    expect(openEdges(mask)).toBe(0);
+    const [own, shared] = [skinGrid(layout, 'tray'), skinGrid(layout)];
+    expect(own.runs).toEqual(shared.runs);
+    expect(own.levels).toEqual(shared.levels);
+    // the two mouths have the same box and the same number of points, corner for corner
+    const first = ring(recessOpening(layout, 1), layout.density.corner);
+    expect(mouth).toHaveLength(first.length);
+    const reach = (points: readonly (readonly [number, number])[], axis: 0 | 1): number[] => [
+      Math.min(...points.map((point) => point[axis])),
+      Math.max(...points.map((point) => point[axis])),
+    ];
+    expect(reach(mouth, 0)).toEqual(reach(first, 0));
+    expect(reach(mouth, 1)).toEqual(reach(first, 1));
+    // the skin differs only where the mouths are cut: the lower paint, not the upper
+    const funnel = tris(FRONT_MASK_ID, quality, 'funnel');
+    expect(print(on(mask, 'skin-upper'))).toBe(print(on(funnel, 'skin-upper')));
+    expect(print(on(mask, 'skin-lower'))).not.toBe(print(on(funnel, 'skin-lower')));
+  });
+});
+
+describe.each(QUALITY_LEVELS)('стенки лотка, уровень качества %s', (quality) => {
+  const layout = new FrontLayout(quality);
+  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
   const box = layout.opening(tray.floor, [0, 0], 1);
   const floor = trayFloor(mouth, box);
-
-  it('проём тот же, что у воронки: обшивка одна на оба прочтения', () => {
-    expect(openEdges(mask)).toBe(0);
-    const funnel = tris(FRONT_MASK_ID, quality, 'funnel');
-    for (const surface of ['skin-upper', 'skin-lower', 'skin-inner', 'skin-rim']) {
-      expect(print(on(mask, surface)) === print(on(funnel, surface)), surface).toBe(true);
-    }
-    expect(print(on(mask, 'recess'))).not.toBe(print(on(funnel, 'recess')));
-  });
 
   it('стенка от каждой точки проёма кончается на контуре дна, и стенки не пересекаются', () => {
     const r = tray.floorCornerMm;
@@ -173,7 +234,7 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
   const door = recess.filter((tri) => tri.points.every((point) => point[2] > 0));
   const flat = door.filter((tri) => tri.points.every(([x]) => Math.abs(x - tray.floorXMm) < 0.002));
   const layout = new FrontLayout(quality);
-  const mouth = ring(recessOpening(layout, 1), layout.density.corner);
+  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
 
   it('дно плоское, поперёк оси фары, и выходит из-под ободка', () => {
     const { floor } = tray;
