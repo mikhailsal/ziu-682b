@@ -252,14 +252,14 @@ describe.each(QUALITY_LEVELS)('стенки лотка, уровень каче�
     const side = Math.max(...width.filter((wall) => wall.v < flat + 0.01).map((wall) => wall.wide));
     const corner = Math.max(...width.map((wall) => wall.wide));
     expect(corner).toBeGreaterThan(top + 15);
-    // The flat floor still shows beyond the bezel towards the corner: 20–25 mm on 1461072.
+    // The flat floor reaches 113–118 mm from the centre of the lamp towards the corner on
+    // 1461072, where the round shadow of the lamp lies on it, and not much farther.
     const reach = Math.hypot(
       centreZ - tray.floor.z[0] - tray.floorCornerMm,
       tray.floor.y[1] - centreY - tray.floorCornerMm,
     );
-    const beyond = reach + tray.floorCornerMm - headlamp.bezelMm / 2;
-    expect(beyond).toBeGreaterThan(20);
-    expect(beyond).toBeLessThan(35);
+    expect(reach + tray.floorCornerMm).toBeGreaterThan(118);
+    expect(reach + tray.floorCornerMm).toBeLessThan(130);
     expect(side).toBeGreaterThan(top);
   });
 
@@ -301,15 +301,16 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
     expect(z0).toBeCloseTo(floor.z[0], 2);
     expect(z1).toBeCloseTo(floor.z[1], 2);
     // The phone has no point of the mouth over the straight top and bottom of the floor: there
-    // the floor is the polygon of the feet, a few millimetres inside its rounded outline.
-    const inside = quality === 'mobile' ? 3 : 0.005;
+    // the floor is the polygon of the feet, up to 6 mm inside its rounded outline.
+    const inside = quality === 'mobile' ? 7 : 0.005;
     expect(y0).toBeGreaterThan(floor.y[0] - 0.005);
     expect(y0).toBeLessThan(floor.y[0] + inside);
     expect(y1).toBeLessThan(floor.y[1] + 0.005);
     expect(y1).toBeGreaterThan(floor.y[1] - inside);
-    // A strip of the floor shows on both sides of the bezel at the height of the lamp.
-    expect(centreZ - headlamp.bezelMm / 2 - z0).toBeGreaterThan(8);
-    expect(z1 - centreZ - headlamp.bezelMm / 2).toBeGreaterThan(8);
+    // A strip of the floor shows on both sides of the bezel at the height of the lamp. It is
+    // narrow: the owner finds the flat part small (fifth remark of 14 December 2026).
+    expect(centreZ - headlamp.bezelMm / 2 - z0).toBeGreaterThan(4);
+    expect(z1 - centreZ - headlamp.bezelMm / 2).toBeGreaterThan(4);
     // The opening under the lamp stays behind its can.
     const hole = Math.min(
       ...flat.flatMap((tri) => tri.points.map(([, y, z]) => Math.hypot(y - centreY, z - centreZ))),

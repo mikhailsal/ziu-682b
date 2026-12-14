@@ -146,14 +146,22 @@ export const frontEnd = {
       // the bezel above and below.
       //
       // The flat part is there, but not so soon after the lip, and it is smaller than first
-      // made (third remark of the owner of 14 December 2026). The sides stand at the wide end of
-      // those measures. The corners of the floor are wide: [Ч] draws the inner line with
-      // corners of 56 mm, and on 1461072 the lit wall turns the lower corner on a wide curve.
-      // The round shadow of the lamp on that frame still lies on a flat floor 20–25 mm beyond
-      // the bezel, towards the corner; the floor keeps 27 mm there. A corner of 10 mm, taken
-      // from the width of the shadow of the lip, left 49 mm.
-      floor: { z: [652, 890], y: [849, 1066] } satisfies Box,
-      floorCornerMm: 60,
+      // made (third remark of the owner of 14 December 2026), and a little smaller again
+      // (fifth remark of that day). The side walls are 60 mm and 54 mm now. At the side of the
+      // body that is past the 40 mm measured: the brightness finds the end of the steep part
+      // of a wall and misses the shallow run of its fillet into the floor, so the eye of the
+      // owner is followed. A strip of 5 mm and of 11 mm of the floor is left beside the bezel.
+      //
+      // The corners of the floor are wide: [Ч] draws the inner line with corners of 56 mm, and
+      // on 1461072 the lit wall turns the lower corner on a wide curve. The round shadow of the
+      // lamp on that frame still lies on a flat floor 20–25 mm beyond the rim, towards the
+      // corner. The rim of № 105 is 0.72 of the height of the mouth on both lamps, about
+      // 186 mm, and not the 215 mm of `bezelMm`: the flat reaches 113–118 mm from the centre of
+      // the lamp there, within a pixel of 5 mm. The floor reaches 125 mm. A corner of 60 mm
+      // left 134 mm, and the corner of 10 mm first taken from the width of the shadow of the
+      // lip, 156 mm.
+      floor: { z: [655, 887], y: [849, 1066] } satisfies Box,
+      floorCornerMm: 75,
       // The upper lip is a line one or two pixels wide on 2078334 (3 mm to the pixel). The sides
       // roll in over 10–15 mm and the walls run into the floor without a line (1897121, 2078335;
       // remarks of the owner of 13 and 14 December 2026). Both radii are estimates; a wall
