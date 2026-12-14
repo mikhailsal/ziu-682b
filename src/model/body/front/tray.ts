@@ -25,19 +25,23 @@ interface Span {
 }
 
 /**
- * One quarter of the mouth, [in from the side, up from mid-height]: an arc of the side tangent to
- * it where the outline of `shoulder` leaves it, the corner, and from the corner one piece that
- * gains the last of the height where that outline reaches the top. The ends are those of the
- * first reading, and no other point lies on a line of the grid of the skin: the grid has the
- * same lines in both. A third of the pieces go to the side, one to the last rise.
+ * One quarter of the mouth, [in from the side, up from mid-height]: from where the outline of
+ * `shoulder` leaves the side, an arc that starts with the lean of the break at mid-height, the
+ * corner, and from the corner one piece that gains the last of the height where that outline
+ * reaches the top. The ends are those of the first reading, and no other point lies on a line of
+ * the grid of the skin: the grid has the same lines in both. A third of the pieces go to the
+ * side, one to the last rise.
  */
 export function trayMouth(pieces: number): Pt[] {
   const [[, flat], , , [reach, half]] = headlamp.shoulder;
-  const { sideRadiusMm: side, cornerRadiusMm: corner, lipRiseMm } = tray.mouth;
-  // The corner touches the arc of the side from inside and the top from below.
-  const rise = half - corner - flat;
-  const across = side - Math.sqrt((side - corner) ** 2 - rise ** 2);
-  const touch = Math.atan2(rise, side - across);
+  const { sideRadiusMm: side, breakDeg, cornerRadiusMm: corner, lipRiseMm } = tray.mouth;
+  const lean = (breakDeg * Math.PI) / 180;
+  // The centre of the arc of the side. The corner touches that arc from inside and the top
+  // from below.
+  const [centreIn, centreUp] = [side * Math.cos(lean), flat - side * Math.sin(lean)];
+  const rise = half - corner - centreUp;
+  const across = centreIn - Math.sqrt((side - corner) ** 2 - rise ** 2);
+  const touch = Math.atan2(rise, centreIn - across);
   const leave = Math.asin(1 - lipRiseMm / corner);
   const onSide = Math.max(1, Math.round((pieces - 1) * 0.3));
   const onCorner = pieces - 1 - onSide;
@@ -46,9 +50,10 @@ export function trayMouth(pieces: number): Pt[] {
     radius * Math.sin(angle),
   ];
   return [
-    ...Array.from({ length: onSide }, (_, i): Pt => {
-      const [x, y] = turn(side, (touch * i) / onSide);
-      return [side + x, flat + y];
+    [0, flat],
+    ...Array.from({ length: onSide - 1 }, (_, i): Pt => {
+      const [x, y] = turn(side, lean + ((touch - lean) * (i + 1)) / onSide);
+      return [centreIn + x, centreUp + y];
     }),
     ...Array.from({ length: onCorner + 1 }, (_, i): Pt => {
       const [x, y] = turn(corner, touch + ((leave - touch) * i) / onCorner);

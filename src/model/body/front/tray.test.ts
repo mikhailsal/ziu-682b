@@ -120,7 +120,8 @@ describe.each(QUALITY_LEVELS)('проём лотка, уровень качес�
 
   it('бок проёма выгнут по всей высоте, без прямого участка, верх и низ пологие', () => {
     const [[, flat], , , [reach, half]] = headlamp.shoulder;
-    const { sideRadiusMm: side, cornerRadiusMm: corner, lipRiseMm } = tray.mouth;
+    const { sideRadiusMm: side, breakDeg, cornerRadiusMm: corner, lipRiseMm } = tray.mouth;
+    const lean = (breakDeg * Math.PI) / 180;
     const quarter = trayMouth(layout.density.corner);
     expect(quarter).toHaveLength(layout.density.corner + 1);
     expect(quarter[0]).toEqual([0, flat]);
@@ -134,6 +135,12 @@ describe.each(QUALITY_LEVELS)('проём лотка, уровень качес�
       expect(x).toBeGreaterThan(0.05);
       expect(half - y).toBeGreaterThan(0.05);
     }
+    // the halves of the side meet in a slight break: the first piece already leans inwards
+    const [x1, y1] = quarter[1] ?? [0, 0];
+    expect(Math.atan2(x1, y1 - flat)).toBeGreaterThan(lean);
+    expect(Math.atan2(x1, y1 - flat)).toBeLessThan(lean + 0.15);
+    expect(breakDeg).toBeGreaterThan(0);
+    expect(breakDeg).toBeLessThanOrEqual(5);
     // the chords stand inside the arc of the side: at least as far in as the arc itself
     const inAt = (line: readonly (readonly [number, number])[], y: number): number => {
       const k = line.findIndex((point) => point[1] >= y);
@@ -141,7 +148,8 @@ describe.each(QUALITY_LEVELS)('проём лотка, уровень качес�
       return a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]);
     };
     for (const y of [40, 60, 80]) {
-      const arc = side - Math.sqrt(side ** 2 - (y - flat) ** 2);
+      const arc =
+        side * Math.cos(lean) - Math.sqrt(side ** 2 - (y - flat + side * Math.sin(lean)) ** 2);
       expect(inAt(quarter, y), String(y)).toBeGreaterThanOrEqual(arc - 1e-9);
       if (quality === 'high') expect(inAt(quarter, y) - arc, String(y)).toBeLessThan(0.5);
     }
