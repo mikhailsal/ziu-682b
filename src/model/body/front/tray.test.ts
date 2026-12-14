@@ -214,6 +214,28 @@ describe.each(QUALITY_LEVELS)('стенки лотка, уровень каче�
     });
   });
 
+  it('углы дна широкие: в углу ниши стенка шире, чем сверху и сбоку от него', () => {
+    const [[, flat], , , [, half]] = headlamp.shoulder;
+    expect(tray.floorCornerMm).toBeGreaterThanOrEqual(50);
+    const width = mouth.map(([u, v], i) => {
+      const [fu, fv] = floor[i] ?? [0, 0];
+      return { v: Math.abs(v - centreY), wide: Math.hypot(fu - u, fv - v) };
+    });
+    const top = Math.min(...width.filter((wall) => wall.v > half - 0.01).map((wall) => wall.wide));
+    const side = Math.max(...width.filter((wall) => wall.v < flat + 0.01).map((wall) => wall.wide));
+    const corner = Math.max(...width.map((wall) => wall.wide));
+    expect(corner).toBeGreaterThan(top + 15);
+    // The flat floor still shows beyond the bezel towards the corner: 20–25 mm on 1461072.
+    const reach = Math.hypot(
+      centreZ - tray.floor.z[0] - tray.floorCornerMm,
+      tray.floor.y[1] - centreY - tray.floorCornerMm,
+    );
+    const beyond = reach + tray.floorCornerMm - headlamp.bezelMm / 2;
+    expect(beyond).toBeGreaterThan(20);
+    expect(beyond).toBeLessThan(35);
+    expect(side).toBeGreaterThan(top);
+  });
+
   it('боковая стенка идёт поперёк и шире всего посередине высоты, где проём выгнут наружу', () => {
     const [low, high] = headlamp.recess.z;
     const widths = mouth.map(([u, v], i) => {
@@ -251,8 +273,13 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
     const [y0, y1] = span(flat, 1);
     expect(z0).toBeCloseTo(floor.z[0], 2);
     expect(z1).toBeCloseTo(floor.z[1], 2);
-    expect(y0).toBeCloseTo(floor.y[0], 2);
-    expect(y1).toBeCloseTo(floor.y[1], 2);
+    // The phone has no point of the mouth over the straight top and bottom of the floor: there
+    // the floor is the polygon of the feet, a few millimetres inside its rounded outline.
+    const inside = quality === 'mobile' ? 3 : 0.005;
+    expect(y0).toBeGreaterThan(floor.y[0] - 0.005);
+    expect(y0).toBeLessThan(floor.y[0] + inside);
+    expect(y1).toBeLessThan(floor.y[1] + 0.005);
+    expect(y1).toBeGreaterThan(floor.y[1] - inside);
     // A strip of the floor shows on both sides of the bezel at the height of the lamp.
     expect(centreZ - headlamp.bezelMm / 2 - z0).toBeGreaterThan(8);
     expect(z1 - centreZ - headlamp.bezelMm / 2).toBeGreaterThan(8);

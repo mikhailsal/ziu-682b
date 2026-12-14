@@ -135,16 +135,23 @@ export const frontEnd = {
       // 27, a wide fillet under a steep wall. At the side of the body it is about 40 mm
       // (2078335). Within 8 mm. On 1897121 the shade fades towards the lamp over 50–65 mm with no
       // line where it ends. The fine line of [Ч] is 44 mm from the lip at the sides and touches
-      // the bezel above and below. The shadow of the lip on 1461072 keeps its width into the
-      // corner, so the floor is flat there: its corner is small, an estimate.
-      floor: { z: [650, 896], y: [849, 1066] } satisfies Box,
-      floorCornerMm: 10,
+      // the bezel above and below.
+      //
+      // The flat part is there, but not so soon after the lip, and it is smaller than first
+      // made (third remark of the owner of 14 December 2026). The sides stand at the wide end of
+      // those measures. The corners of the floor are wide: [Ч] draws the inner line with
+      // corners of 56 mm, and on 1461072 the lit wall turns the lower corner on a wide curve.
+      // The round shadow of the lamp on that frame still lies on a flat floor 20–25 mm beyond
+      // the bezel, towards the corner; the floor keeps 27 mm there. A corner of 10 mm, taken
+      // from the width of the shadow of the lip, left 49 mm.
+      floor: { z: [652, 890], y: [849, 1066] } satisfies Box,
+      floorCornerMm: 60,
       // The upper lip is a line one or two pixels wide on 2078334 (3 mm to the pixel). The sides
-      // roll in over some 10 mm and the walls run into the floor without a line (1897121,
-      // 2078335; remarks of the owner of 13 December 2026). Both radii are estimates; a wall
+      // roll in over 10–15 mm and the walls run into the floor without a line (1897121, 2078335;
+      // remarks of the owner of 13 and 14 December 2026). Both radii are estimates; a wall
       // narrower than the two together keeps their proportion.
-      lipRadiusMm: 8,
-      footRadiusMm: 42,
+      lipRadiusMm: 14,
+      footRadiusMm: 46,
     },
   },
   route: {
