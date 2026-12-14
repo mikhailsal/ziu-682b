@@ -4,6 +4,13 @@ import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { PART_CODES } from '../../tools/capture-shots.mjs';
 
+// The overlay draws the model 2000 pixels wide. The software WebGL of Chromium takes 3–5 s for a
+// picture, and a test of the overlay draws four or five: 20–26 s on an idle machine with eight
+// cores, more on a busy one or on the four cores of CI. The usual 30 s left no room, and was less
+// than the 60 s these tests give the page to get ready. The tests run one at a time already
+// (`workers: 1`); no claim of theirs is about speed.
+const OVERLAY_TIMEOUT = 120_000;
+
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -224,6 +231,7 @@ test('a front-end sheet lists its outlines and says the drawing is missing', asy
 // pass never completes; why_new=the camera tests have no DOM and open no image; seam=synthetic
 // image via route; no_claim=alignment accuracy or availability of the local photographs
 test('a missing or mismatched photograph leaves only the calibrated model', async ({ page }) => {
+  test.setTimeout(OVERLAY_TIMEOUT);
   const errors = collectErrors(page);
   const pixel = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -266,6 +274,7 @@ test('a missing or mismatched photograph leaves only the calibrated model', asyn
 test('the sun of the frame lights the model of the overlay and stays in the address', async ({
   page,
 }) => {
+  test.setTimeout(OVERLAY_TIMEOUT);
   const errors = collectErrors(page);
   await page.route('**/shots/overlay/*', (route) =>
     route.fulfill({ status: 404, body: 'not found' }),
@@ -304,6 +313,7 @@ test('the sun of the frame lights the model of the overlay and stays in the addr
 // tray have no page and no renderer; seam=photographs refused via route; no_claim=that either
 // reading is the true shape of the recess
 test('the overlay switches between the two readings of the headlamp recess', async ({ page }) => {
+  test.setTimeout(OVERLAY_TIMEOUT);
   const errors = collectErrors(page);
   await page.route('**/shots/overlay/*', (route) =>
     route.fulfill({ status: 404, body: 'not found' }),
@@ -334,6 +344,7 @@ test('the overlay switches between the two readings of the headlamp recess', asy
 test('an address with the tray opens the overlay and the stage in that reading', async ({
   page,
 }) => {
+  test.setTimeout(OVERLAY_TIMEOUT);
   const errors = collectErrors(page);
   await page.route('**/shots/overlay/*', (route) =>
     route.fulfill({ status: 404, body: 'not found' }),
