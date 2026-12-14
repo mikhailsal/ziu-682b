@@ -151,7 +151,9 @@ function countLines(subject: StandSubject): string[] {
 
 async function fill(root: HTMLElement, options: StandOptions, id: FrontSheetId): Promise<void> {
   const sheet = frontSheet(id);
-  const subject = stageSubject('front', options.quality);
+  const subject = stageSubject('front', options.quality, options.niche);
+  // The usual reading is not named, so the sheets of the stage as it stands read as they did.
+  const reading = options.niche === 'tray' ? ' · ниша: лоток (стало)' : '';
   const main = element('main', `sheet sheet-${sheet.kind} sheet-${id}`);
   const header = element('header', 'sheet-header');
   header.append(
@@ -159,7 +161,7 @@ async function fill(root: HTMLElement, options: StandOptions, id: FrontSheetId):
     element(
       'p',
       'sheet-meta',
-      `Коммит ${options.commit} · качество ${options.quality} · узлы стадии на новой лобовой части`,
+      `Коммит ${options.commit} · качество ${options.quality} · узлы стадии на новой лобовой части${reading}`,
     ),
   );
   main.append(header);

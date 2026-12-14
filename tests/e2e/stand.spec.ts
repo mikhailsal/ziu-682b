@@ -223,6 +223,15 @@ test('a front-end sheet lists its outlines and says the drawing is missing', asy
   await expect(numbers).toHaveCount(5);
   await expect(numbers.nth(0)).toContainText('1. Передний бампер сбоку: наибольшее');
   await expect(numbers.nth(4)).toContainText('Счёт узлов стадии');
+  // The sheet draws the reading of the headlamp recess its address names, and says which: the
+  // two readings are different meshes, so the count of the stage differs.
+  const funnel = await numbers.nth(4).textContent();
+  await expect(page.locator('.sheet-meta')).not.toContainText('лоток');
+  await page.goto('/test/stand.html?sheet=front-end-side&commit=abc1234&quality=mobile&niche=tray');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await expect(page.locator('.sheet-meta')).toContainText('ниша: лоток (стало)');
+  await expect(numbers.nth(4)).toContainText('Счёт узлов стадии');
+  expect(await numbers.nth(4).textContent()).not.toBe(funnel);
   expect(errors).toEqual([]);
 });
 
@@ -325,9 +334,12 @@ test('the overlay switches between the two readings of the headlamp recess', asy
   const model = page.locator('.match-model');
   const picture = () => model.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   const funnel = await picture();
+  const back = page.getByRole('link', { name: '← 3D-стенд' });
+  await expect(back).toHaveAttribute('href', '?stage=front&lines=0');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   expect(new URL(page.url()).search).toBe('?overlay=2078334&niche=tray');
+  await expect(back).toHaveAttribute('href', '?stage=front&lines=0&niche=tray');
   const tray = await picture();
   expect(tray).not.toBe(funnel);
   await page.keyboard.press('n');
@@ -358,6 +370,10 @@ test('an address with the tray opens the overlay and the stage in that reading',
   await expect(page.getByRole('button', { name: 'Солнце кадра' })).toHaveAttribute(
     'aria-pressed',
     'true',
+  );
+  await expect(page.getByRole('link', { name: '← 3D-стенд' })).toHaveAttribute(
+    'href',
+    '?stage=front&lines=0&niche=tray',
   );
   await page.goto('/test/stand.html?stage=front&niche=tray&lines=0');
   await expect(page.getByRole('link', { name: 'ниша: лоток (стало)' })).toHaveAttribute(

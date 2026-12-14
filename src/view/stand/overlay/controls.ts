@@ -1,3 +1,4 @@
+import type { NicheForm } from '../../../data/index';
 import { element } from '../dom';
 import { PLATES } from './plates';
 import { MAX_K } from './render';
@@ -23,10 +24,14 @@ export function range(name: string, min: number, max: number, value: number, ste
   return input;
 }
 
+/** The stage on the stand in the reading of the headlamp recess the overlay shows. */
+export const standLink = (form: NicheForm): string =>
+  form === 'funnel' ? '?stage=front&lines=0' : `?stage=front&lines=0&niche=${form}`;
+
 export function heading() {
   const bar = element('header', 'match-head');
   const back = element('a', undefined, '← 3D-стенд');
-  back.href = '?stage=front&lines=0';
+  back.href = standLink('funnel');
   const nav = element('div', 'match-row match-picker');
   const prev = button('‹', 'Предыдущий снимок');
   const next = button('›', 'Следующий снимок');
@@ -40,7 +45,7 @@ export function heading() {
   const count = element('span', 'match-metadata');
   nav.append(prev, list, next);
   bar.append(back, element('h1', undefined, 'Лобовая часть'), nav, count);
-  return { bar, list, prev, next, count };
+  return { bar, back, list, prev, next, count };
 }
 
 export type Mode = 'photo' | 'model' | 'mix';

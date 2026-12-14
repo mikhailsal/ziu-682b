@@ -3,7 +3,7 @@ import type { NicheForm } from '../../../data/index';
 import { element } from '../dom';
 import { loadSample, type LoadedSample } from '../samples';
 import { compare, rms } from './camera';
-import { blending, button, heading, measurements } from './controls';
+import { blending, button, heading, measurements, standLink } from './controls';
 import { PLATES, type Plate } from './plates';
 import { modelLayer } from './render';
 import { sunControl } from './sunControl';
@@ -204,11 +204,15 @@ function browse(head: ReturnType<typeof heading>, change: (step: number) => void
   };
 }
 
-/** The address names the frame and keeps the sun of the frame and the reading of the recess. */
-function address(plate: Plate, lit: boolean, form: NicheForm): void {
+/**
+ * The address names the frame and keeps the sun of the frame and the reading of the recess; the
+ * way back to the stand keeps the reading too.
+ */
+function address(plate: Plate, lit: boolean, form: NicheForm, back: HTMLAnchorElement): void {
   const sun = lit ? '&sun=1' : '';
   const niche = form === 'funnel' ? '' : `&niche=${form}`;
   history.replaceState(null, '', `?overlay=${plate.file.slice(0, -4)}${sun}${niche}`);
+  back.href = standLink(form);
 }
 
 export function mountOverlay(
@@ -246,7 +250,7 @@ export function mountOverlay(
     const serial = ++revision;
     head.list.selectedIndex = index;
     head.count.textContent = `${String(index + 1)} / ${String(PLATES.length)} · ${plate.file}`;
-    address(plate, details.sun.on(), details.form());
+    address(plate, details.sun.on(), details.form(), head.back);
     warn.hidden = false;
     warn.textContent = 'Загрузка снимка…';
     const sample = await loadSample('./shots/overlay/', plate.file);
@@ -268,7 +272,7 @@ export function mountOverlay(
   focusAfterClick(main, view);
   const keep = (): void => {
     const plate = PLATES[head.list.selectedIndex];
-    if (plate) address(plate, details.sun.on(), details.form());
+    if (plate) address(plate, details.sun.on(), details.form(), head.back);
   };
   details.sun.row.addEventListener('click', keep);
   details.niche.addEventListener('click', keep);
