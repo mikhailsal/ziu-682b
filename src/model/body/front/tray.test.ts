@@ -190,7 +190,7 @@ describe.each(QUALITY_LEVELS)('сетка обшивки у лотка, уров
     const [lowBefore = 0, highBefore = 0] = reach(first, 0);
     for (const gain of [lowBefore - low, high - highBefore]) {
       expect(gain).toBeGreaterThan(1);
-      expect(gain).toBeLessThan(6);
+      expect(gain).toBeLessThan(10);
     }
     expect(reach(mouth, 1)).toEqual(reach(first, 1));
     expect(tray.mouthBox.y).toEqual(headlamp.recess.y);

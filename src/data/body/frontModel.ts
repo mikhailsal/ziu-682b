@@ -112,12 +112,14 @@ export const frontEnd = {
       // a little deeper on the photographs than at 8232 (fourth remark of 14 December 2026):
       // the floor is taken 5 mm farther back, 34 mm behind the lip at the side of the body.
       floorXMm: 8227,
-      // The mouth is 3 mm wider at each side than `recess`: the owner finds it a little wider
-      // on the photographs (the same remark). Across mid-height, between the edges the eye
-      // finds, the mouth is 0–1.6 % wider on 2078334, 2078335 and 1461072 than on the model
-      // drawn from the camera of each, 1.1 % or 4 mm on average; an edge is found within 5 mm.
-      // The height shows no difference.
-      mouthBox: { z: [595, 941], y: [829, 1087] } satisfies Box,
+      // The mouth is 6 mm wider at each side than `recess`: the owner finds it a little wider
+      // on the photographs, twice (fourth and sixth remarks of 14 December 2026; 3 mm at each
+      // side were taken after the first). Across mid-height, between the edges the eye finds,
+      // the mouth is 0–1.6 % wider on 2078334, 2078335 and 1461072 than the mouth of `recess`
+      // on the model drawn from the camera of each, 1.1 % or 4 mm on average; an edge is found
+      // within 5 mm, so the 12 mm taken are the owner's eye inside that error. The height
+      // shows no difference.
+      mouthBox: { z: [592, 944], y: [829, 1087] } satisfies Box,
       // The mouth has another outline than `shoulder`: its sides have no
       // straight part (remark of the owner of 14 December 2026). On the closest photograph of a
       // recess, 1897121 (№ 161, 1.5 mm to the pixel, the half towards the middle of the body),
@@ -147,7 +149,7 @@ export const frontEnd = {
       //
       // The flat part is there, but not so soon after the lip, and it is smaller than first
       // made (third remark of the owner of 14 December 2026), and a little smaller again
-      // (fifth remark of that day). The side walls are 60 mm and 54 mm now. At the side of the
+      // (fifth remark of that day). The side walls are 63 mm and 57 mm now. At the side of the
       // body that is past the 40 mm measured: the brightness finds the end of the steep part
       // of a wall and misses the shallow run of its fillet into the floor, so the eye of the
       // owner is followed. A strip of 5 mm and of 11 mm of the floor is left beside the bezel.
