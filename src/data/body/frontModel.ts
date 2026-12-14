@@ -108,9 +108,17 @@ export const frontEnd = {
     tray: {
       // 511640 looks along the panel: the black flank ends 36–49 mm behind the edge of the
       // glass. The shadows of the lip and of the lamp on 1461072 and 1236372 ask for a floor
-      // 25–40 mm behind the lip at the side of the body. Within 8 mm.
-      floorXMm: 8232,
-      // The mouth has the box of `recess` and another outline than `shoulder`: its sides have no
+      // 25–40 mm behind the lip at the side of the body. Within 8 mm. The owner finds the recess
+      // a little deeper on the photographs than at 8232 (fourth remark of 14 December 2026):
+      // the floor is taken 5 mm farther back, 34 mm behind the lip at the side of the body.
+      floorXMm: 8227,
+      // The mouth is 3 mm wider at each side than `recess`: the owner finds it a little wider
+      // on the photographs (the same remark). Across mid-height, between the edges the eye
+      // finds, the mouth is 0–1.6 % wider on 2078334, 2078335 and 1461072 than on the model
+      // drawn from the camera of each, 1.1 % or 4 mm on average; an edge is found within 5 mm.
+      // The height shows no difference.
+      mouthBox: { z: [595, 941], y: [829, 1087] } satisfies Box,
+      // The mouth has another outline than `shoulder`: its sides have no
       // straight part (remark of the owner of 14 December 2026). On the closest photograph of a
       // recess, 1897121 (№ 161, 1.5 mm to the pixel, the half towards the middle of the body),
       // the traced lip is an arc down each half of the side and a corner of 40–46 mm; from the
@@ -126,7 +134,7 @@ export const frontEnd = {
       // of 500 mm that goes with it: 3.3 mm off the lip at the worst.
       //
       // The arc leaves the side where the outline of `shoulder` does, 12 mm off mid-height, and
-      // the top is reached where that one reaches it, so the skin keeps its grid.
+      // the top is reached where that one reaches it.
       mouth: { sideRadiusMm: 500, breakDeg: 3, cornerRadiusMm: 40, lipRiseMm: 1.5 },
       // Where the walls have run out into the floor, from the brightness across a side wall
       // less the shift of the floor behind the lip in each frame. Towards the middle of the body

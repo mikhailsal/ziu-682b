@@ -6,6 +6,7 @@ import { frontEnd } from '../../../data/index';
 import { openEdges, partTriangles, type Tri } from '../../checks/form';
 import { QUALITY_LEVELS, type QualityLevel } from '../../core/builtPart';
 import { partBuilders, partBuildersFor } from '../../registry';
+import { frontBackdropOf } from '../shell';
 import { HEADLAMPS_ID } from './headlamps';
 import { FrontLayout, ring } from './layout';
 import { FRONT_MASK_ID, recessOpening, skinFace, skinGrid } from './mask';
@@ -114,9 +115,7 @@ describe('два прочтения ниши фары', () => {
 });
 
 describe.each(QUALITY_LEVELS)('проём лотка, уровень качества %s', (quality) => {
-  const mask = tris(FRONT_MASK_ID, quality, 'tray');
   const layout = new FrontLayout(quality);
-  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
 
   it('бок проёма выгнут по всей высоте, без прямого участка, верх и низ пологие', () => {
     const [[, flat], , , [reach, half]] = headlamp.shoulder;
@@ -170,25 +169,53 @@ describe.each(QUALITY_LEVELS)('проём лотка, уровень качес�
     expect(x).toBeGreaterThan(corner * 0.9);
     expect(x).toBeLessThan(reach - 30);
   });
+});
 
-  it('проём у лотка свой, а линии сетки обшивки общие с воронкой', () => {
+describe.each(QUALITY_LEVELS)('сетка обшивки у лотка, уровень качества %s', (quality) => {
+  const mask = tris(FRONT_MASK_ID, quality, 'tray');
+  const layout = new FrontLayout(quality);
+  const mouth = ring(recessOpening(layout, 1, 'tray'), layout.density.corner);
+
+  it('проём у лотка свой и чуть шире, обшивка и подложка идут по его сетке', () => {
     expect(openEdges(mask)).toBe(0);
-    const [own, shared] = [skinGrid(layout, 'tray'), skinGrid(layout)];
-    expect(own.runs).toEqual(shared.runs);
-    expect(own.levels).toEqual(shared.levels);
-    // the two mouths have the same box and the same number of points, corner for corner
+    // as high as the mouth of the first reading, a few millimetres wider at each side, and
+    // with as many points, corner for corner
     const first = ring(recessOpening(layout, 1), layout.density.corner);
     expect(mouth).toHaveLength(first.length);
     const reach = (points: readonly (readonly [number, number])[], axis: 0 | 1): number[] => [
       Math.min(...points.map((point) => point[axis])),
       Math.max(...points.map((point) => point[axis])),
     ];
-    expect(reach(mouth, 0)).toEqual(reach(first, 0));
+    const [low = 0, high = 0] = reach(mouth, 0);
+    const [lowBefore = 0, highBefore = 0] = reach(first, 0);
+    for (const gain of [lowBefore - low, high - highBefore]) {
+      expect(gain).toBeGreaterThan(1);
+      expect(gain).toBeLessThan(6);
+    }
     expect(reach(mouth, 1)).toEqual(reach(first, 1));
-    // the skin differs only where the mouths are cut: the lower paint, not the upper
-    const funnel = tris(FRONT_MASK_ID, quality, 'funnel');
-    expect(print(on(mask, 'skin-upper'))).toBe(print(on(funnel, 'skin-upper')));
-    expect(print(on(mask, 'skin-lower'))).not.toBe(print(on(funnel, 'skin-lower')));
+    expect(tray.mouthBox.y).toEqual(headlamp.recess.y);
+    // the lines across follow the mouth, the levels are those of the first reading
+    const [own, shared] = [skinGrid(layout, 'tray'), skinGrid(layout)];
+    expect(own.levels).toEqual(shared.levels);
+    const across = (runs: readonly number[], z: number): boolean =>
+      runs.some((run) => Math.abs(run - layout.surface.runAt(z)) < 1e-6);
+    for (const z of tray.mouthBox.z) {
+      expect(across(own.runs, z), String(z)).toBe(true);
+      expect(across(shared.runs, z), String(z)).toBe(false);
+    }
+    // the roof of the backdrop meets the skin of this reading at every line of its grid
+    const vertices = (triangles: Tri[]): Set<string> =>
+      new Set(triangles.flatMap((tri) => tri.points.map((point) => point.join(','))));
+    const skin = vertices(on(mask, 'skin-upper'));
+    const roof = vertices(on(partTriangles(frontBackdropOf('tray')(quality)), 'roof'));
+    for (const run of own.runs) {
+      const point = layout.surface
+        .crown(run, 1)
+        .map((v) => Math.fround(Math.round(v * 1000) / 1e6) * 1000)
+        .join(',');
+      expect(skin.has(point), point).toBe(true);
+      expect(roof.has(point), point).toBe(true);
+    }
   });
 });
 
@@ -237,7 +264,7 @@ describe.each(QUALITY_LEVELS)('стенки лотка, уровень каче�
   });
 
   it('боковая стенка идёт поперёк и шире всего посередине высоты, где проём выгнут наружу', () => {
-    const [low, high] = headlamp.recess.z;
+    const [low, high] = tray.mouthBox.z;
     const widths = mouth.map(([u, v], i) => {
       const [fu, fv] = floor[i] ?? [0, 0];
       return { u, v, across: Math.abs(fu - u), along: Math.abs(fv - v) };
@@ -292,7 +319,7 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
   });
 
   it('у борта ниша мельче, чем к середине кузова, и стенки не выходят из обшивки', () => {
-    const lip = mouth.map(skinFace(layout));
+    const lip = mouth.map(skinFace(layout, 0, 'tray'));
     const depths = lip.map(([x]) => x - tray.floorXMm);
     expect(Math.min(...depths)).toBeGreaterThan(15);
     const level = lip.filter(([, y]) => Math.abs(y - centreY) < 40);
@@ -305,8 +332,8 @@ describe.each(QUALITY_LEVELS)('ниша-лоток, уровень качест�
     // The roll of the lip stays within a millimetre of the panel it leaves.
     expect(span(door, 0)[1]).toBeLessThanOrEqual(Math.max(...lip.map(([x]) => x)) + 1);
     const [z0, z1] = span(door, 2);
-    expect(z0).toBeGreaterThanOrEqual(headlamp.recess.z[0] - 0.01);
-    expect(z1).toBeLessThanOrEqual(headlamp.recess.z[1] + 0.01);
+    expect(z0).toBeGreaterThanOrEqual(tray.mouthBox.z[0] - 0.01);
+    expect(z1).toBeLessThanOrEqual(tray.mouthBox.z[1] + 0.01);
   });
 
   it('фара стоит на дне стаканом, остальное в ней без изменений', () => {

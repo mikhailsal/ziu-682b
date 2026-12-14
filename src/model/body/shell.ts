@@ -2,7 +2,7 @@
 // one). The owner accepts the form on it; after that it stays as the reference surface that the
 // skin, the glazing and the frame of the finished body are held to.
 import { Matrix4 } from 'three';
-import { SHELL_SURFACES, type ShellSurfaceId } from '../../data/index';
+import { SHELL_SURFACES, type NicheForm, type ShellSurfaceId } from '../../data/index';
 import type { BuiltPart, PartBuilder, PartGeometry } from '../core/builtPart';
 import { nth } from '../core/curve';
 import { MeshBuilder, type Vec3 } from '../core/meshBuilder';
@@ -179,14 +179,19 @@ function build(density: ShellDensity, rim?: readonly Vec3[]): BuiltPart {
 export const buildBodyShell: PartBuilder = (quality) => build(quality);
 
 /** Join the roof to the very same row of vertices used by the perforated skin. The
- * uncut shell has a different tessellation because it needs no extra rows for the openings. */
-export const buildFrontBackdrop: PartBuilder = (quality) => {
-  const layout = new FrontLayout(quality);
-  const rim = skinGrid(layout)
-    .runs.filter((s) => s >= 0)
-    .map((s) => layout.surface.crown(s, 1));
-  return build(quality, rim);
-};
+ * uncut shell has a different tessellation because it needs no extra rows for the openings.
+ * The rows follow the mouths of the headlamp recesses, so the reading of the recess is named. */
+export function frontBackdropOf(niche: NicheForm): PartBuilder {
+  return (quality) => {
+    const layout = new FrontLayout(quality);
+    const rim = skinGrid(layout, niche)
+      .runs.filter((s) => s >= 0)
+      .map((s) => layout.surface.crown(s, 1));
+    return build(quality, rim);
+  };
+}
+
+export const buildFrontBackdrop = frontBackdropOf('funnel');
 
 /** The shell as the reference surface: the same shape, fine enough to measure distances to. */
 export function buildReferenceShell(): BuiltPart {
